@@ -29,7 +29,7 @@ try {
     $observer->observe($now);
     $dto=$observer->read($now);
     check($dto['state']==='live'&&$dto['source']==='self_hosted','real settings and shared cache produce live after advancing samples');
-    $expected=['source','state','observed_at','expires_at','revision','live_since'];
+    $expected=['source','state','observed_at','expires_at','revision','live_since','ended_at'];
     check(array_keys($dto)===$expected,'DTO allowlist excludes private observation fields');
     check($paths===['evening','evening'],'observer uses configured own-stream path');
 

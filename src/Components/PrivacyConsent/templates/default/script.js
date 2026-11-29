@@ -17,27 +17,19 @@
     }
     function position() {
         var player = document.querySelector('.video-content'), chat = document.querySelector('.chat-container');
-        var header = document.querySelector('.video-container .header');
         var width = Math.min(720, innerWidth - 24), left = (innerWidth-width)/2, top = 12, height = innerHeight - 24;
         panel.classList.remove('privacy-panel--compact');
         if (player && chat) {
-            var p = player.getBoundingClientRect(), c = chat.getBoundingClientRect();
-            var h = header && header.getBoundingClientRect(), logo = document.querySelector('.video-container .site-logo');
-            var l = logo && logo.getBoundingClientRect();
-            // The header's spare area is preferred; narrow layouts use the chat area, below video.
-            if (innerWidth > 900 && h && h.height >= 130 && h.right-(l ? l.right : h.left)-24 >= 430) {
-                width = Math.min(720,h.right-(l ? l.right : h.left)-24); left=h.right-width; top=h.top; height=h.height-8;
-            } else {
-                left=c.left+8; width=c.width-16; top=c.top+8; height=Math.max(90,innerHeight-top-28);
-                if(top>innerHeight-100 && h){
-                    left=h.left;width=h.width;top=h.top;height=h.height;
-                    panel.classList.add('privacy-panel--compact');
-                }
-            }
+            // The consent card occupies its own row above chat messages on every player layout.
+            if (panel.parentElement !== chat) chat.prepend(panel);
+            panel.classList.add('privacy-panel--in-chat');
+            panel.removeAttribute('style');
         } else {
+            var pageHeader = document.querySelector('.main-header');
+            if (pageHeader) top = Math.max(12, pageHeader.getBoundingClientRect().bottom + 12);
             height = Math.max(100,innerHeight-top-24);
         }
-        Object.assign(panel.style,{left:left+'px',top:top+'px',width:width+'px',maxHeight:height+'px'});
+        if (!(player && chat)) Object.assign(panel.style,{left:left+'px',top:top+'px',width:width+'px',maxHeight:height+'px'});
         document.querySelector('.privacy-settings-link').style.left=(player&&chat?chat.getBoundingClientRect().left+6:6)+'px';
     }
     function changed(next) {

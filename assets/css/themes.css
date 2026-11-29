@@ -113,7 +113,7 @@ button, input, textarea, select { accent-color: var(--primary-color); }
     .chat-theme-choices { display: block; }
 }
 .video-container .header > .theme-picker { order: 4; margin-left: auto; }
-.video-container .header .site-nav-stream { min-width: 0; flex-wrap: wrap; }
+.video-container .header .site-nav-stream { min-width: max-content; flex-wrap: nowrap; flex-shrink: 0; }
 .header { color: var(--text-main); }
 .site-nav { padding: 6px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bar-surface); flex: 0 1 auto; }
 .site-nav-link, .video-container .header .site-nav-stream .site-nav-link,
@@ -257,4 +257,18 @@ select option, .select-items { color: var(--text-main); background: var(--panel-
     .main-header .logo-area { flex: 1; min-width: 0; }
     .main-header .user-area { flex-basis: 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; padding: 10px; }
     .appearance-settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Keep navigation together: the whole panel wraps below the logo when needed. */
+.video-container .header, .main-header .header-content { flex-wrap: wrap; }
+.site-nav { flex-wrap: nowrap; flex-shrink: 0; }
+/* Portrait tablets use the same stacked player/chat layout as phones. */
+@media (max-width: 768px), (max-width: 1024px) and (orientation: portrait) {
+    body.player-layout { overflow-y: auto; }
+    .player-container { flex-direction: column; height:auto; min-height:100dvh; padding:0; gap:0; }
+    .video-container { flex:0 0 auto; width:100%; }
+    .video-container .header { flex:0 0 auto; align-content:flex-start; padding:8px 12px; margin-bottom:0; min-height:0; }
+    .video-container .header .site-nav-stream { min-width:0; }
+    .player-container .chat-container { flex:1 0 400px; height:auto !important; min-height:400px; min-width:0; width:100%; max-width:none; border:0; border-radius:0; }
+    .video-content { margin-top:0; border:0; border-radius:0; }
 }

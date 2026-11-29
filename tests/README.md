@@ -990,3 +990,31 @@ texts, names, IDs, model bodies or gold rationales. Gold labels are not model in
 MLP-482 Docker workspace. It cannot be used to bypass Privacy for real exports or
 to send a paid request. Live shadow activation and paid pilot execution require a
 separate authorization; successful offline tests do not authorize either.
+
+
+## MLP-485: header indicator and responsive privacy card
+
+The owned `mlp485` lab uses synthetic data, existing images and an internal Docker
+network. Source sync excludes ignored files and production configuration. Run PHP
+and live browser checks sequentially: historical SQL-count assertions use the
+server-global Questions counter and require an idle lab.
+
+```bash
+bash tests/helpers/header_environment.sh up
+bash tests/helpers/header_environment.sh strict
+bash tests/helpers/header_environment.sh test
+bash tests/helpers/header_environment.sh empty
+bash tests/helpers/header_environment.sh test
+bash tests/helpers/header_environment.sh serve
+node docs/tests/MLP-485/http-proxy.js
+# In another terminal, while no PHP suite is running:
+npm run test:e2e -- mlp-485-header.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-485/playwright-results
+# Stop the owned loopback proxy, then:
+bash tests/helpers/header_environment.sh down
+```
+
+UI tests use actual PHP pages and assets on loopback, mock public status DTOs and
+an idle SSE/media transport, and fulfill seeded external avatars locally. No
+external HTTP request, production account, real stream or notification is used.
+Consent buttons exercise the real local endpoint. `MLP485_SHOTS` optionally selects
+a screenshot directory; the default is `docs/tests/MLP-485/`.

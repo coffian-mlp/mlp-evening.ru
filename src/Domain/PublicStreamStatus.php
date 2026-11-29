@@ -69,12 +69,13 @@ final class PublicStreamStatus
     public function read(?int $now=null): array
     {
         $now??=time();$settings=($this->settings)();$r=$this->load();
-        $unknown=['source'=>$settings['source'],'state'=>'unknown','observed_at'=>$now,'expires_at'=>$now,'revision'=>0,'live_since'=>null];
+        $unknown=['source'=>$settings['source'],'state'=>'unknown','observed_at'=>$now,'expires_at'=>$now,'revision'=>0,'live_since'=>null,'ended_at'=>null];
         if(($r['identity']??'')!==$this->identity($settings) || !in_array($r['state']??'', ['live','offline','degraded','unknown'],true)
             || !is_int($r['observed_at']??null) || !is_int($r['expires_at']??null) || !is_int($r['revision']??null)
             || $r['observed_at']>$now || $r['expires_at']!==$r['observed_at']+35 || $r['expires_at']<=$now
             || ($r['state']==='live' && (!is_int($r['live_since']??null)||$r['live_since']<=0||$r['live_since']>$r['observed_at'])))return $unknown;
         return ['source'=>$settings['source'],'state'=>$settings['source']==='self_hosted'?$r['state']:'unknown',
-            'observed_at'=>$r['observed_at'],'expires_at'=>$r['expires_at'],'revision'=>$r['revision'],'live_since'=>$r['state']==='live'?$r['live_since']:null];
+            'observed_at'=>$r['observed_at'],'expires_at'=>$r['expires_at'],'revision'=>$r['revision'],'live_since'=>$r['state']==='live'?$r['live_since']:null,
+            'ended_at'=>$settings['source']==='self_hosted'&&$r['state']==='offline'&&is_int($r['ended_at']??null)&&$r['ended_at']>0&&$r['ended_at']<=$r['observed_at']?$r['ended_at']:null];
     }
 }
