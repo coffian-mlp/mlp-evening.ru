@@ -10,7 +10,7 @@ final class MemoryVerifierLedger
 
     public function reserve(string $attempt,string $purpose,MemoryVerifierProfile $profile,?string $month=null):string
     {
-        if(!preg_match('/^[a-f0-9]{32}$/D',$attempt)||!in_array($purpose,['pilot','shadow'],true))return 'budget_unavailable';
+        if(!preg_match('/^[a-f0-9]{32}$/D',$attempt)||!in_array($purpose,['pilot','shadow','dev_v2','hold_v2'],true))return 'budget_unavailable';
         $month??=gmdate('Y-m-01');
         if(!preg_match('/^20\d\d-(?:0[1-9]|1[0-2])-01$/D',$month))return 'budget_unavailable';
         try{return $this->db->transaction(function()use($attempt,$purpose,$profile,$month){
@@ -19,17 +19,19 @@ final class MemoryVerifierLedger
             if(!$rows){$this->db->run('INSERT INTO llm_memory_verifier_months(month,limit_microrub,profile_hash) VALUES(?,?,?)',[$month,$profile->limit,$profile->hash]);
                 $row=['limit_microrub'=>$profile->limit,'settled_microrub'=>0,'reserved_microrub'=>0,'blocked'=>0,'profile_hash'=>$profile->hash];
             }else{$row=$rows[0];}
-            if($row['profile_hash']!==$profile->hash)return 'price_unknown';
+            if(in_array($purpose,['dev_v2','hold_v2'],true)){
+                $approval=(new MemoryVerifierPilotBatch($this->db))->admit($profile,$purpose,$row,$month);if($approval!=='approved')return $approval;
+            }elseif($row['profile_hash']!==$profile->hash)return 'price_unknown';
             if((int)$row['blocked'])return 'budget_unavailable';
             $health=$this->db->run("SELECT r.reason FROM llm_memory_verifier_results r JOIN llm_memory_verifier_attempts a ON a.attempt_id=r.attempt_id WHERE a.month=? AND a.usage_id IS NOT NULL ORDER BY r.created_at DESC LIMIT 20",[$month]);
-            if(count($health)===20&&count(array_filter($health,static fn($r)=>in_array($r['reason'],['timeout','invalid_result'],true)))>2)return 'verifier_unhealthy';
+            if(!in_array($purpose,['dev_v2','hold_v2'],true)&&count($health)===20&&count(array_filter($health,static fn($r)=>in_array($r['reason'],['timeout','invalid_result'],true)))>2)return 'verifier_unhealthy';
             $limit=min((int)$row['limit_microrub'],$profile->limit);
-            if((int)$row['settled_microrub']+(int)$row['reserved_microrub']+MemoryVerifierProfile::RESERVATION>$limit)return 'budget_exhausted';
+            if((int)$row['settled_microrub']+(int)$row['reserved_microrub']+$profile->reservation>$limit)return 'budget_exhausted';
             if ($purpose === 'pilot' && (int)$this->db->run("SELECT COUNT(*) n FROM llm_memory_verifier_attempts WHERE purpose='pilot' AND month=? AND state<>'cancelled'",[$month])[0]['n'] >= 60) return 'pilot_limit';
             $p=$profile->value;
             $this->db->run('INSERT INTO llm_memory_verifier_attempts(attempt_id,month,purpose,model,endpoint,price_revision,profile_hash,input_rate,output_rate,reservation_microrub,state) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                [$attempt,$month,$purpose,$p['model'],$p['endpoint'],$p['price_revision'],$profile->hash,$p['input_rate'],$p['output_rate'],MemoryVerifierProfile::RESERVATION,'reserved']);
-            $this->db->run('UPDATE llm_memory_verifier_months SET limit_microrub=?,reserved_microrub=reserved_microrub+? WHERE month=?',[$limit,MemoryVerifierProfile::RESERVATION,$month]);
+                [$attempt,$month,$purpose,$p['model'],$p['endpoint'],$p['price_revision'],$profile->hash,$p['input_rate'],$p['output_rate'],$profile->reservation,'reserved']);
+            $this->db->run('UPDATE llm_memory_verifier_months SET limit_microrub=?,reserved_microrub=reserved_microrub+? WHERE month=?',[$limit,$profile->reservation,$month]);
             return 'reserved';
         });}catch(\Throwable $e){return 'budget_unavailable';}
     }

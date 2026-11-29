@@ -30,8 +30,8 @@ final class MemoryVerificationStore
     /** Bounded retention, only this diagnostic table; never touches chat or source records. */
     public function purge(): void
     {
-        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_attempts WHERE state IN ('settled','cancelled') AND updated_at < UTC_TIMESTAMP() - INTERVAL 90 DAY ORDER BY updated_at LIMIT 500");
-        Database::getInstance()->getConnection()->query('DELETE FROM llm_memory_verifier_results WHERE created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY created_at LIMIT 1000');
+        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_attempts WHERE state IN ('settled','cancelled') AND purpose NOT IN ('v2_gate','v2_stage','v2_final','v2_hold') AND updated_at < UTC_TIMESTAMP() - INTERVAL 90 DAY ORDER BY updated_at LIMIT 500");
+        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_results WHERE reason NOT IN ('pilot_approval','pilot_stage','pilot_winner') AND created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY created_at LIMIT 1000");
         Database::getInstance()->getConnection()->query('DELETE FROM llm_memory_verification_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY id LIMIT 1000');
     }
     /** Strict metadata allowlist: raw model output and input never reach this method's JSON. */
@@ -45,12 +45,13 @@ final class MemoryVerificationStore
         foreach(['actual_model','actual_provider','resolved_endpoint','expected_response_model','expected_response_provider']as$key)$meta[$key]=\LLM\MemoryVerifierIdentity::value($out[$key]??null);
         $meta['identity_revision']=\LLM\MemoryVerifierIdentity::VERSION;
         $meta['identity_status']=in_array($out['identity_status']??'',['not_checked','matched','mismatch'],true)?$out['identity_status']:'not_checked';
+        $meta['invalid_code']=in_array($out['invalid_code']??'',\LLM\MemoryVerificationResult::INVALID,true)?$out['invalid_code']:'';
         $meta['financial_state']=in_array($out['financial_state']??'',['none','reserved','inflight','settled','unknown','cancelled','cap_exceeded'],true)?$out['financial_state']:'unknown';
         $meta['month']=is_string($out['month']??null)&&preg_match('/^20[0-9]{2}-[0-9]{2}-01$/D',$out['month'])?$out['month']:'';
         $meta['input_completeness']=in_array($out['input_completeness']??'',['complete','partial','none','legacy_only'],true)?$out['input_completeness']:'none';
         $meta['verifier_sources']=[];
         foreach(array_slice($out['verifier_sources']??[],0,6)as$s){
-            if(!is_array($s)||!preg_match('/^s[1-6]$/D',$s['ref']??'')||!in_array($s['type']??'',['chat','memory','summary','return'],true)||(int)($s['id']??0)<1)continue;
+            if(!is_array($s)||!preg_match('/^S[1-6]$/D',$s['ref']??'')||!in_array($s['type']??'',['chat','memory','summary','return'],true)||(int)($s['id']??0)<1)continue;
             $meta['verifier_sources'][]=['ref'=>$s['ref'],'type'=>$s['type'],'id'=>(int)$s['id'],'revision'=>max(0,(int)($s['revision']??0)),
                 'signature'=>is_string($s['signature']??null)&&preg_match('/^[a-f0-9]{64}$/D',$s['signature'])?$s['signature']:''];
         }
@@ -63,7 +64,7 @@ final class MemoryVerificationStore
                 $meta['labels'][]=['label'=>$c['label'],'reason'=>$c['reason'],
                     'start'=>max(0,(int)($c['start']??0)),'end'=>max(0,(int)($c['end']??0)),
                     'type'=>($c['type']??'')==='personal_fact'?'personal_fact':'past_event',
-                    'refs'=>array_values(array_filter(array_slice($c['refs']??[],0,6),static fn($r)=>is_string($r)&&preg_match('/^s[1-6]$/D',$r)))];
+                    'refs'=>array_values(array_filter(array_slice($c['refs']??[],0,6),static fn($r)=>is_string($r)&&preg_match('/^S[1-6]$/D',$r)))];
             }
         }
         $id=$turn->id;$attempt=$out['attempt_id']??null;

@@ -31,8 +31,12 @@ try{
     check(count(Tests\AddressedTransport::$calls)===1,'single isolated HTTP');
     $meta=json_decode($db->query("SELECT metadata FROM llm_memory_verifier_results WHERE attempt_id='".$r['attempt_id']."'")->fetch_row()[0],true);
     check($meta['actual_model']==='synthetic/verifier'&&$meta['actual_provider']==='synthetic-endpoint'&&$meta['identity_status']==='matched','exact response identity retained in linked attempt audit');
-    check($meta['input_completeness']==='complete'&&$meta['verifier_sources'][0]['ref']==='s1'&&$meta['verifier_sources'][0]['id']>0,'audit maps exact verifier refs and completeness without text');
+    check($meta['input_completeness']==='complete'&&$meta['verifier_sources'][0]['ref']==='S1'&&$meta['verifier_sources'][0]['id']>0,'audit maps exact verifier refs and completeness without text');
     check($db->query("SELECT COUNT(*) FROM llm_usage WHERE task='memory_reply_verify' AND id>".$state['llm_usage'])->fetch_row()[0]==1,'exactly one usage row per HTTP');
+    $invalid=verifierBody();$invalid['choices'][0]['message']['content']='{';$r=$run([['seconds'=>0.1,'body'=>$invalid]]);
+    check($r['reason']==='invalid_result'&&$r['invalid_code']==='invalid_json','fixed JSON diagnostic without response content');
+    $audit=json_decode($db->query("SELECT metadata FROM llm_memory_verifier_results WHERE attempt_id='".$r['attempt_id']."'")->fetch_row()[0],true);
+    check($audit['invalid_code']==='invalid_json','invalid code persisted through whitelist');
     $r=$run([['seconds'=>10]]);check($r['reason']==='timeout'&&$r['financial_state']==='unknown'&&$r['total_ms']<=5000,'timeout within 5s preserves unknown cost');
     $r=$run([['seconds'=>0.1,'raw'=>'RAW_RESPONSE_SENTINEL']]);check($r['reason']==='invalid_result'&&$r['financial_state']==='unknown','malformed response and unknown usage');
     $r=$run([['seconds'=>0.1,'body'=>verifierBody()]],['before'=>static function($t){$t->generationDeadline=1000.5;}]);
@@ -91,6 +95,11 @@ try{
     check($r['reason']==='identity_mismatch'&&$r['cost_microrub']===null&&$r['actual_model']==='','usage without choices or identity is unknown and blocks');
     $r=$run([]);check($r['reason']==='budget_unavailable'&&!Tests\AddressedTransport::$calls,'missing identity prevents another HTTP');
 
+    $db->query("DELETE FROM llm_memory_verifier_attempts WHERE month='$month'");$db->query("DELETE FROM llm_memory_verifier_months WHERE month='$month'");
+    $mixed=verifierBody();$mixed['error']=[];$mixed['model']='wrong/model';$mixed['provider']='wrong';
+    $r=$run([['seconds'=>0.1,'body'=>$mixed]]);
+    check($r['reason']==='identity_mismatch'&&$r['result']===null,'error plus choices cannot bypass strict identity');
+    $r=$run([]);check($r['reason']==='budget_unavailable'&&!Tests\AddressedTransport::$calls,'mixed envelope mismatch prevents next HTTP');
     $events=$db->query('SELECT * FROM llm_memory_verifier_results')->fetch_all(MYSQLI_ASSOC);
     $encoded=json_encode($events,JSON_UNESCAPED_UNICODE);
     foreach(['QUESTION_SENTINEL','DRAFT_SENTINEL','RAW_RESPONSE_SENTINEL','PRIVATE_PROVIDER_SENTINEL','FixtureAlias','синий','Помнишь','РЕАКЦИЯ']as$s)check(!str_contains($encoded,$s),'audit contains no input/output/exception text');

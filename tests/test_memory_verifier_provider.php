@@ -28,6 +28,10 @@ vpcheck(!isset($p['tools'],$p['plugins'])&&is_string($p['messages'][1]['content'
 vpcheck($p['provider']['order']===['synthetic-endpoint']&&$p['provider']['only']===['synthetic-endpoint']&&$p['provider']['allow_fallbacks']===false,'pinned endpoint no fallback');
 vpcheck($c['timeout']<=4.2,'HTTP deadline ms');
 vpcheck($r['error']===false&&$r['reason']==='ok','valid response');
+$schemaPayload=LLM\MemoryVerifierProvider::payload(verifierProfile(['response_format'=>'json_schema','structured_confirmed'=>true]),$input);
+vpcheck(LLM\MemoryVerifierProfile::fromJson(verifierProfileJson(['response_format'=>'json_schema']))===null,'unconfirmed structured mode denied');
+vpcheck($schemaPayload['response_format']['json_schema']['strict']===true&&$schemaPayload['response_format']['json_schema']['schema']['additionalProperties']===false,'strict structured v2 output');
+vpcheck($input->sources[0]['ref']==='S1','short refs map to server source IDs');
 Tests\AddressedTransport::reset([['seconds'=>10]]);
 $r=Tests\AddressedTransport::run(fn()=>(new LLM\MemoryVerifierProvider(verifierProfile(),'synthetic-key'))->request($input,1004.2));
 vpcheck($r['reason']==='timeout'&&Tests\AddressedTransport::$now<=1004.2&&count(Tests\AddressedTransport::$calls)===1,'timeout no retry');
