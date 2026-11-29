@@ -1,11 +1,11 @@
 <?php
 // MLP-482 additive verifier ledger snapshot; historical migration registration remains unchanged.
 return [
-    'id' => 'mlp482-2026-11-29-memory-verifier',
-    'schema_sha256' => '2d28857592ce024117291f92f8b1717ec4174825b438c5bb63486c8bac3c1f9c',
+    'id' => 'mlp482-2026-11-29-memory-verifier-cap',
+    'schema_sha256' => 'fac752638b4650166574e5c1647f361f5222a45729e07f2e83e8bf13496a7799',
     'seed_sha256' => 'c35cd5449133bfb75a405595e3656aa6627b45b7da798a9c82db44b00576d66d',
     'files' => [
-        'database.sample.sql' => 'a6a26dce478eb336e3944dafeae068d2430e2bad6e2741d145968e23d6146d1a',
+        'database.sample.sql' => '34c996a10981baf99369947d4bc3e561bcd67f09365cd265688498685049b667',
         'database.seed.sql' => '7374b05caa3008156e950a72e413ff1ea984195d18cd4cad09911428fa6e67f3',
         'database.demo.sql' => 'd028294a5b21ed9182cb7dbaa4aa4be9e70eb0712bedaedb48768798b301432b',
     ],

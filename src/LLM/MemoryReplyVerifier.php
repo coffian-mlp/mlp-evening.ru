@@ -29,13 +29,15 @@ final class MemoryReplyVerifier
                 $profile=MemoryVerifierProfile::fromJson($settings['profile']);
                 if(!$profile){$out['reason']='price_unknown';return $out;}
                 if(!$provider&&$settings['key']==='')return $out;
+                $out['prompt_revision']=$profile->promptRevision;
                 $out['model']=$profile->value['model'];$out['endpoint']=$profile->value['endpoint'];
                 $out['expected_response_model']=$profile->value['response_model'];$out['expected_response_provider']=$profile->value['response_provider'];
                 $bundle=$turn->bundle??new MemoryEvidenceBundle([],'none','','');
                 $aliases=$sourceCheck?($sourceCheck)($bundle):(new MemoryVerifierSources($db))->current($bundle,$turn->scope['actor_ids']??[]);
                 if($aliases===null){$out['reason']='sources_changed';return $out;}
-                $input=MemoryVerificationInput::build((string)($turn->scope['question']??''),$draft,$bundle,$aliases);
+                $input=MemoryVerificationInput::build((string)($turn->scope['question']??''),$draft,$bundle,$aliases,$profile->promptRevision);
                 if(!$input||strlen(json_encode(MemoryVerifierProvider::payload($profile,$input),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR))>8192){$out['reason']='input_too_large';return $out;}
+                if($purpose==='probe_v3'&&!MemoryVerifierProbe::isInput($input))return $out;
                 $out['input_completeness']=$input->completeness;
                 foreach(array_slice($bundle->fragments,0,6)as$i=>$fragment)$out['verifier_sources'][]=['ref'=>'S'.($i+1),
                     'type'=>$fragment['type'],'id'=>(int)$fragment['id'],'revision'=>(int)($fragment['revision']??0),'signature'=>$fragment['signature']??''];
@@ -68,12 +70,12 @@ final class MemoryReplyVerifier
                 $reasoning=$body['usage']['completion_tokens_details']['reasoning_tokens']??0;
                 $rawUsage=$body['usage']??[];
                 $rawOver=(is_numeric($rawUsage['prompt_tokens']??null)&&(float)$rawUsage['prompt_tokens']>8192)
-                    ||(is_numeric($rawUsage['completion_tokens']??null)&&(float)$rawUsage['completion_tokens']>256);
+                    ||(is_numeric($rawUsage['completion_tokens']??null)&&(float)$rawUsage['completion_tokens']>$profile->outputCap);
                 $inconsistent=$measurement['total_tokens']!==null&&$measurement['input_tokens']!==null&&$measurement['output_tokens']!==null
                     &&$measurement['total_tokens']!==$measurement['input_tokens']+$measurement['output_tokens'];
                 $forceBlock=$rawOver||!empty($body['choices'][0]['message']['reasoning_content'])||(is_numeric($reasoning)&&$reasoning>0);
                 $completion=!$response['error']&&(in_array($measurement['status'],['ok','truncated'],true)||isset($body['model'])||isset($body['provider'])||isset($body['choices'])||isset($body['usage']));
-                $identity=$completion?MemoryVerifierIdentity::inspect($profile,$body):null;
+                $identity=$completion?($purpose==='probe_v3'?MemoryVerifierProbe::identity($profile,$body):MemoryVerifierIdentity::inspect($profile,$body)):null;
                 if($identity!==null)foreach(['identity_status','actual_model','actual_provider','resolved_endpoint']as$key)$out[$key]=$identity[$key];
                 $mismatch=$inconsistent||($identity!==null&&!$identity['matched']);
                 $settlement=$ledger->settle($attempt,$measurement,$mismatch,$forceBlock);$out['financial_state']=$settlement['state'];$out['cost_microrub']=$settlement['cost_microrub'];

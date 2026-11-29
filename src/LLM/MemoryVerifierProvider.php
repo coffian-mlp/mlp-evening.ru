@@ -39,7 +39,7 @@ final class MemoryVerifierProvider
     }
     public static function payload(MemoryVerifierProfile $profile,MemoryVerificationInput $input):array {
         $p=$profile->value;
-        return ['model'=>$p['model'],'messages'=>$input->messages,'temperature'=>0,'max_tokens'=>256,
+        return ['model'=>$p['model'],'messages'=>$input->messages,'temperature'=>0,'max_tokens'=>$profile->outputCap,
             'reasoning'=>['enabled'=>false,'exclude'=>true],'response_format'=>($p['response_format']??'json_object')==='json_schema'
                 ?['type'=>'json_schema','json_schema'=>['name'=>'memory_verdict_v2','strict'=>true,'schema'=>MemoryVerificationResult::schema()]]:['type'=>'json_object'],
             'provider'=>['order'=>[$p['endpoint']],'only'=>[$p['endpoint']],'allow_fallbacks'=>false]];

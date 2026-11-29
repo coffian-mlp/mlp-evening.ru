@@ -7,7 +7,7 @@ final readonly class MemoryVerifierProfile
     public const RESERVATION = 500000;
     public const INPUT_CAP = 8192;
     public const OUTPUT_CAP = 256;
-    private function __construct(public array $value, public string $hash, public int $limit, public string $identityHash, public int $reservation, public string $approvalHash) {}
+    private function __construct(public array $value, public string $hash, public int $limit, public string $identityHash, public int $reservation, public string $approvalHash, public int $outputCap, public string $promptRevision) {}
 
     public static function fromJson(string $json): ?self
     {
@@ -21,7 +21,9 @@ final readonly class MemoryVerifierProfile
         foreach(['input_rate','output_rate']as$key)if(!is_int($p[$key]??null)||$p[$key]<1||$p[$key]>1000000)return null;
         $limit=$p['monthly_limit_microrub']??500000000;
         if(!is_int($limit)||$limit<0||$limit>500000000)return null;
-        $worst=self::INPUT_CAP*$p['input_rate']+self::OUTPUT_CAP*$p['output_rate'];
+        $cap=$p['output_cap']??self::OUTPUT_CAP;$prompt=$p['prompt_revision']??MemoryVerificationInput::PROMPT;
+        if(!in_array($cap,[256,1024],true)||!in_array($prompt,[MemoryVerificationInput::PROMPT,MemoryVerificationInput::PROMPT_V3],true))return null;
+        $worst=self::INPUT_CAP*$p['input_rate']+$cap*$p['output_rate'];
 
         $reservation=max(self::RESERVATION,intdiv($worst*130+99,100));
         if($reservation>500000000)return null;
@@ -29,11 +31,12 @@ final readonly class MemoryVerifierProfile
         if(!in_array($format,['json_object','json_schema'],true)||($format==='json_schema'&&($p['structured_confirmed']??false)!==true))return null;
         $p['response_format']=$format;
         $identity=array_intersect_key($p,array_flip(['provider','api_url','model','endpoint','currency','price_revision','input_rate','output_rate']));
+        if($cap!==self::OUTPUT_CAP)$identity['output_cap']=$cap;
         ksort($identity);
         $hash=hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
         $identityHash=hash('sha256',json_encode([$p['model'],$p['endpoint'],$p['response_model'],$p['response_provider']],JSON_THROW_ON_ERROR));
-        $approvalHash=hash('sha256',json_encode([$hash,$identityHash,$reservation,$limit,$format,MemoryVerificationResult::VERSION,MemoryVerificationInput::PROMPT,MemoryVerificationResult::schema()],JSON_THROW_ON_ERROR));
-        return new self($p,$hash,$limit,$identityHash,$reservation,$approvalHash);
+        $approvalHash=hash('sha256',json_encode([$hash,$identityHash,$reservation,$limit,$format,MemoryVerificationResult::VERSION,$prompt,MemoryVerificationResult::schema(),...($cap===self::OUTPUT_CAP?[]:[$cap])],JSON_THROW_ON_ERROR));
+        return new self($p,$hash,$limit,$identityHash,$reservation,$approvalHash,$cap,$prompt);
     }
 
     public function cost(int $input,int $output):int

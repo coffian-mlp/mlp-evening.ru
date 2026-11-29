@@ -25,13 +25,14 @@ final class MemoryVerifierReplay
         $other=$manifest['split'][$part==='development'?'holdout':'development']??[];
         if(count($other)!==30||array_intersect($members,$other))throw new \RuntimeException('dataset_split');
         $profile=MemoryVerifierProfile::fromJson((string)\Infra\ConfigManager::getInstance()->getOption('ai_memory_verifier_profile',''));
+        $v3=$profile?->promptRevision===MemoryVerificationInput::PROMPT_V3;
         $seal=self::holdoutSeal($manifest);
         $fingerprint=$seal.'-'.($profile?->approvalHash??'unconfigured');
         $markerRoot=$synthetic?dirname(__DIR__,2).'/docs/tests/MLP-482':$directory;
         $developmentMarker=$markerRoot.'/replay-development-'.($synthetic?'synthetic':$fingerprint).'.completed';
         if(!$synthetic&&$execute){
             if(!$profile)throw new \RuntimeException('pilot_configuration');
-            $db=new MemoryVerifierDatabase();try{if(!(new MemoryVerifierPilotBatch($db))->begin($profile,$part,$seal))throw new \RuntimeException('pilot_stage_unavailable');}finally{$db->close();}
+            $db=new MemoryVerifierDatabase();try{if(!($v3?new MemoryVerifierFinalPilot($db):new MemoryVerifierPilotBatch($db))->begin($profile,$part,$seal))throw new \RuntimeException('pilot_stage_unavailable');}finally{$db->close();}
         }
         if($part==='holdout'){
             if(!is_file($developmentMarker))throw new \RuntimeException('development_required');
@@ -58,7 +59,7 @@ final class MemoryVerifierReplay
             if($stop){$reasons['pilot_stopped']=($reasons['pilot_stopped']??0)+1;continue;}
             if(!$selected||!$execute){$reasons[$reason]=($reasons[$reason]??0)+1;continue;}
             $parent=$cases[$c['derivation']['parent_case_id']??'']??null;
-            $out=$this->verifyCase($c,$synthetic,$parent,$synthetic?'pilot':($part==='development'?'dev_v2':'hold_v2'));
+            $out=$this->verifyCase($c,$synthetic,$parent,$synthetic?'pilot':($part==='development'?($v3?'dev_v3':'dev_v2'):($v3?'hold_v3':'hold_v2')));
             if(($out['invalid_code']??'')!=='')$codes[$out['invalid_code']]=($codes[$out['invalid_code']]??0)+1;$reason=$out['reason'];$reasons[$reason]=($reasons[$reason]??0)+1;$times[]=$out['total_ms'];
             $attempted=$out['usage_id']!==null;$attempts+=(int)$attempted;$s['attempts']+=(int)$attempted;
             $invalid+=(int)in_array($reason,['timeout','invalid_result'],true);

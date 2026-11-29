@@ -30,14 +30,14 @@ final class MemoryVerificationStore
     /** Bounded retention, only this diagnostic table; never touches chat or source records. */
     public function purge(): void
     {
-        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_attempts WHERE state IN ('settled','cancelled') AND purpose NOT IN ('v2_gate','v2_stage','v2_final','v2_hold') AND updated_at < UTC_TIMESTAMP() - INTERVAL 90 DAY ORDER BY updated_at LIMIT 500");
-        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_results WHERE reason NOT IN ('pilot_approval','pilot_stage','pilot_winner') AND created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY created_at LIMIT 1000");
+        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_attempts WHERE state IN ('settled','cancelled') AND purpose NOT IN ('v2_gate','v2_stage','v2_final','v2_hold','v3_gate','v3_stage','v3_final','v3_hold','v3_probe','probe_v3') AND updated_at < UTC_TIMESTAMP() - INTERVAL 90 DAY ORDER BY updated_at LIMIT 500");
+        Database::getInstance()->getConnection()->query("DELETE FROM llm_memory_verifier_results WHERE reason NOT IN ('pilot_approval','pilot_stage','pilot_winner','pilot_identity') AND created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY created_at LIMIT 1000");
         Database::getInstance()->getConnection()->query('DELETE FROM llm_memory_verification_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 30 DAY ORDER BY id LIMIT 1000');
     }
     /** Strict metadata allowlist: raw model output and input never reach this method's JSON. */
     public function recordVerifier(\LLM\MemoryVerifierDatabase $db,MemoryVerificationTurn $turn,array $out):void {
         $reason=in_array($out['reason']??'',\LLM\MemoryReplyVerifier::REASONS,true)?$out['reason']:'configuration';
-        $meta=['prompt_revision'=>\LLM\MemoryVerificationInput::PROMPT,'schema_revision'=>\LLM\MemoryVerificationResult::VERSION,'provider'=>'routerai'];
+        $meta=['prompt_revision'=>in_array($out['prompt_revision']??'',[\LLM\MemoryVerificationInput::PROMPT,\LLM\MemoryVerificationInput::PROMPT_V3],true)?$out['prompt_revision']:\LLM\MemoryVerificationInput::PROMPT,'schema_revision'=>\LLM\MemoryVerificationResult::VERSION,'provider'=>'routerai'];
         foreach(['model','endpoint']as$key){$v=$out[$key]??'';$meta[$key]=is_string($v)&&preg_match('~^[A-Za-z0-9_./:@-]{1,120}$~D',$v)?$v:'';}
         foreach(['usage_id','input_tokens','output_tokens','reservation_microrub','cost_microrub','total_ms','http_ms','prepare_ms','reserve_ms','settle_ms']as$key){
             $v=$out[$key]??null;$meta[$key]=is_int($v)&&$v>=0?$v:null;

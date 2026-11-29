@@ -805,6 +805,7 @@ CREATE TABLE IF NOT EXISTS llm_memory_verifier_attempts (
     profile_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     input_rate INT UNSIGNED NOT NULL,
     output_rate INT UNSIGNED NOT NULL,
+    output_cap SMALLINT UNSIGNED NOT NULL DEFAULT 256,
     reservation_microrub BIGINT UNSIGNED NOT NULL,
     state VARCHAR(12) CHARACTER SET ascii NOT NULL,
     usage_id BIGINT UNSIGNED NULL,
