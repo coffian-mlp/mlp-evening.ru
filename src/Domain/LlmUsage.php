@@ -34,7 +34,7 @@ final class LlmUsage
 
     public function purgeExpired(): void
     {
-        Database::getInstance()->getConnection()->query('DELETE FROM llm_usage WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 500');
+        Database::getInstance()->getConnection()->query('DELETE FROM llm_usage WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM llm_memory_verifier_attempts a WHERE a.usage_id=llm_usage.id) LIMIT 500');
     }
 
     public static function rates(array $rows): array
@@ -107,6 +107,19 @@ final class LlmUsage
     public static function withoutDatabase(callable $work, callable $sink): mixed {
         $previous=self::$transientSink;self::$transientSink=$sink;
         try { return $work(); } finally { self::$transientSink=$previous; }
+    }
+
+    /** Verifier-only receipt, in the same transaction as its ledger transition. */
+    public static function openMemoryVerification(\LLM\MemoryVerifierDatabase $db,string $model):int {
+        $db->run("INSERT INTO llm_usage(created_at,provider,model,task,status,duration_ms) VALUES(UTC_TIMESTAMP(),'routerai',?,'memory_reply_verify','error',0)",[$model]);
+        return $db->insertId();
+    }
+
+    public static function finishMemoryVerification(\LLM\MemoryVerifierDatabase $db,int $receipt,array $row,?int $cost):void {
+        if(!$db->run("SELECT id FROM llm_usage WHERE id=? AND task='memory_reply_verify' FOR UPDATE NOWAIT",[$receipt]))throw new \RuntimeException('budget_unavailable');
+        $db->run('UPDATE llm_usage SET status=?,duration_ms=?,input_tokens=?,output_tokens=?,total_tokens=?,estimated_cost=?,currency=? WHERE id=? AND task=\'memory_reply_verify\'',
+            [$row['status'],$row['duration_ms'],$row['input_tokens'],$row['output_tokens'],$row['total_tokens'],
+                $cost===null?null:number_format($cost/1000000,6,'.',''),$cost===null?null:'RUB',$receipt]);
     }
 
 }

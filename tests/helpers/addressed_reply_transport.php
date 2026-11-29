@@ -28,14 +28,18 @@ namespace LLM {
         if($step===null)throw new \LogicException('Unexpected synthetic model request');
         $payload=json_decode($ch->options[CURLOPT_POSTFIELDS],true,512,JSON_THROW_ON_ERROR);
         $timeout=(float)(($ch->options[CURLOPT_TIMEOUT_MS]??($ch->options[CURLOPT_TIMEOUT]*1000))/1000);
-        \Tests\AddressedTransport::$calls[]=['model'=>$payload['model'],'messages'=>$payload['messages'],'timeout'=>$timeout,'start'=>\Tests\AddressedTransport::$now];
+        \Tests\AddressedTransport::$calls[]=['model'=>$payload['model'],'payload'=>$payload,'messages'=>$payload['messages'],'timeout'=>$timeout,'start'=>\Tests\AddressedTransport::$now];
         $seconds=min($step['seconds']??1,$timeout);
-        $ch->seconds=$seconds; \Tests\AddressedTransport::$now+=$seconds;
+        $ch->seconds=$seconds;
+        if(isset($step['during'])){\Tests\AddressedTransport::$now+=$seconds/2;($step['during'])();\Tests\AddressedTransport::$now+=$seconds/2;}
+        else \Tests\AddressedTransport::$now+=$seconds;
         if(!empty($step['error'])||($step['seconds']??1)>$timeout){
             $ch->errno=28;
             $ch->error='Operation timed out after '.(int)round($seconds*1000).' milliseconds with 154 bytes received PRIVATE_PROVIDER_SENTINEL';
             return false;
         }
+        if (isset($step['raw'])) return $step['raw'];
+        if (isset($step['body'])) return json_encode($step['body']);
         return json_encode(['choices'=>[['finish_reason'=>'stop','message'=>['content'=>$step['text']??'Синтетический ответ.']]],'usage'=>['prompt_tokens'=>100,'completion_tokens'=>20,'total_tokens'=>120]]);
     }
 }

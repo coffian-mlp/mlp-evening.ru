@@ -67,4 +67,10 @@ final class UsageMeter
             LlmUsage::record($row);
         }catch(\Throwable $error){ /* Measurement must not affect provider results. */ }
     }
+    /** Isolated verifier uses its existing durable receipt; never records a second usage row. */
+    public static function memoryVerification(array $body,int $code,bool $error,int $ms,string $model):array {
+        self::$httpAttempts++;
+        return self::measurement('routerai',$model,$body,$code,$error,$ms,'memory_reply_verify');
+    }
+
 }

@@ -13,7 +13,7 @@ try {
     $llm=new LLM\LLMManager(); $prop=new ReflectionProperty($llm,'memoryVerificationTurn');
     $scope=['path'=>'worker','task'=>'mention','actor_ids'=>[$state['owner']],'identity_available'=>true,'question'=>'Помнишь, что было вчера?','job_ids'=>[1],'source_message_ids'=>[42]];
     $qcount=static fn()=>(int)$db->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch_row()[1];
-    foreach(['off','shadow','unknown'] as $mode){
+    foreach(['off','unknown','act'] as $mode){
         $cfg->setOption('ai_memory_verifier_mode',$mode); $before=$qcount();
         $result=$llm->withMemoryVerification($scope,function()use($llm,$prop){check($prop->getValue($llm)===null,'disabled has no turn');return $llm->observeMemoryReply('EXACT_DRAFT_SENTINEL');});
         check($qcount()===$before+1 && $result==='EXACT_DRAFT_SENTINEL','off/unknown makes no extra SQL and preserves bytes');

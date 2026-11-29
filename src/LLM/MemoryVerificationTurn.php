@@ -11,6 +11,8 @@ final class MemoryVerificationTurn
     public array $generationStages = [];
     public ?float $draftReadyAt = null;
     public ?float $verificationDeadline = null;
+    public int $rulesMs = 0;
+    public string $eligibilityReason = 'observation_error';
     public array $results = [];
     public ?MemoryEvidenceBundle $bundle = null;
     public function __construct(public readonly array $scope, public readonly string $mode = 'observe')

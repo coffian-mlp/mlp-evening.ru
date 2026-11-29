@@ -74,7 +74,7 @@ try{
   $db->query("UPDATE bot_conversation_summaries SET summary_text='',source_hash='',cursor_id=0,disabled=1");$db->query('DELETE FROM bot_memory_arrivals');$db->query('DELETE FROM llm_jobs');
   foreach(['ai_enabled'=>0,'ai_evening_summary_enabled'=>0,'ai_return_memory_enabled'=>0,'ai_memory_auto'=>0,'ai_image_auto_interval'=>0]as$k=>$v)$set($k,$v);
   $read=function($mode){$pipes=[];$p=proc_open([PHP_BINARY,__DIR__.'/helpers/conversation_tick_probe.php',$mode],[1=>['pipe','w'],2=>['pipe','w']],$pipes);$s=stream_get_contents($pipes[1]);$e=stream_get_contents($pipes[2]);foreach($pipes as$x)fclose($x);if(proc_close($p)||$e!=='')throw new RuntimeException('Tick probe failed');return json_decode(trim($s),true,512,JSON_THROW_ON_ERROR);};
-  $baseline=$read('baseline');$current=$read('current');echo json_encode(['tick_baseline'=>$baseline,'tick_current'=>$current]),"\n";$ok($current['max']<=$baseline['min']+1,'parity empty flags0 tick costs at most baseline plus one SQL');
+  $baseline=$read('baseline');$current=$read('current');echo json_encode(['tick_baseline'=>$baseline,'tick_current'=>$current]),"\n";$ok($current['max']<=$baseline['min']+4,'parity empty flags0 tick adds one conversation and three verifier retention SQL');
   $set('ai_evening_summary_enabled',1);$set('ai_memory_enabled',0);$jobs[]=$paused=$q->enqueue('evening_summary',[],0);$run('conversationMemoryStep');$ok((int)$db->query("SELECT COUNT(*) FROM llm_jobs WHERE id=$paused")->fetch_row()[0]===0,'parity global disable also consumes queued summary without generation');
  }
 }finally{

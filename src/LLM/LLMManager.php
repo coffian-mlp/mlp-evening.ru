@@ -1733,8 +1733,9 @@ class LLMManager {
         $previous = $this->memoryVerificationTurn;
         $this->memoryVerificationTurn = null;
         try {
-            if (ConfigManager::getInstance()->getOption('ai_memory_verifier_mode', 'off') === 'observe') {
-                try { $this->memoryVerificationTurn = new MemoryVerificationTurn(array_replace($scope, ['backlogged'=>(($scope['path']??'')==='worker' && (new JobQueue())->hasReactiveDue())])); }
+            $mode = ConfigManager::getInstance()->getOption('ai_memory_verifier_mode', 'off');
+            if (in_array($mode, ['observe','shadow'], true)) {
+                try { $this->memoryVerificationTurn = new MemoryVerificationTurn(array_replace($scope, ['backlogged'=>(($scope['path']??'')==='worker' && (new JobQueue())->hasReactiveDue())]), $mode); }
                 catch (\Throwable $e) { /* Observation must not affect the answer. */ }
             }
             return $work();
@@ -1761,8 +1762,14 @@ class LLMManager {
             $turn->verificationDeadline = min($turn->draftReadyAt + 0.1, $turn->generationDeadline ?? INF);
             $reason = MemoryVerificationPolicy::decide((string)($turn->scope['question']??''), (string)$draft,
                 $turn->scope + ['has_evidence'=>(bool)$turn->bundle->fragments]);
-            if (($turn->scope['backlogged']??false) || ($turn->collectsEvidence() && (new JobQueue())->hasReactiveDue())) $reason = 'reactive_backlog';
-            (new \Domain\MemoryVerificationStore())->record($turn, $reason, (microtime(true)-$start)*1000);
+            if (($turn->scope['backlogged']??false) || ($turn->mode === 'observe' && $turn->collectsEvidence() && (new JobQueue())->hasReactiveDue())) $reason = 'reactive_backlog';
+            $turn->rulesMs = max(0, (int)ceil((microtime(true)-$start)*1000));
+            $turn->eligibilityReason = $reason;
+            if ($turn->mode === 'shadow') {
+                (new MemoryReplyVerifier())->verify($turn, (string)$draft);
+            } else {
+                (new \Domain\MemoryVerificationStore())->record($turn, $reason, (microtime(true)-$start)*1000);
+            }
         } catch (\Throwable $e) { /* No exception body, draft or question is logged. */ }
         return $draft;
     }

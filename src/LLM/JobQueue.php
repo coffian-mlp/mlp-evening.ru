@@ -358,9 +358,11 @@ class JobQueue {
      * run_after <= NOW(): mention с lifelike-задержкой 4–42с — тоже «ждущий»
      * (прецедент трактовки — claimMentionBurst забирает несозревшие).
      */
-    public function hasReactiveDue(): bool {
+    public function hasReactiveDue(?MemoryVerifierDatabase $bounded = null): bool {
         $typesIn = "'" . implode("','", self::REACTIVE_TYPES) . "'";
-        $res = $this->db->query("SELECT 1 FROM llm_jobs WHERE status='pending' AND type IN ($typesIn) LIMIT 1");
+        $sql = "SELECT 1 FROM llm_jobs WHERE status='pending' AND type IN ($typesIn) LIMIT 1";
+        if ($bounded !== null) return self::hasReactiveDueBounded($bounded);
+        $res = $this->db->query($sql);
         return $res && $res->num_rows > 0;
     }
 
@@ -543,4 +545,10 @@ class JobQueue {
             && $row['failed_age_seconds'] !== null && (int)$row['failed_age_seconds'] >= 0
             && (int)$row['failed_age_seconds'] < self::FAILED_ADDRESSED_REPLY_BLOCK_SECONDS;
     }
+    /** The bounded verifier path must not open the ordinary unbounded owner connection. */
+    public static function hasReactiveDueBounded(MemoryVerifierDatabase $db):bool {
+        $typesIn="'".implode("','",self::REACTIVE_TYPES)."'";
+        return (bool)$db->run("SELECT 1 FROM llm_jobs WHERE status='pending' AND type IN ($typesIn) LIMIT 1");
+    }
+
 }

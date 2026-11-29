@@ -75,6 +75,7 @@ class BotWorker {
         try { (new PollManager())->closeExpired(); } catch (\Throwable $e) { error_log('BotWorker closeExpired error: ' . get_class($e)); }
         try { $this->config->setOption('bot_worker_heartbeat', (string)time()); } catch (\Throwable $e) {}
         try { $this->queue->purgeOld(168); /* MLP-280: неделя журнала — окно метрик */ } catch (\Throwable $e) {}
+        try { (new \Domain\MemoryVerificationStore())->purge(); } catch (\Throwable $e) {}
         try { (new \Domain\LlmUsage())->purgeExpired(); } catch (\Throwable $e) {}
         try { (new \Domain\StreamReactions())->purgeExpired(); } catch (\Throwable $e) {}
         // MLP-314: автопись памяти — ПОСЛЕ heartbeat: бюджет scribe (75с) отсчитывается

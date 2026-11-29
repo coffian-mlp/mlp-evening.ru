@@ -910,3 +910,83 @@ aggregate counts by provenance and routing reason. `synthetic_memory` is mapped 
 the supported worker path for this offline selector evaluation only. It does not
 add a supported production path or claim to validate the gold labels. Private
 text, nicknames and case exports must stay outside fixtures and test logs.
+
+## MLP-482: shadow memory verifier and bounded monthly ledger
+
+`test_memory_verification_result.php` checks schema v1, codepoint offsets, complete
+coverage, refs and invalid/truncated JSON. `test_memory_verifier_provider.php`
+checks case-wide pseudonyms, exact output cap 256, endpoint pinning, no tools/web/
+vision/retries and deadlines with synthetic transport. The common TokenBudget
+minimum remains unchanged.
+
+`integration_memory_reply_verifier.php` checks source freshness/Privacy, mode
+changes, skips, unchanged draft bytes and metadata privacy. The budget integration
+checks real concurrent PHP processes, reservation/settlement idempotency, unknown
+cost retention, receipt failure, price changes, cap violations and admission after
+another attempt blocks the month. `integration_memory_verifier_burst.php` measures
+a paired synthetic queue profile; it does not establish real provider latency.
+
+```bash
+bash tests/helpers/memory_verifier_environment.sh up
+bash tests/helpers/memory_verifier_environment.sh strict
+bash tests/helpers/memory_verifier_environment.sh test
+bash tests/helpers/memory_verifier_environment.sh empty
+bash tests/helpers/memory_verifier_environment.sh test
+bash tests/helpers/memory_verifier_environment.sh serve
+node docs/tests/MLP-482/http-proxy.js
+# After the PHP suite, from a second terminal:
+MLP_BASE_URL=http://127.0.0.1:8485 npm run test:e2e -- mlp-482-memory-verification.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-482/playwright-results
+# Stop the owned proxy, then:
+bash tests/helpers/memory_verifier_environment.sh down
+```
+
+The dedicated network is internal; only existing images are used, without pulls
+or builds. All credentials/data/model transports are synthetic. Browser scenarios
+exercise off, observe, shadow, timeout and budget skip through actual login,
+quoted question, queue, worker fallback, one reply and one reaction.
+
+Runtime configuration is separate: `ai_memory_verifier_mode=off|observe|shadow`
+(default off; unknown values off), plus `ai_memory_verifier_profile` JSON. A valid
+profile explicitly supplies provider `routerai`, model, API URL
+`https://routerai.ru/api/v1/chat/completions`, endpoint tag, price revision,
+`currency=RUB`, integer `input_rate`/`output_rate` in RUB per million tokens,
+`cap_confirmed=true`, `price_confirmed=true`, and optional
+`monthly_limit_microrub` (default/max 500000000). No endpoint tag, current price or
+completion-cap support is inferred. Pilot preflight must verify those settings
+against public metadata and the account tariff before enabling actual calls.
+
+One reservation is 500000 micro-RUB (0.50 RUB), shared by pilot and shadow. Rates
+must fit the conservative 8192-input/256-output reserve plus 30%. Each attempt
+acquires a durable usage receipt before HTTP. Unknown/inflight/reserved amounts
+are never refunded by age; known estimates settle idempotently in integer money.
+A changed profile, unavailable receipt/ledger, exhausted limit or busy lock skips
+HTTP. Explicit cap/profile violations block new calls for the reserved UTC month.
+The ledger limits this feature's estimated/held spending, not the entire provider
+account bill. Pilot admission is additionally capped at 60 noncancelled attempts
+per UTC month. Metadata expires after 30 days, known terminal attempts after at
+least 90 days; unresolved attempts and their receipts remain. Three bounded
+retention statements run after delivery, including when the feature is off.
+
+The CLI defaults to a dry development evaluation:
+
+```bash
+php scripts/memory_verifier_replay.php --dataset=docs/research/MLP-478/dataset-private --part=development
+# Future authorized pilot only, on the production server with its existing key:
+php scripts/memory_verifier_replay.php --dataset=docs/research/MLP-478/dataset-private --part=development --execute
+php scripts/memory_verifier_replay.php --dataset=docs/research/MLP-478/dataset-private --part=holdout --execute --final
+```
+
+Real private files require directory 0700/files 0600, frozen checksums and a fresh
+privacy preflight. Development decodes only selected cases/labels. Holdout cannot
+be inspected by dry-run and requires a completed development run. It is consumed
+once before decoding, with its seal independent of provider settings and mutable
+privacy-preflight time. Historical dependencies are revalidated before export;
+only proven wholly synthetic cases bypass live source lookup. The replay-only
+`synthetic_memory -> worker` mapping does not enable another production path.
+Output contains aggregate counts, uncertainty intervals and timings, never case
+texts, names, IDs, model bodies or gold rationales. Gold labels are not model input.
+
+`--synthetic` selects an invented fixture and fake transport only in the owned
+MLP-482 Docker workspace. It cannot be used to bypass Privacy for real exports or
+to send a paid request. Live shadow activation and paid pilot execution require a
+separate authorization; successful offline tests do not authorize either.
