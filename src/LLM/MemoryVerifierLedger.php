@@ -119,4 +119,62 @@ final class MemoryVerifierLedger
         });}catch(\Throwable $e){return false;}
     }
 
+    /** Explicit one-shot repair of the two interrupted pilot attempts; all unknown money remains held. */
+    public function resumeClarifiedIdentityPilot(string $attempt,MemoryVerifierProfile $profile,array $proof):bool
+    {
+        $p=$profile->value;
+        if(PHP_SAPI!=='cli'||!preg_match('/^[a-f0-9]{32}$/D',$attempt)
+            ||[$p['model'],$p['endpoint'],$p['response_model'],$p['response_provider']]!==
+              ['google/gemini-3.5-flash-lite','google-ai-studio','gemini-3.5-flash-lite','Google AI Studio'])return false;
+        try{return $this->db->transaction(function()use($attempt,$profile,$proof){
+            $setting=$this->db->run("SELECT value FROM site_options WHERE key_name='ai_memory_verifier_profile' FOR UPDATE NOWAIT")[0]['value']??'';
+            $fresh=MemoryVerifierProfile::fromJson($setting);
+            if(!$fresh||$fresh->hash!==$profile->hash||$fresh->identityHash!==$profile->identityHash||$fresh->limit!==$profile->limit)return false;
+            $target=$this->db->run('SELECT month FROM llm_memory_verifier_attempts WHERE attempt_id=? FOR UPDATE NOWAIT',[$attempt])[0]??null;
+            if(!$target)return false;
+            $rows=$this->db->run('SELECT * FROM llm_memory_verifier_attempts WHERE month=? ORDER BY usage_id FOR UPDATE NOWAIT',[$target['month']]);
+            if(count($rows)!==2||$rows[1]['attempt_id']!==$attempt||(int)$rows[0]['usage_id']>=(int)$rows[1]['usage_id'])return false;
+            $held=0;$latest=null;
+            foreach($rows as$index=>$row){
+                if($row['purpose']!=='pilot'||$row['state']!=='unknown'||$row['profile_hash']!==$profile->hash
+                    ||$row['cost_microrub']!==null||(int)$row['reservation_microrub']!==MemoryVerifierProfile::RESERVATION)return false;
+                $results=$this->db->run('SELECT turn_id,reason,metadata FROM llm_memory_verifier_results WHERE attempt_id=? FOR UPDATE NOWAIT',[$row['attempt_id']]);
+                if(count($results)!==1)return false;$result=$results[0];$meta=json_decode($result['metadata'],true,32,JSON_THROW_ON_ERROR);
+                if(($meta['model']??'')!==$profile->value['model']||($meta['endpoint']??'')!==$profile->value['endpoint'])return false;
+                if($index===0){
+                    if($result['reason']!=='cap_exceeded'||isset($meta['identity_revision'])
+                        ||($meta['legacy_pilot_resume']['code']??'')!=='explicit_identity_v2_retry')return false;
+                }else{
+                    if($result['reason']!=='identity_mismatch'||($meta['identity_revision']??'')!==MemoryVerifierIdentity::VERSION
+                        ||($meta['identity_status']??'')!=='mismatch'||isset($meta['identity_pilot_resume'])
+                        ||($meta['expected_response_model']??'')!=='Google: Gemini 3.5 Flash Lite'
+                        ||($meta['expected_response_provider']??'')!=='Google AI Studio'
+                        ||!is_int($meta['total_ms']??null)||$meta['total_ms']<0||$meta['total_ms']>5000
+                        ||!MemoryVerifierIdentity::inspect($profile,['model'=>$meta['actual_model']??null,'provider'=>$meta['actual_provider']??null])['matched'])return false;
+                    $latest=[$result,$meta];
+                }
+                $usage=$this->db->run("SELECT * FROM llm_usage WHERE id=? AND task='memory_reply_verify' FOR UPDATE NOWAIT",[(int)$row['usage_id']])[0]??null;
+                if(!$usage||$usage['status']!=='ok'||$usage['duration_ms']===null||(int)$usage['duration_ms']<0||(int)$usage['duration_ms']>5000
+                    ||$row['input_tokens']===null||$row['output_tokens']===null||$usage['input_tokens']===null||$usage['output_tokens']===null||$usage['total_tokens']===null)return false;
+                $in=(int)$row['input_tokens'];$out=(int)$row['output_tokens'];
+                if($in<0||$out<0||$in>MemoryVerifierProfile::INPUT_CAP||$out>MemoryVerifierProfile::OUTPUT_CAP
+                    ||(int)$usage['input_tokens']!==$in||(int)$usage['output_tokens']!==$out||(int)$usage['total_tokens']!==$in+$out)return false;
+                if($index===1&&(($proof['http']??0)!==200||($proof['curl_errno']??-1)!==0||($proof['finish_reason']??'')!=='stop'
+                    ||($proof['input_tokens']??null)!==$in||($proof['output_tokens']??null)!==$out||($proof['total_tokens']??null)!==$in+$out
+                    ||!array_key_exists('reasoning_tokens',$proof)||!in_array($proof['reasoning_tokens'],[null,0],true)
+                    ||($proof['reasoning_content_present']??null)!==false||($proof['tools_present']??null)!==false))return false;
+                $held+=(int)$row['reservation_microrub'];
+            }
+            $month=$this->db->run('SELECT * FROM llm_memory_verifier_months WHERE month=? FOR UPDATE NOWAIT',[$target['month']])[0]??null;
+            if(!$month||(int)$month['blocked']!==1||$month['profile_hash']!==$profile->hash||(int)$month['settled_microrub']!==0
+                ||(int)$month['reserved_microrub']!==$held||$held>min($profile->limit,(int)$month['limit_microrub']))return false;
+            [$result,$meta]=$latest;
+            $meta['identity_pilot_resume']=['reason'=>'identity mismatch: эталон уточнён оркестратором','identity_hash'=>$profile->identityHash,
+                'reservation_retained_microrub'=>$held,'charge_remains_unknown'=>true];
+            $this->db->run('UPDATE llm_memory_verifier_results SET metadata=? WHERE turn_id=?',[json_encode($meta,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$result['turn_id']]);
+            $this->db->run('UPDATE llm_memory_verifier_months SET blocked=0 WHERE month=?',[$target['month']]);
+            return true;
+        });}catch(\Throwable $e){return false;}
+    }
+
 }
