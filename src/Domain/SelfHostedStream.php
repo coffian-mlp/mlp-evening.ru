@@ -34,9 +34,12 @@ final class SelfHostedStream
         $external=$input['stream_url']??null;
         if(!is_string($external)||strlen($external)>2048||!filter_var($external,FILTER_VALIDATE_URL)||!in_array(strtolower(parse_url($external,PHP_URL_SCHEME)??''),['http','https'],true)||parse_url($external,PHP_URL_USER)!==null||parse_url($external,PHP_URL_PASS)!==null)throw new UserError('Укажи ссылку HTTP(S) на внешний плеер.');
         $config=ConfigManager::getInstance();
+        $previous=self::settings();
         try{Transaction::run(Database::getInstance()->getConnection(),static function()use($config,$source,$hls,$external){
             foreach(['stream_source'=>$source,'self_hosted_hls_url'=>$hls,'stream_url'=>$external] as $key=>$value)if(!$config->setOption($key,$value))throw new \RuntimeException('Stream settings save failed');
-        });}finally{$config->flushCache();}
+        });
+            if($previous['source']!==$source || $previous['url']!==$hls)PublicStreamStatus::invalidate();
+        }finally{$config->flushCache();}
     }
 
     public static function status(): array

@@ -809,3 +809,32 @@ image `mlp457-php:latest` (переопределение `MLP477_PHP_IMAGE`). �
 HTTP, SSE и Centrifugo подменены локально, клиентский renderer и transport callbacks
 исполняются из настоящего `chat-core.js`. Внешние запросы, production credentials,
 запись на проде и реальные LLM не используются. Артефакты — `docs/tests/MLP-477/`.
+
+
+### MLP-479: публичное состояние собственного эфира
+
+Изолированный контур использует отдельный Compose-проект `mlp479`, синтетическую БД,
+копию исходников без production-конфигураций и сеть Docker `internal: true`.
+Результаты и временная среда находятся в `docs/tests/MLP-479/`.
+
+```bash
+bash tests/helpers/stream_status_environment.sh up
+bash tests/helpers/stream_status_environment.sh sync
+bash tests/helpers/stream_status_environment.sh strict
+bash tests/helpers/stream_status_environment.sh test
+bash tests/helpers/stream_status_environment.sh empty
+bash tests/helpers/stream_status_environment.sh test
+bash tests/helpers/stream_status_environment.sh down
+```
+
+`integration_public_stream_status.php` проверяет общий кэш и реальный GET-маршрут
+через локальный PHP HTTP-процесс: гость и синтетическая сессия, whitelist DTO,
+смена источника/пути, TTL, неизменность сессии, сохранение административного доступа
+и запрета GET для остальных маршрутов. Прямой HTTP-доступ к файлу кэша возвращает
+404 без данных. Все изменённые настройки и тестовый пользователь удаляются либо
+восстанавливаются в `finally`.
+
+`up` создаёт схему через bootstrap и применяет миграции. `sync` обновляет только
+исходники в одноразовой копии. `strict` и `empty` переключают глобальный `sql_mode`
+только в выделенной тестовой MySQL. `down` удаляет контейнеры, том и рабочую копию
+только проекта `mlp479`, сохраняя логи и снимки проверок в каталоге артефактов.

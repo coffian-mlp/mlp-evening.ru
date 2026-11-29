@@ -4,6 +4,15 @@ use Infra\ConfigManager;
 
 require_once __DIR__ . '/autoload.php'; // MLP-248: классы — только автозагрузкой
 
+// Public read-only snapshot: no session changes, control API calls or POST bypasses.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['action'] ?? '') === 'stream_status') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    try { \Api\Response::ok('', \Domain\PublicStreamStatus::current()); }
+    catch (Throwable $e) { http_response_code(503); \Api\Response::fail('Статус эфира временно недоступен.'); }
+}
+
+
 // Отключаем вывод ошибок в поток вывода по умолчанию, но позволяем включить через конфиг
 $debugMode = ConfigManager::getInstance()->getOption('debug_mode', 0);
 if ($debugMode) {

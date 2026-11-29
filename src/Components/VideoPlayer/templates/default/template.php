@@ -3,6 +3,7 @@
  * @var array $arResult
  */
 ?>
+<?php $streamStatusPlacement = 'player'; require dirname(__DIR__, 4) . '/templates/stream-status.php'; ?>
 <div class="video-stage">
 <?php if($arResult['self_hosted']): ?>
 <div class="video-content self-hosted-player self-hosted-offline" data-self-hosted-url="<?= htmlspecialchars($arResult['hls_url'],ENT_QUOTES,'UTF-8') ?>">

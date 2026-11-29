@@ -10,8 +10,8 @@ use Components\SiteMenu\SiteMenuComponent;
  *   @var string $navClass дополнительный класс <nav> ('' | 'site-nav-stream')
  */
 ?>
-<?php if (!empty($navItems)): ?>
 <nav class="site-nav<?= $navClass !== '' ? ' ' . htmlspecialchars($navClass) : '' ?>">
+    <?php $streamStatusPlacement = 'header'; require dirname(__DIR__, 2) . '/templates/stream-status.php'; ?>
     <?php foreach ($navItems as $item): ?>
         <?php if ($item['url'] === null || $item['url'] === ''): ?>
             <div class="site-nav-group">
@@ -35,4 +35,3 @@ use Components\SiteMenu\SiteMenuComponent;
         <?php endif; ?>
     <?php endforeach; ?>
 </nav>
-<?php endif; ?>

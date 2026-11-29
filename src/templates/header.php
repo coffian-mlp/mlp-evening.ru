@@ -43,6 +43,8 @@ $themeAssets = \Domain\SiteAppearance::assets();
 
     <link rel="stylesheet" href="/assets/css/main.css?v=<?= $app->assetVersion('/assets/css/main.css') ?>">
     
+    <link rel="stylesheet" href="/assets/css/stream-status.css?v=<?= $app->assetVersion('/assets/css/stream-status.css') ?>">
+
     <!-- Application Assets (Component CSS) -->
     <?php $app->showHead(); ?>
     <link rel="stylesheet" href="/assets/css/themes.css?v=<?= $app->assetVersion('/assets/css/themes.css') ?>">
