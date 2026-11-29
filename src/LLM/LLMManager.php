@@ -1469,9 +1469,6 @@ class LLMManager {
     private function personaPrompt(): string {
         if ($this->personaPromptCache === null) {
             $prompt = (string)$this->systemPrompt;
-            if ($this->additionalInstructions !== '') {
-                $prompt .= "\n\n[Дополнительные инструкции Лире]:\n" . $this->additionalInstructions;
-            }
             try {
                 $knowledge = ChatKnowledge::forPersona($this->botUserId);
                 if ($knowledge !== null) {
@@ -1479,6 +1476,15 @@ class LLMManager {
                 }
             } catch (\Throwable $e) {
                 error_log('ChatKnowledge failed (degraded, persona without rules/roles): ' . get_class($e));
+            }
+            if ($this->additionalInstructions !== '') {
+                $prompt .= "\n\n[Дополнительные инструкции Лире]: это приоритетные инструкции владельца. "
+                    . "При расхождении с любым блоком выше следуй дополнительным инструкциям. "
+                    . "Остальные указания выше продолжают действовать: сохраняй характер Лиры, правила, роли и знания чата. "
+                    . "Служебные задачи остаются обязательными по содержанию: что сделать, какие факты и адресатов передать, "
+                    . "какой формат и обязательные подстроки сохранить; это относится и к задачам после этого блока или в контексте. "
+                    . "Дополнительные инструкции определяют, как сказать это голосом Лиры, и не отменяют выполнение задачи.\n"
+                    . $this->additionalInstructions;
             }
             $this->personaPromptCache = $prompt;
         }

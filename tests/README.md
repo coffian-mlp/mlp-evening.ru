@@ -764,3 +764,24 @@ bash tests/helpers/poll_markdown_environment.sh down
 
 Скриншоты сохраняются в `docs/tests/MLP-474/`. Docker helper использует локальный
 образ `mlp457-php:latest` (можно задать `MLP474_PHP_IMAGE` с PHP 8.3/mysqli).
+
+### MLP-476: приоритет дополнительных инструкций персоны
+
+`integration_persona_priority.php` проверяет порядок характера, правил/ролей/знаний и
+приоритетного дополнения, пустое поле, утверждённый конфликтующий пример, обычную и
+быструю генерацию, обязательность служебной задачи и изоляцию utility. Провайдер
+синтетический; реальные модели не вызываются. Тест входит в `tests/run_all.php`.
+
+```bash
+bash tests/helpers/persona_priority_environment.sh up
+bash tests/helpers/persona_priority_environment.sh strict
+bash tests/helpers/persona_priority_environment.sh test
+bash tests/helpers/persona_priority_environment.sh empty
+bash tests/helpers/persona_priority_environment.sh test
+bash tests/helpers/persona_priority_environment.sh down
+```
+
+Среда использует отдельную синтетическую БД и закрытую Docker-сеть. После правок
+исходников выполнить `sync`; production-конфигурации не копируются. По умолчанию
+используется локальный PHP 8.3 image `mlp457-php:latest`, переопределение —
+`MLP476_PHP_IMAGE`. Артефакты находятся в `docs/tests/MLP-476/`.
