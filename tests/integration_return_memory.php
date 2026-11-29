@@ -58,7 +58,8 @@ try{
  $question=['role'=>'user','content'=>'Текущий вопрос о расписании'];$ctx=$llm->conversationContext([$question],[$uid]);$arrival=(new ReflectionProperty(LLM\LLMManager::class,'conversationArrival'))->getValue($llm);
  $ok($arrival===null&&str_contains(json_encode($ctx,JSON_UNESCAPED_UNICODE),Policy::SUMMARY_MARKER),'summary marker literal is actual source data without an arrival');
  $llm->generateReply($ctx);$call=end($provider->calls);
- $ok($call['context']===$ctx&&in_array($question,$call['context'],true)&&!str_contains($call['prompt'],'исторического намёка'),'summary-only reply has no return focus or instruction');
+ $withoutRule=array_values(array_filter($call['context'],static fn($m)=>$m!==['role'=>'system','content'=>LLM\MemoryReplyPrompt::RULE]));
+ $ok(count($call['context'])===count($ctx)+1&&$withoutRule===$ctx&&in_array($question,$call['context'],true)&&!str_contains($call['prompt'],'исторического намёка'),'summary-only reply adds only the factual memory rule, without return focus or instruction');
  $llm->processTrigger('greeting',['user_id'=>$uid,'username'=>'Synthetic']);$call=end($provider->calls);$encoded=json_encode($call,JSON_UNESCAPED_UNICODE);
  $ok(str_contains($encoded,Policy::SUMMARY_MARKER)&&!str_contains($call['prompt'],'один лёгкий намёк'),'summary-only greeting cannot turn a literal into an arrival');
  $set('ai_return_memory_enabled',0);$set('ai_evening_summary_enabled',0);$off=[['role'=>'user','content'=>Policy::RETURN_MARKER."\n".'{"anchor":"Синтетическая зацепка"}'],['role'=>'user','content'=>'Без изменений']];$llm->generateReply($off);$call=end($provider->calls);

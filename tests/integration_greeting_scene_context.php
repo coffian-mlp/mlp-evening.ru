@@ -41,8 +41,8 @@ try{
  $db->query("SELECT GET_LOCK('bot_worker',0)");(new Domain\ConversationMemoryStore())->arrival($human,30*86400);
  $chat->rows=[$row($human,36000,'OLD_TOPIC_SENTINEL',10)];
  try{$llm->processTrigger('greeting',['user_id'=>$human,'username'=>'Synthetic']);}finally{$db->query("SELECT RELEASE_LOCK('bot_worker')");}
- $request=end($provider->requests);$ok(count($request[0])===2&&str_starts_with($request[0][0]['content'],LLM\ConversationMemoryPolicy::RETURN_MARKER),'return greeting keeps its protected single anchor and final instruction');
- $ok(str_contains($request[0][0]['content'],'синий чайник'),'return greeting retains a selected consented anchor');
+ $request=end($provider->requests);$ok(count($request[0])===3&&$request[0][0]===['role'=>'system','content'=>LLM\MemoryReplyPrompt::RULE]&&str_starts_with($request[0][1]['content'],LLM\ConversationMemoryPolicy::RETURN_MARKER),'return greeting keeps its protected single anchor, memory rule and final instruction');
+ $ok(str_contains($request[0][1]['content'],'синий чайник'),'return greeting retains a selected consented anchor');
  $ok(str_contains(end($request[0])['content'],'60–200')&&!str_contains(json_encode($request[0]),'OLD_TOPIC_SENTINEL'),'return instruction and stale history isolation both survive');
  // An ongoing event can preserve a summary frame after 90 minutes of silence.
  $set('ai_evening_summary_enabled',1);$set('ai_return_memory_enabled',0);
@@ -59,7 +59,7 @@ try{
   $llm->processTrigger('greeting',['user_id'=>$human,'username'=>'Synthetic']);$request=end($provider->requests);
   $ok(!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'idle greeting excludes an event-extended summary of the past conversation');
   $set('ai_return_memory_enabled',1);$store->arrival($human,30*86400);$llm->processTrigger('greeting',['user_id'=>$human,'username'=>'Synthetic']);$request=end($provider->requests);
-  $ok(str_starts_with($request[0][0]['content'],LLM\ConversationMemoryPolicy::RETURN_MARKER)&&str_contains($request[0][0]['content'],'синий чайник')&&!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'composite summary+return preserves the selected return anchor after idle');
+  $ok($request[0][0]===['role'=>'system','content'=>LLM\MemoryReplyPrompt::RULE]&&str_starts_with($request[0][1]['content'],LLM\ConversationMemoryPolicy::RETURN_MARKER)&&str_contains($request[0][1]['content'],'синий чайник')&&!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'composite summary+return preserves the selected return anchor after idle');
  }finally{$db->query("SELECT RELEASE_LOCK('bot_worker')");}
  (new ReflectionProperty(LLM\LLMManager::class,'chatManager'))->setValue($llm,$chat);
  $set('ai_evening_summary_enabled',0);

@@ -49,6 +49,7 @@ check386($c->summaryCalls===1,'reformulation reuses synopsis result');
 check386($w->calls[0][1]===$w->calls[1][1],'writer retries retain absolute deadline');
 check386(str_contains($w->calls[1][0],'validation_errors') && str_contains($w->calls[1][0],'Удали объяснения'),'writer receives concrete validation feedback');
 check386(str_contains($w->calls[0][0],'COMMUNITY_CANARY') && str_contains($w->calls[0][0],'PUBLIC_CHAT_CANARY'),'persona writer retains memory and actual chat evidence');
+check386(str_contains($w->calls[0][0],LLM\MemoryReplyPrompt::RULE),'MLP-483: announcement memory has factual uncertainty rule');
 check386(mb_stripos($w->calls[0][0],'перед сюжетами явно поясни') !== false && str_contains($w->calls[0][0],'первого лица'),'writer instructed to connect invitation and viewing programme');
 $w->drafts=[$body];$c->debut=false;$c->generateText($f,'reminder',179);
 check386(str_contains(end($w->calls)[0],'"is_first_publication":false') && str_contains(end($w->calls)[0],'reminder_minutes'),'later reminder does not repeat Telegram debut');
@@ -70,6 +71,7 @@ try {
  $w->drafts=['Я жду вас 17.10.2026 19:00 МСК на https://mlp-evening.ru/'];$summaryBefore=$c->summaryCalls;$memoryBefore=$c->memoryCalls;
  $f['occurrence']['description']='EVENT_CANARY';$f['night']=['title'=>'NIGHT_CANARY'];$f['snapshot']['stories']=[['titles'=>['EPISODE_CANARY']]];
  $c->generateText($f,'reminder',179,'','OLD_DRAFT_CANARY');$instruction=end($w->calls)[0];
+ check386(!str_contains($instruction,LLM\MemoryReplyPrompt::RULE),'MLP-483: disabled announcement memory has no uncertainty rule');
  check386($c->summaryCalls===$summaryBefore && $c->memoryCalls===$memoryBefore,'simple reminder skips neutral synopsis and memory calls');
  foreach (['COMMUNITY_CANARY','PUBLIC_CHAT_CANARY','EVENT_CANARY','NIGHT_CANARY','OLD_DRAFT_CANARY'] as $marker)check386(!str_contains($instruction,$marker),'disabled source absent from writer request: '.$marker);
  check386(str_contains($instruction,'Плейлист отключён') && str_contains($instruction,'17.10.2026 19:00') && str_contains($instruction,'https://mlp-evening.ru/'),'simple reminder retains mandatory schedule/link and explicit no-episode task');

@@ -76,7 +76,8 @@ class LLMManager {
 
     private function debugReplyRequest(string $prompt, array $context): array {
         $request=['system'=>$prompt,'messages'=>$context];
-        if($this->memoryRecallMetadata!==null&&$this->memoryRecallContextHash===hash('sha256',serialize(array_slice($context,0,$this->memoryRecallContextCount))))$request['memory_recall']=$this->memoryRecallMetadata;
+        $recallContext = array_values(array_filter($context, static fn($m) => ($m['role'] ?? '') !== 'system' || ($m['content'] ?? '') !== MemoryReplyPrompt::RULE));
+        if($this->memoryRecallMetadata!==null&&$this->memoryRecallContextHash===hash('sha256',serialize(array_slice($recallContext,0,$this->memoryRecallContextCount))))$request['memory_recall']=$this->memoryRecallMetadata;
         return LlmDebugLog::redactRecall($request);
     }
 
@@ -715,6 +716,7 @@ class LLMManager {
      * ai_fast_model цепочки совпадают. Модель видна в llm_debug_log (колонка model).
      */
     private function askWithFallback($context, $prompt, string $logKind = 'chat', ?int $deadlineSec = null, bool $fast = false, ?int $timeoutSec = null) {
+        if ($logKind === 'chat') $context = MemoryReplyPrompt::apply($context);
         if ($logKind === 'chat' && ($this->memoryVerificationTurn?->collectsEvidence() ?? false)) $this->captureMemoryEvidence($context);
         $userManager = new UserManager();
         $botUser = $userManager->getUserById($this->botUserId);
@@ -1051,6 +1053,7 @@ class LLMManager {
     }
 
     private function scopedCall(array $context, string $prompt, int $deadlineSec, int $timeoutSec, bool $chat, ?string $currentMessage = null): ?string {
+        if ($chat) $context = MemoryReplyPrompt::apply($context);
         if (!$this->isEnabled()) return null;
         $remaining = $deadlineSec - time();
         $provider = $this->providers[0] ?? null;
