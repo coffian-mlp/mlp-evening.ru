@@ -57,7 +57,9 @@ final class CjkGuard {
 
     /** Split once, so protected tokens are never reinterpreted as generated prose. */
     private static function prose(string $text, array $allowed, callable $map): string {
-        $tokens = ['(?i:https?)://[^\s<>]+', '(?<![\p{L}\p{N}_])[@/][\p{L}\p{N}_.\-]+'];
+        $tokens = ['(?i:https?)://[^\s<>]+', '(?<![\p{L}\p{N}_])[@/][\p{L}\p{N}_.\-]+',
+            // Exact shrug only: surrounding CJK prose still passes through the language guard.
+            preg_quote('¯\\_(ツ)_/¯', '~')];
         $allowed = array_values(array_unique(array_filter($allowed, static fn($s) => is_string($s) && $s !== '')));
         usort($allowed, static fn($a, $b) => strlen($b) <=> strlen($a));
         foreach ($allowed as $part) $tokens[] = '(?<![' . self::LETTERS . '])' . preg_quote($part, '~') . '(?![' . self::LETTERS . '])';

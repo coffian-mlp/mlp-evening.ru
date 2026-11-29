@@ -68,11 +68,12 @@ class ResponseSanitizer {
     }
 
     /**
-     * Pure (MLP-342): есть ли в ответе хоть что-то осмысленное — минимум два буквенных символа подряд.
+     * Pure (MLP-342): минимум две буквы/цифры подряд или отдельный известный смайлик (MLP-477).
      * Одинокая «[» (обрыв «[РЕАКЦИЯ: …», glm-5.3, 01:12 20.09) или пунктуация — не реплика.
      */
     public static function isMeaningful(?string $text): bool {
-        return $text !== null && (bool)preg_match('/\p{L}{2,}|\p{N}{2,}/u', $text);
+        return $text !== null && ((bool)preg_match('/\p{L}{2,}|\p{N}{2,}/u', $text)
+            || in_array(trim($text), [':\\', ':-\\', '¯\\_(ツ)_/¯', '\\o/'], true));
     }
 
     private static function stripSpeakerPrefix($s, $botNickname, $botLogin) {

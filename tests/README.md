@@ -785,3 +785,27 @@ bash tests/helpers/persona_priority_environment.sh down
 исходников выполнить `sync`; production-конфигурации не копируются. По умолчанию
 используется локальный PHP 8.3 image `mlp457-php:latest`, переопределение —
 `MLP476_PHP_IMAGE`. Артефакты находятся в `docs/tests/MLP-476/`.
+
+### MLP-477: смайлики с обратной косой
+
+`test_backslash_emoticons.php` проверяет чистые преобразования текста, память/recall,
+санитизацию, языковые и image guards, HTML-экранирование и JSON. Интеграционный тест
+проверяет реальное сохранение, контекст, обычную/быструю генерацию с capture-only
+провайдером, цитаты и редактирование. Оба входят в полный PHP-набор.
+
+```bash
+bash tests/helpers/emoticon_environment.sh up
+bash tests/helpers/emoticon_environment.sh strict
+bash tests/helpers/emoticon_environment.sh test
+bash tests/helpers/emoticon_environment.sh empty
+bash tests/helpers/emoticon_environment.sh test
+npm run test:e2e -- mlp-477-backslash-emoticons.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-477/playwright-results
+bash tests/helpers/emoticon_environment.sh down
+```
+
+Среда использует отдельную синтетическую БД, закрытую Docker-сеть и локальный PHP 8.3
+image `mlp457-php:latest` (переопределение `MLP477_PHP_IMAGE`). После изменения исходников
+выполнить `sync`. Браузерная фикстура требует запущенной среды для чистого PHP-рендера;
+HTTP, SSE и Centrifugo подменены локально, клиентский renderer и transport callbacks
+исполняются из настоящего `chat-core.js`. Внешние запросы, production credentials,
+запись на проде и реальные LLM не используются. Артефакты — `docs/tests/MLP-477/`.
