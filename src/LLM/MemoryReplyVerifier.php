@@ -6,7 +6,7 @@ final class MemoryReplyVerifier
 {
     public const REASONS=[...MemoryVerificationPolicy::REASONS,'verifier_unhealthy','ok','invalid_result','timeout','transport_error','http_error','configuration','price_unknown',
         'budget_unavailable','budget_exhausted','duplicate_attempt','input_too_large','sources_changed','reactive_backlog',
-        'deadline','mode_off','cap_exceeded','pilot_limit'];
+        'identity_mismatch','deadline','mode_off','cap_exceeded','pilot_limit'];
 
     public function verify(MemoryVerificationTurn $turn,string $draft,string $purpose='shadow',?MemoryVerifierProvider $provider=null,
         ?MemoryVerifierDatabase $database=null,?\Closure $sourceCheck=null):array
@@ -16,7 +16,7 @@ final class MemoryReplyVerifier
         $turn->verificationDeadline=$deadline;
         $out=['reason'=>'configuration','attempt_id'=>null,'prompt_revision'=>MemoryVerificationInput::PROMPT,'schema_revision'=>MemoryVerificationResult::VERSION,
             'provider'=>'routerai','model'=>'','endpoint'=>'','usage_id'=>null,'input_tokens'=>null,'output_tokens'=>null,'reservation_microrub'=>0,
-            'cost_microrub'=>null,'financial_state'=>'none','month'=>'','result'=>null,'input_completeness'=>'none','verifier_sources'=>[],'total_ms'=>0,'http_ms'=>0,'prepare_ms'=>0,'reserve_ms'=>0,'settle_ms'=>0];
+            'cost_microrub'=>null,'financial_state'=>'none','month'=>'','result'=>null,'input_completeness'=>'none','verifier_sources'=>[],'identity_revision'=>MemoryVerifierIdentity::VERSION,'identity_status'=>'not_checked','actual_model'=>'','actual_provider'=>'','resolved_endpoint'=>'','expected_response_model'=>'','expected_response_provider'=>'','total_ms'=>0,'http_ms'=>0,'prepare_ms'=>0,'reserve_ms'=>0,'settle_ms'=>0];
         RequestDeadline::within($deadline,function()use($turn,$draft,$purpose,$provider,$database,$sourceCheck,$ready,&$out){
             $db=$database;$ledger=null;$reserved=false;$started=false;
             try{
@@ -30,6 +30,7 @@ final class MemoryReplyVerifier
                 if(!$profile){$out['reason']='price_unknown';return $out;}
                 if(!$provider&&$settings['key']==='')return $out;
                 $out['model']=$profile->value['model'];$out['endpoint']=$profile->value['endpoint'];
+                $out['expected_response_model']=$profile->value['response_model'];$out['expected_response_provider']=$profile->value['response_provider'];
                 $bundle=$turn->bundle??new MemoryEvidenceBundle([],'none','','');
                 $aliases=$sourceCheck?($sourceCheck)($bundle):(new MemoryVerifierSources($db))->current($bundle,$turn->scope['actor_ids']??[]);
                 if($aliases===null){$out['reason']='sources_changed';return $out;}
@@ -47,7 +48,7 @@ final class MemoryReplyVerifier
                 $fresh=$this->settings($db);$freshProfile=MemoryVerifierProfile::fromJson($fresh['profile']);
                 if($purpose==='shadow'&&$fresh['mode']!=='shadow'){$out['reason']='mode_off';return $out;}
                 if(!$provider&&$fresh['key']===''){$out['reason']='configuration';return $out;}
-                if(!$freshProfile||$freshProfile->hash!==$profile->hash){$out['reason']='price_unknown';return $out;}
+                if(!$freshProfile||$freshProfile->hash!==$profile->hash||$freshProfile->identityHash!==$profile->identityHash){$out['reason']='price_unknown';return $out;}
                 if(JobQueue::hasReactiveDueBounded($db)){$out['reason']='reactive_backlog';return $out;}
                 if(RequestDeadline::at()-RequestDeadline::now()<1.4){$out['reason']='deadline';return $out;}
                 $currentAliases=$sourceCheck?($sourceCheck)($bundle):(new MemoryVerifierSources($db))->current($bundle,$turn->scope['actor_ids']??[]);
@@ -71,10 +72,13 @@ final class MemoryReplyVerifier
                 $inconsistent=$measurement['total_tokens']!==null&&$measurement['input_tokens']!==null&&$measurement['output_tokens']!==null
                     &&$measurement['total_tokens']!==$measurement['input_tokens']+$measurement['output_tokens'];
                 $forceBlock=$rawOver||!empty($body['choices'][0]['message']['reasoning_content'])||(is_numeric($reasoning)&&$reasoning>0);
-                $mismatch=$inconsistent||(isset($body['model'])&&$body['model']!==$profile->value['model'])||(isset($body['provider'])&&$body['provider']!==$profile->value['endpoint']);
+                $completion=!$response['error']&&in_array($measurement['status'],['ok','truncated'],true);
+                $identity=$completion?MemoryVerifierIdentity::inspect($profile,$body):null;
+                if($identity!==null)foreach(['identity_status','actual_model','actual_provider','resolved_endpoint']as$key)$out[$key]=$identity[$key];
+                $mismatch=$inconsistent||($identity!==null&&!$identity['matched']);
                 $settlement=$ledger->settle($attempt,$measurement,$mismatch,$forceBlock);$out['financial_state']=$settlement['state'];$out['cost_microrub']=$settlement['cost_microrub'];
                 $out['settle_ms']=(int)ceil((RequestDeadline::now()-$settleStart)*1000);
-                if($settlement['state']==='cap_exceeded'){$out['reason']='cap_exceeded';return $out;}
+                if($settlement['state']==='cap_exceeded'){$out['reason']=$identity!==null&&!$identity['matched']?'identity_mismatch':'cap_exceeded';return $out;}
                 if(!empty($response['error'])){$out['reason']=in_array($response['reason'],self::REASONS,true)?$response['reason']:'transport_error';return $out;}
                 if($purpose==='shadow'&&$this->settings($db)['mode']!=='shadow'){$out['reason']='mode_off';return $out;}
                 if(!empty($body['choices'][0]['message']['tool_calls'])||!empty($body['choices'][0]['message']['function_call'])){$out['reason']='invalid_result';return $out;}

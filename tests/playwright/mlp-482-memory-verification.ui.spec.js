@@ -6,7 +6,7 @@ async function fixture(page,action){
   const r=await page.request.post(base+'/_fixture?action='+action);expect(r.ok()).toBe(true);return r.json();
 }
 test.afterEach(async({page})=>{if(base)await fixture(page,'cleanup');});
-for(const [mode,scenario] of [['off','ok'],['observe','ok'],['shadow','ok'],['shadow','timeout'],['shadow','budget']]) test(`MLP-482: ${mode}/${scenario} preserves addressed reply and single reaction`,async({page})=>{
+for(const [mode,scenario] of [['off','ok'],['observe','ok'],['shadow','ok'],['shadow','identity'],['shadow','timeout'],['shadow','budget']]) test(`MLP-482: ${mode}/${scenario} preserves addressed reply and single reaction`,async({page})=>{
   const state=await fixture(page,'setup&mode='+mode+'&scenario='+scenario);
   await page.route('**/*',r=>r.request().url().startsWith(base)&&!r.request().url().includes('chat_stream.php')?r.continue():r.abort());
   expect((await(await page.request.post(base+'/api.php',{form:{action:'login',username:state.login,password:state.password}})).json()).success).toBe(true);
@@ -25,7 +25,7 @@ for(const [mode,scenario] of [['off','ok'],['observe','ok'],['shadow','ok'],['sh
   expect(after.reactions.filter(r=>Number(r.message_id)===source)).toHaveLength(1);
   expect(after.events).toHaveLength(mode==='off'?0:1);
   expect(replies[0].message).toBe('Вчера ты рассказывал про синий фонарь.');
-  if(mode==='shadow'){expect(after.verifier).toHaveLength(1);expect(after.verifier[0].reason).toBe(scenario==='timeout'?'timeout':scenario==='budget'?'budget_exhausted':'ok');const meta=JSON.stringify(after.verifier);expect(meta).not.toContain('фонарь');expect(meta).not.toContain('Помнишь');}
+  if(mode==='shadow'){expect(after.verifier).toHaveLength(1);expect(after.verifier[0].reason).toBe(scenario==='identity'?'identity_mismatch':scenario==='timeout'?'timeout':scenario==='budget'?'budget_exhausted':'ok');if(scenario==='ok'){const audit=JSON.parse(after.verifier[0].metadata);expect(audit.actual_model).toBe('synthetic/verifier');expect(audit.actual_provider).toBe('synthetic-endpoint');expect(audit.identity_status).toBe('matched');}if(scenario==='identity'){const audit=JSON.parse(after.verifier[0].metadata);expect(audit.identity_status).toBe('mismatch');expect(audit.cost_microrub).toBeNull();}const meta=JSON.stringify(after.verifier);expect(meta).not.toContain('фонарь');expect(meta).not.toContain('Помнишь');}
   if(mode==='observe'){
     expect(after.events[0].reason).toBe('candidate_past_recall');
     const event=JSON.stringify(after.events);expect(event).not.toContain('Помнишь');expect(event).not.toContain('фонарь');expect(event).not.toContain('Synthetic');

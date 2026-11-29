@@ -41,7 +41,7 @@ final class MemoryVerifierProvider
         $p=$profile->value;
         return ['model'=>$p['model'],'messages'=>$input->messages,'temperature'=>0,'max_tokens'=>256,
             'reasoning'=>['enabled'=>false,'exclude'=>true],'response_format'=>['type'=>'json_object'],
-            'provider'=>['only'=>[$p['endpoint']],'allow_fallbacks'=>false,'require_parameters'=>true]];
+            'provider'=>['order'=>[$p['endpoint']],'only'=>[$p['endpoint']],'allow_fallbacks'=>false]];
     }
 
 }

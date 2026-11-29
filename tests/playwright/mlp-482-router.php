@@ -37,7 +37,8 @@ if($path==='/_fixture'){
         $failed=!empty($_GET['fail']);
         Tests\AddressedTransport::reset([['seconds'=>40,'error'=>true],['seconds'=>$failed?15:2,'error'=>$failed,'text'=>'Вчера ты рассказывал про синий фонарь. [РЕАКЦИЯ: like]']]);
         $state=json_decode(file_get_contents($stateFile),true);
-        Tests\AddressedTransport::$steps[]=['seconds'=>$state['scenario']==='timeout'?10:0.1,'body'=>verifierBody()];
+        $verification=verifierBody();if($state['scenario']==='identity')$verification['model']='other/model';
+        Tests\AddressedTransport::$steps[]=['seconds'=>$state['scenario']==='timeout'?10:0.1,'body'=>$verification];
         addressedTick();echo json_encode(['models'=>array_column(Tests\AddressedTransport::$calls,'model'),'seconds'=>Tests\AddressedTransport::$now-1000]);
     }elseif($action==='proactive'){
         Infra\ConfigManager::getInstance()->setOption('bot_last_proactive','0');Tests\AddressedTransport::reset([]);addressedTick();echo json_encode(['calls'=>count(Tests\AddressedTransport::$calls)]);

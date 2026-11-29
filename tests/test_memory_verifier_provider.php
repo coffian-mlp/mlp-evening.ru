@@ -25,7 +25,7 @@ $c=Tests\AddressedTransport::$calls[0];$p=$c['payload'];
 vpcheck(count(Tests\AddressedTransport::$calls)===1&&$p['max_tokens']===256,'one request exact cap 256');
 vpcheck($p['temperature']===0&&$p['reasoning']['enabled']===false,'low variance and no reasoning');
 vpcheck(!isset($p['tools'],$p['plugins'])&&is_string($p['messages'][1]['content']),'no tools/web/vision');
-vpcheck($p['provider']['only']===['synthetic-endpoint']&&$p['provider']['allow_fallbacks']===false,'pinned endpoint no fallback');
+vpcheck($p['provider']['order']===['synthetic-endpoint']&&$p['provider']['only']===['synthetic-endpoint']&&$p['provider']['allow_fallbacks']===false,'pinned endpoint no fallback');
 vpcheck($c['timeout']<=4.2,'HTTP deadline ms');
 vpcheck($r['error']===false&&$r['reason']==='ok','valid response');
 Tests\AddressedTransport::reset([['seconds'=>10]]);

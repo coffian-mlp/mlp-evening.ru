@@ -42,6 +42,9 @@ final class MemoryVerificationStore
         foreach(['usage_id','input_tokens','output_tokens','reservation_microrub','cost_microrub','total_ms','http_ms','prepare_ms','reserve_ms','settle_ms']as$key){
             $v=$out[$key]??null;$meta[$key]=is_int($v)&&$v>=0?$v:null;
         }
+        foreach(['actual_model','actual_provider','resolved_endpoint','expected_response_model','expected_response_provider']as$key)$meta[$key]=\LLM\MemoryVerifierIdentity::value($out[$key]??null);
+        $meta['identity_revision']=\LLM\MemoryVerifierIdentity::VERSION;
+        $meta['identity_status']=in_array($out['identity_status']??'',['not_checked','matched','mismatch'],true)?$out['identity_status']:'not_checked';
         $meta['financial_state']=in_array($out['financial_state']??'',['none','reserved','inflight','settled','unknown','cancelled','cap_exceeded'],true)?$out['financial_state']:'unknown';
         $meta['month']=is_string($out['month']??null)&&preg_match('/^20[0-9]{2}-[0-9]{2}-01$/D',$out['month'])?$out['month']:'';
         $meta['input_completeness']=in_array($out['input_completeness']??'',['complete','partial','none','legacy_only'],true)?$out['input_completeness']:'none';

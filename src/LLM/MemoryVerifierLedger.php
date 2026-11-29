@@ -86,4 +86,37 @@ final class MemoryVerifierLedger
             return ['state'=>$state,'cost_microrub'=>$cost];
         });}catch(\Throwable $e){return ['state'=>'unknown','cost_microrub'=>null];}
     }
+    /**
+     * Explicit CLI restart of the single pre-v2 identity pilot, authorized separately by the operator.
+     * Unknown charge and its entire reservation remain held. Never used by automatic admission.
+     */
+    public function resumeLegacyIdentityPilot(string $attempt,MemoryVerifierProfile $profile):bool
+    {
+        if(PHP_SAPI!=='cli'||!preg_match('/^[a-f0-9]{32}$/D',$attempt))return false;
+        try{return $this->db->transaction(function()use($attempt,$profile){
+            $row=$this->db->run('SELECT * FROM llm_memory_verifier_attempts WHERE attempt_id=? FOR UPDATE NOWAIT',[$attempt])[0]??null;
+            if(!$row||$row['purpose']!=='pilot'||$row['state']!=='unknown'||$row['profile_hash']!==$profile->hash||!$row['usage_id'])return false;
+            $results=$this->db->run('SELECT turn_id,reason,metadata FROM llm_memory_verifier_results WHERE attempt_id=? FOR UPDATE NOWAIT',[$attempt]);
+            if(count($results)!==1)return false;$result=$results[0];$meta=json_decode($result['metadata'],true,32,JSON_THROW_ON_ERROR);
+            if($result['reason']!=='cap_exceeded'||isset($meta['identity_revision'])||isset($meta['legacy_pilot_resume'])
+                ||($meta['model']??'')!==$profile->value['model']||($meta['endpoint']??'')!==$profile->value['endpoint'])return false;
+            $month=$this->db->run('SELECT * FROM llm_memory_verifier_months WHERE month=? FOR UPDATE NOWAIT',[$row['month']])[0]??null;
+            if(!$month||(int)$month['blocked']!==1||$month['profile_hash']!==$profile->hash
+                ||(int)$month['reserved_microrub']!==(int)$row['reservation_microrub']
+                ||(int)$month['settled_microrub']+(int)$month['reserved_microrub']>min($profile->limit,(int)$month['limit_microrub'])
+                ||(int)$this->db->run('SELECT COUNT(*) n FROM llm_memory_verifier_attempts WHERE month=?',[$row['month']])[0]['n']!==1)return false;
+            $usage=$this->db->run("SELECT * FROM llm_usage WHERE id=? AND task='memory_reply_verify' FOR UPDATE NOWAIT",[(int)$row['usage_id']])[0]??null;
+            if(!$usage||$usage['status']!=='ok'||$row['input_tokens']===null||$row['output_tokens']===null
+                ||$usage['input_tokens']===null||$usage['output_tokens']===null||$usage['total_tokens']===null)return false;
+            $input=(int)$row['input_tokens'];$output=(int)$row['output_tokens'];
+            if($input<0||$output<0||$input>MemoryVerifierProfile::INPUT_CAP||$output>MemoryVerifierProfile::OUTPUT_CAP
+                ||(int)$usage['input_tokens']!==$input||(int)$usage['output_tokens']!==$output||(int)$usage['total_tokens']!==$input+$output)return false;
+            $meta['legacy_pilot_resume']=['code'=>'explicit_identity_v2_retry','identity_hash'=>$profile->identityHash,
+                'reservation_retained_microrub'=>(int)$row['reservation_microrub'],'charge_remains_unknown'=>true];
+            $this->db->run('UPDATE llm_memory_verifier_results SET metadata=? WHERE turn_id=?',[json_encode($meta,JSON_THROW_ON_ERROR),$result['turn_id']]);
+            $this->db->run('UPDATE llm_memory_verifier_months SET blocked=0 WHERE month=?',[$row['month']]);
+            return true;
+        });}catch(\Throwable $e){return false;}
+    }
+
 }

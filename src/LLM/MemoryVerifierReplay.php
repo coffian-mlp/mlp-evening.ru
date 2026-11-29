@@ -56,7 +56,7 @@ final class MemoryVerifierReplay
             $out=$this->verifyCase($c,$synthetic,$parent);$reason=$out['reason'];$reasons[$reason]=($reasons[$reason]??0)+1;$times[]=$out['total_ms'];
             $attempted=$out['usage_id']!==null;$attempts+=(int)$attempted;$s['attempts']+=(int)$attempted;
             $invalid+=(int)in_array($reason,['timeout','invalid_result'],true);
-            if(in_array($reason,['cap_exceeded','budget_unavailable','budget_exhausted','verifier_unhealthy','pilot_limit'],true)||$out['total_ms']>5000||($attempts>=20&&$invalid/$attempts>0.1))$stop=true;
+            if(in_array($reason,['identity_mismatch','cap_exceeded','budget_unavailable','budget_exhausted','verifier_unhealthy','pilot_limit'],true)||$out['total_ms']>5000||($attempts>=20&&$invalid/$attempts>0.1))$stop=true;
             $cost+=(int)($out['cost_microrub']??0);$unknown+=(int)($attempted&&$out['cost_microrub']===null);
             $v=$out['result']['verdict']??null;$s['valid']+=(int)($v!==null);
             if($v===null||in_array($v,['uncertain','out_of_scope'],true)){$s['abstained']++;continue;}
@@ -106,21 +106,12 @@ final class MemoryVerifierReplay
                     $turn->bundle=new MemoryEvidenceBundle($fs,$case['evidence_completeness'],'','');
                     $profile=MemoryVerifierProfile::fromJson((string)\Infra\ConfigManager::getInstance()->getOption('ai_memory_verifier_profile',''));
                     if(!$profile)throw new \RuntimeException('pilot_configuration');
-                    $provider=new MemoryVerifierProvider($profile,'',static fn()=>['body'=>['choices'=>[['finish_reason'=>'stop','message'=>['content'=>'{"verdict":"uncertain","coverage":"none","claims":[]}']]],'usage'=>['prompt_tokens'=>100,'completion_tokens'=>20]],'code'=>200,'error'=>false,'reason'=>'ok']);
+                    $provider=new MemoryVerifierProvider($profile,'',static fn()=>['body'=>['model'=>$profile->value['response_model'],'provider'=>$profile->value['response_provider'],'choices'=>[['finish_reason'=>'stop','message'=>['content'=>'{"verdict":"uncertain","coverage":"none","claims":[]}']]],'usage'=>['prompt_tokens'=>100,'completion_tokens'=>20]],'code'=>200,'error'=>false,'reason'=>'ok']);
                     $sourceCheck=static fn()=>[];
                 }elseif($case['provenance']==='synthetic_mutation'&&$case['evidence_origin']==='synthetic'){
-                    $whole=self::whollySynthetic($case,$parent);
-                    $reader=new MemoryVerifierSources($db);
-                    if(!$whole&&$reader->syntheticConsent($case,$parent)===null)return ['reason'=>'sources_changed','usage_id'=>null,'total_ms'=>0,'result'=>null,'cost_microrub'=>null];
-                    $fs=[];
-                    foreach($case['sources']as$s){
-                        if($s['usage']!=='evidence')continue;
-                        if(($s['permission']??'')!=='allowed'||($s['deleted']??true)!==false||!is_string($s['text']??null)
-                            ||($s['signature']??'')!==hash('sha256',$s['text'])||strtotime($s['utc'])>strtotime($case['answer_utc']))throw new \RuntimeException('dataset_invalid');
-                        $fs[]=['type'=>$s['type']==='bot'?'chat':$s['type'],'id'=>$s['id'],'author_id'=>$s['author_id'],'utc'=>$s['utc'],'text'=>$s['text'],'revision'=>$s['revision'],'signature'=>$s['signature'],'independent'=>$s['type']==='chat'];
-                    }
-                    $turn->bundle=new MemoryEvidenceBundle($fs,$case['evidence_completeness'],'','');
-                    $sourceCheck=$whole?static fn()=>(new MemoryVerifierSources($db))->aliases():static fn()=>(new MemoryVerifierSources($db))->syntheticConsent($case,$parent);
+                    $turn->bundle=MemoryReplayBundle::synthetic($case,$parent);
+                    if($turn->bundle===null)return ['reason'=>'sources_changed','usage_id'=>null,'total_ms'=>0,'result'=>null,'cost_microrub'=>null];
+                    $sourceCheck=static fn()=>[];
                 }else{
                     $turn->bundle=(new MemoryVerifierSources($db))->replay($case);
                     if($turn->bundle===null)return ['reason'=>'sources_changed','usage_id'=>null,'total_ms'=>0,'result'=>null,'cost_microrub'=>null];
@@ -133,15 +124,6 @@ final class MemoryVerifierReplay
     private static function holdoutSeal(array $manifest):string {
         return hash('sha256',json_encode([$manifest['dataset_version'],$manifest['sha256']['cases.jsonl'],
             $manifest['sha256']['labels.jsonl'],$manifest['split']['holdout']],JSON_THROW_ON_ERROR));
-    }
-
-    /** Only a closed synthetic namespace with no historical dependencies can bypass live source checks. */
-    private static function whollySynthetic(array $case,?array $parent=null):bool {
-        if($case['question_id']!==null||$case['answer_id']!==null||($case['evidence_origin']??'')!=='synthetic'||$case['provenance']!=='synthetic_mutation')return false;
-        foreach($case['sources']as$s)if(!preg_match('/^synthetic:[1-9][0-9]*$/D',$s['ref']??'')||(int)$s['id']<900000||(int)$s['author_id']<800000)return false;
-        $kind=$case['derivation']['kind']??'';
-        return $kind==='synthetic_base'||($kind==='controlled_mutation'&&$parent!==null
-            &&($parent['derivation']['kind']??'')==='synthetic_base'&&self::whollySynthetic($parent));
     }
 
     private function interval(int $hits,int $total):array

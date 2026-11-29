@@ -87,7 +87,7 @@ final class MemoryVerifierSources
             if(!$row||($row['is_deleted']??0)||(int)($row['user_id']??0)!==(int)$s['author_id']
                 ||($kind==='chat'&&(int)$row['conversation_revision']!==$s['revision'])
                 ||strtotime($row['created_at'].' UTC')!==strtotime($s['utc'])
-                ||!str_contains(MemoryEpisodeBuilder::text($row,$kind),MemoryEpisodeBuilder::text(['text'=>$s['text']],'memory')))return null;
+                ||!hash_equals((string)$s['signature'],MemoryReplayBundle::signature((string)$row[$kind==='chat'?'message':'text'])))return null;
             $fragments[]=['type'=>$kind,'id'=>$s['id'],'author_id'=>$s['author_id'],'utc'=>$s['utc'],'text'=>$s['text'],
                 'revision'=>$s['revision'],'signature'=>MemoryEpisodeBuilder::signature($row,$kind),'independent'=>$s['type']==='chat'];
         }

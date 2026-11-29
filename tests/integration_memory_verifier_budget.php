@@ -44,6 +44,23 @@ try{
  $db->query("UPDATE llm_memory_verifier_attempts SET created_at='2000-01-01',updated_at='2000-01-01' WHERE month='$month'");
  (new Domain\LlmUsage())->purgeExpired();(new Domain\MemoryVerificationStore())->purge();
  check((int)$db->query("SELECT COUNT(*) FROM llm_usage WHERE id IN (SELECT usage_id FROM llm_memory_verifier_attempts WHERE month='$month')")->fetch_row()[0]===1,'unknown receipt survives TTL');
+ // Explicit repeat preserves the unknown legacy reservation; new identity failures remain terminal.
+ $clear();$legacy=$id();$ledger->reserve($legacy,'pilot',$p,$month);$ledger->start($legacy);$ledger->settle($legacy,$m,true);
+ $turn=$id();$meta=['model'=>$p->value['model'],'endpoint'=>$p->value['endpoint']];
+ $insert=$db->prepare("INSERT INTO llm_memory_verifier_results(turn_id,attempt_id,reason,metadata) VALUES(?,?,'cap_exceeded',?)");
+ $json=json_encode($meta);$insert->bind_param('sss',$turn,$legacy,$json);$insert->execute();$insert->close();
+ try{
+   $before=$db->query("SELECT settled_microrub,reserved_microrub FROM llm_memory_verifier_months WHERE month='$month'")->fetch_assoc();
+   $db->query("UPDATE llm_memory_verifier_results SET metadata=JSON_SET(metadata,'$.identity_revision','routerai-identity-v2') WHERE turn_id='$turn'");
+   check(!$ledger->resumeLegacyIdentityPilot($legacy,$p),'new identity failure cannot be resumed as legacy');
+   $db->query("UPDATE llm_memory_verifier_results SET metadata=JSON_REMOVE(metadata,'$.identity_revision') WHERE turn_id='$turn'");
+   check($ledger->resumeLegacyIdentityPilot($legacy,$p),'explicit single legacy retry accepted');
+   check(!$ledger->resumeLegacyIdentityPilot($legacy,$p),'legacy retry is one shot');
+   check($before===$db->query("SELECT settled_microrub,reserved_microrub FROM llm_memory_verifier_months WHERE month='$month'")->fetch_assoc(),'legacy restart does not release any money');
+   $row=$db->query("SELECT state,cost_microrub FROM llm_memory_verifier_attempts WHERE attempt_id='$legacy'")->fetch_assoc();
+   check($row['state']==='unknown'&&$row['cost_microrub']===null,'legacy charge remains unknown');
+   check($ledger->reserve($id(),'pilot',$p,$month)==='reserved','authorized retry still reserves additional budget normally');
+ }finally{$db->query("DELETE FROM llm_memory_verifier_results WHERE turn_id='$turn'");}
  $clear();$lock=it_db();$lock->query("SELECT GET_LOCK(CONCAT('mv:',SHA1(DATABASE())),0)");$t=microtime(true);
  check($open()->reserve($id(),'shadow',verifierProfile(),$month)==='budget_unavailable'&&microtime(true)-$t<0.5,'busy ledger nonblocking');
  $lock->close();
