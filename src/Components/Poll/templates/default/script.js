@@ -20,6 +20,16 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    // Inline-правила ChatManager::parseMarkdown, только после HTML-экранирования.
+    function inlineMarkdown(s) {
+        return esc(s)
+            .replace(/\|\|([\s\S]*?)\|\|/g, '<span class="md-spoiler" title="Спойлер!">$1</span>')
+            .replace(/\*\*([\s\S]*?)\*\*/g, '<b class="md-bold">$1</b>')
+            .replace(/(^|[^*])\*(?!\*)([\s\S]*?)\*/g, '$1<i class="md-italic">$2</i>')
+            .replace(/~~([\s\S]*?)~~/g, '<s class="md-strike">$1</s>')
+            .replace(/`([\s\S]*?)`/g, '<code class="md-code">$1</code>');
+    }
+
     function canClose(poll) {
         if (!poll || poll.status !== 'open') return false;
         if (String(poll.created_by) === String(window.currentUserId)) return true;
@@ -67,7 +77,7 @@
                 : '';
             var tip = (poll.is_anonymous != 1) ? votersTooltipHtml(voters[opt.id]) : '';
             if (attendance) {
-                return '<button type="button" class="poll-option poll-attendance-button' + (mine ? ' poll-option-mine' : '') + '" data-option-id="' + esc(opt.id) + '" aria-pressed="' + mine + '"' + (closed ? ' disabled' : '') + '>' + esc(opt.text) + (mine ? ' ✓' : '') + '</button>' +
+                return '<button type="button" class="poll-option poll-attendance-button' + (mine ? ' poll-option-mine' : '') + '" data-option-id="' + esc(opt.id) + '" aria-pressed="' + mine + '"' + (closed ? ' disabled' : '') + '>' + inlineMarkdown(opt.text) + (mine ? ' ✓' : '') + '</button>' +
                     '<div class="poll-attendance-list">' + (tip || '<span class="poll-attendance-empty">Пока никто не отметился</span>') + '</div>';
             }
             return '' +
@@ -76,7 +86,7 @@
                     '<div class="poll-option-barwrap"><div class="poll-option-bar" style="width:' + (opt.percent || 0) + '%"></div></div>' +
                     '<div class="poll-option-content">' +
                         img +
-                        '<span class="poll-option-text">' + esc(opt.text) + '</span>' +
+                        '<span class="poll-option-text">' + inlineMarkdown(opt.text) + '</span>' +
                         '<span class="poll-option-stat">' + (opt.percent || 0) + '% · ' + (opt.votes || 0) + '</span>' +
                         (tip ? '<span class="poll-voters-wrap">' + tip + '</span>' : '') +
                     '</div>' +
@@ -90,7 +100,7 @@
 
         el.innerHTML =
             '<div class="poll-card' + (closed ? ' poll-card-closed' : '') + '">' +
-                '<div class="poll-question">' + esc(poll.question) +
+                '<div class="poll-question">' + inlineMarkdown(poll.question) +
                     (badges ? ' <span class="poll-badges">' + badges + '</span>' : '') +
                 '</div>' +
                 '<div class="poll-options">' + optsHtml + '</div>' +

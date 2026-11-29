@@ -743,3 +743,24 @@ bash tests/helpers/playlist_editor_environment.sh down
 CSRF, HTTP 403 для обычного пользователя, публичный API, календарь и мобильную ширину.
 Скриншоты и результаты находятся в `docs/tests/MLP-472/`; SSE подменяется локальным
 пустым потоком, доставка realtime не является предметом проверки.
+
+### MLP-474: inline-markdown опросов
+
+`mlp-474-poll-markdown.ui.spec.js` проверяет настоящий PollWidget с контролируемым HTTP API,
+без сервера, внешней сети, credentials и записи в БД: пять inline-правил, экранирование,
+обычные варианты и перекличку, клики по вложенным тегам, повторный рендер, вторую
+точку монтирования для закрепа и ширину 375 px. Доставка Centrifugo/SSE не эмулируется.
+
+```bash
+npm run test:e2e -- mlp-474-poll-markdown.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-474/playwright-results
+# Полный PHP-набор: одноразовая синтетическая БД, без production config и внешнего маршрута.
+bash tests/helpers/poll_markdown_environment.sh up
+bash tests/helpers/poll_markdown_environment.sh strict
+bash tests/helpers/poll_markdown_environment.sh test
+bash tests/helpers/poll_markdown_environment.sh empty
+bash tests/helpers/poll_markdown_environment.sh test
+bash tests/helpers/poll_markdown_environment.sh down
+```
+
+Скриншоты сохраняются в `docs/tests/MLP-474/`. Docker helper использует локальный
+образ `mlp457-php:latest` (можно задать `MLP474_PHP_IMAGE` с PHP 8.3/mysqli).
