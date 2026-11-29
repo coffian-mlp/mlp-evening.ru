@@ -88,15 +88,16 @@ class RouterAIProvider implements LLMProviderInterface {
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
+        $errorCode = $error ? curl_errno($ch) : 0;
         UsageMeter::capture('RouterAI',(string)$this->model,is_string($response)?$response:null,(int)$httpCode,(bool)$error,(int)round(curl_getinfo($ch,CURLINFO_TOTAL_TIME)*1000));
         curl_close($ch);
 
         if ($error) {
-            throw new Exception("RouterAI cURL Error: " . $error);
+            throw new Exception("RouterAI cURL Error: " . $error, $errorCode);
         }
 
         if ($httpCode >= 400) {
-            throw new Exception("RouterAI HTTP Error $httpCode: " . $response);
+            throw new Exception("RouterAI HTTP Error $httpCode: " . $response, (int)$httpCode);
         }
 
         $decoded = json_decode($response, true);

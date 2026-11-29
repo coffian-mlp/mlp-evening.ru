@@ -225,7 +225,7 @@ class BotWorker {
             $context[] = ['role' => 'user', 'content' => $instr];
         }
         $raw = $this->llm->withAddressedMessages(array_column($mentions, 'message'),
-            fn() => $this->llm->generateReply($context));
+            fn() => $this->llm->generateAddressedReply($context));
 
         // Бот может поставить реакцию вместо/вместе с текстом.
         // Реакцию вешаем на цитируемое (single) или новейшее сообщение из пачки.
@@ -235,6 +235,7 @@ class BotWorker {
             $reactTarget = $lastMention['message_id'] ?? null;
         }
         $text = $this->llm->applyReplyReaction($raw, $context, (int)($reactTarget ?? 0));
+        if (preg_match('/^[^a-zа-яё0-9]*silence[^a-zа-яё0-9]*$/iu', trim($text ?? ''))) $text = '';
 
         $sent = false;
         if ($text !== null && $text !== '') {
@@ -243,7 +244,11 @@ class BotWorker {
         }
         $this->llm->finishConversationMemory((bool)$sent);
         } finally { $this->llm->finishConversationMemory(false); }
-        $this->queue->complete($ids);
+        if ($this->llm->addressedReplyFailure() !== null) {
+            $this->queue->failAddressedReply($ids, $this->llm->addressedReplyFailure());
+        } else {
+            $this->queue->complete($ids);
+        }
     }
 
     private function lastBotReplyTs(): ?int {
@@ -271,7 +276,7 @@ class BotWorker {
             // MLP-321: не влезаем в идущий разговор — при ждущем mention спонтанку
             // даже не ставим (второй рубеж — при обработке job, mention мог прилететь позже).
             // MLP-355: ждущая команда, приветствие или стрим-команда — тоже повод промолчать.
-            if (!$this->queue->hasPendingAny(JobQueue::ANSWER_TYPES)) {
+            if (!$this->queue->hasPendingAny(JobQueue::ANSWER_TYPES) && !$this->queue->hasFailedAddressedReply()) {
                 $this->queue->enqueue('cron_spontaneous', [], 0);
             }
         }

@@ -110,13 +110,20 @@ class BotDispatch {
         }
         if (function_exists('set_time_limit')) { @set_time_limit(0); }
         @ignore_user_abort(true);
+        $mentionJob = $type === 'mention' ? (new JobQueue())->reserveInline($type, $payload, $delay) : null;
         sleep($delay);
         if ($type === 'stream_command') {
             // MLP-307: обрабатывается собственным классом, не LLMManager::processTrigger.
             (new StreamCommand())->handle($payload);
             return;
         }
-        (new LLMManager())->processTrigger($type, $payload);
+        $llm = new LLMManager();
+        $llm->processTrigger($type, $payload);
+        if ($mentionJob !== null) {
+            $queue = new JobQueue();
+            if ($llm->addressedReplyFailure() !== null) $queue->failAddressedReply([$mentionJob], $llm->addressedReplyFailure());
+            else $queue->complete([$mentionJob]);
+        }
     }
 
     private static function inlineDrawing(array $payload, int $delay, ?callable $execute = null, ?LLMManager $llm = null): void {

@@ -4,6 +4,11 @@ namespace LLM;
 
 /** Retries model requests only; command effects and publication remain outside this boundary. */
 final class RequestRetry {
+    private static ?\WeakMap $failedAttempts = null;
+
+    public static function attemptOf(\Throwable $error): int {
+        return self::$failedAttempts[$error] ?? 0;
+    }
     public static function isTransient(\Throwable $error): bool {
         if ($error instanceof TruncatedResponseException) return false;
         $message = $error->getMessage();
@@ -20,6 +25,8 @@ final class RequestRetry {
             try {
                 return $request(min(max(5, $timeoutSec), $remaining));
             } catch (\Throwable $error) {
+                self::$failedAttempts ??= new \WeakMap();
+                self::$failedAttempts[$error] = $attempt + 1;
                 if ($attempt !== 0 || !self::isTransient($error) || $deadlineAt - $clock() < 5.25) throw $error;
                 // Deliberately exclude exception text, credentials and request data from retry logs.
                 error_log('LLM transient request failure; retrying once');

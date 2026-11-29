@@ -31,7 +31,7 @@ class LlmDebugLog {
      * Записать обмен. $kind: chat | utility | vision | image.
      * $request — строка или массив (уйдёт в JSON); картинки-base64 вырезаются.
      */
-    public static function log(string $kind, string $provider, string $model, $request, ?string $response, string $status, int $durationMs): void {
+    public static function log(string $kind, string $provider, string $model, $request, ?string $response, string $status, int $durationMs, ?\Throwable $error = null): void {
         if (!self::enabled()) {
             return;
         }
@@ -39,7 +39,9 @@ class LlmDebugLog {
             $found=false;$request=self::redactRecall($request,$found);
             $recall=$found||(is_array($request)&&!empty($request['memory_recall']['sources']));
             $req = self::squash($request);
-            $res = $response === null ? null : ($recall ? '[Recall reply text omitted from debug log]' : self::squash($response));
+            $res = $status === 'error' && ($recall || $error !== null)
+                ? self::squash(self::errorDetails($error ?? new \RuntimeException($response ?? ''), $model))
+                : ($response === null ? null : ($recall ? '[Recall reply text omitted from debug log]' : self::squash($response)));
             $db = Database::getInstance()->getConnection();
             $stmt = $db->prepare(
                 "INSERT INTO llm_debug_log (kind, provider, model, status, duration_ms, request, response)
@@ -114,6 +116,26 @@ class LlmDebugLog {
             $stmt=$db->prepare('UPDATE llm_debug_log SET request="[Удалено по запросу пользователя]",response="[Удалено по запросу пользователя]" WHERE REGEXP_LIKE(request,?) OR REGEXP_LIKE(response,?)');
             $stmt->bind_param('ss',$pattern,$pattern);$stmt->execute();
         }
+    }
+
+    /** Allowlisted numeric diagnostics only; never store provider bodies or exception text. */
+    public static function errorDetails(\Throwable $error, string $model): array {
+        $message = $error->getMessage();
+        $reason = $error instanceof TruncatedResponseException ? 'truncated' : 'request_failed';
+        $timeout = 0; $bytes = 0;
+        if (preg_match('/^(?:RouterAI|OpenAI|OpenRouter|YandexGPT|GigaChat) cURL Error: (?:Operation|Connection) timed out after (\d{1,10}) milliseconds(?: with (\d{1,12}) bytes received)?/', $message, $match)) {
+            $reason = 'timeout'; $timeout = (int)$match[1]; $bytes = (int)($match[2] ?? 0);
+        } elseif (preg_match('/^(?:RouterAI|OpenAI|OpenRouter|YandexGPT|GigaChat) cURL Error: (?:Failed to connect|Could not resolve|Couldn\x27t resolve)/', $message)) {
+            $reason = 'connection_failed';
+        } elseif (preg_match('/^(?:RouterAI|OpenAI|OpenRouter|YandexGPT|GigaChat) (?:HTTP|Auth) Error (\d{3}):/', $message)) {
+            $reason = 'http_error';
+        } elseif ($message === 'LLM request deadline exhausted') {
+            $reason = 'deadline';
+        }
+        $class = get_class($error);
+        return ['class'=>preg_match('/^[A-Za-z0-9_\\\\]+$/D', $class) ? $class : 'Throwable',
+            'code'=>(int)$error->getCode(), 'reason'=>$reason, 'timeout_ms'=>$timeout,
+            'received_bytes'=>$bytes, 'attempt'=>RequestRetry::attemptOf($error), 'model'=>$model];
     }
 
 

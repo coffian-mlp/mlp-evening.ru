@@ -18,6 +18,7 @@ namespace LLM {
     }
     function curl_getinfo($handle, $option) { return 200; }
     function curl_error($handle) { return array_shift($GLOBALS['playlist_scoped_errors']) ?? ''; }
+    function curl_errno($handle) { return 28; }
     function curl_close($handle) {}
 }
 namespace {

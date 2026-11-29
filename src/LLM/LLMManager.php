@@ -16,6 +16,8 @@ use Domain\OnlineManager;
 
 class LLMManager {
     private string $usageTask = 'other';
+    private bool $addressedReply = false;
+    private ?array $addressedReplyFailure = null;
     private $providers = [];
     /** MLP-332: цепочка для спонтанных реплик — быстрая модель того же провайдера первой, затем общий фоллбек. */
     private $fastProviders = [];
@@ -294,7 +296,7 @@ class LLMManager {
                 $context = $this->buildContext($this->contextLimit());
                 $context = $this->recallOrdinaryContext($context, (string)$message, [(int)($contextData['user_id'] ?? 0)]);
                 $context = $this->conversationContext($context, [(int)($contextData['user_id'] ?? 0)]);
-                $response = $this->generateReply($context);
+                $response = $this->generateAddressedReply($context);
                 $response = $this->applyReplyReaction($response, $context, (int)($contextData['message_id'] ?? 0));
                 
                 $isSilence = preg_match('/^[^a-zа-яё0-9]*silence[^a-zа-яё0-9]*$/iu', trim($response ?? ''));
@@ -307,6 +309,7 @@ class LLMManager {
                 }
             }
         } elseif ($triggerType === 'cron_spontaneous') {
+            if ((new JobQueue())->hasFailedAddressedReply()) return false;
             // MLP-260: гейт «не говорить с самим собой» — по БД, а не по end($context):
             // проверку по контексту ломал закреп (он подмешивался и в тишине).
             if ($this->chatManager->getLastMessageAuthorId() === $this->botUserId) {
@@ -708,7 +711,18 @@ class LLMManager {
         $botNickname = $botUser['nickname'] ?? 'Лира Хартстрингс';
 
         // One shared budget covers provider fallback, transient retry and language correction.
-        $deadlineAt = microtime(true) + ($deadlineSec ?? max(75, $timeoutSec ?? 60));
+        $deadlineAt = RequestDeadline::now() + ($deadlineSec ?? max(75, $timeoutSec ?? 60));
+        $addressed = $this->addressedReply && $logKind === 'chat' && !$fast;
+        $chain = $fast ? $this->fastProviders : $this->providers;
+        if ($addressed) {
+            $chain = array_slice($this->providers, 0, 1);
+            $reserve = $this->fastProviders[0] ?? null;
+            if ($reserve !== null && trim((string)ConfigManager::getInstance()->getOption('ai_fast_model', '')) !== ''
+                && (!$chain || get_class($reserve) !== get_class($chain[0]) || LlmDebugLog::providerModel($reserve) !== LlmDebugLog::providerModel($chain[0]))) {
+                $chain[] = $reserve;
+            }
+        }
+        $failures = [];
 
         // Жёсткое указание — ТОЛЬКО в системную роль, а НЕ в реплику диалога.
         // Раньше оно дописывалось к последнему сообщению контекста, из-за чего модель
@@ -726,12 +740,13 @@ class LLMManager {
 
         if ($logKind === 'chat') $prompt .= "\n" . self::CJK_REMINDER;
 
-        foreach (($fast ? $this->fastProviders : $this->providers) as $provider) {
-            if ($deadlineAt !== null && microtime(true) >= $deadlineAt) {
+        foreach ($chain as $stage => $provider) {
+            if ($addressed) $deadlineAt = RequestDeadline::now() + ($stage === 0 ? 40 : 15);
+            if (RequestDeadline::now() >= $deadlineAt) {
                 error_log("askWithFallback: deadline {$deadlineSec}s exhausted, aborting provider loop");
                 break;
             }
-            $t0 = microtime(true);
+            $t0 = RequestDeadline::now();
             try {
                 // MLP-358: свой таймаут вызова — через копию провайдера (общий экземпляр не меняется).
                 $call = ($timeoutSec !== null && method_exists($provider, 'withTimeout')) ? $provider->withTimeout($timeoutSec) : $provider;
@@ -739,7 +754,7 @@ class LLMManager {
                 $response = UsageMeter::ask($usageTask,$call,$context,$prompt,$deadlineAt,$timeoutSec??60);
                 LlmDebugLog::log($logKind, LlmDebugLog::providerName($provider), LlmDebugLog::providerModel($provider),
                     $this->debugReplyRequest($prompt, $context), (string)$response, 'ok',
-                    (int)round((microtime(true) - $t0) * 1000));
+                    (int)round((RequestDeadline::now() - $t0) * 1000));
 
                 // Единая очистка + выходной guard против прорыва системных инструкций/контекста.
                 if ((ConversationMemory::enabled('ai_evening_summary_enabled') || ConversationMemory::enabled('ai_return_memory_enabled')) && ConversationMemoryPolicy::memoryChars(array_filter($context, static fn($m) => is_string($m['content'] ?? null) && (str_starts_with($m['content'], ConversationMemoryPolicy::SUMMARY_MARKER) || str_starts_with($m['content'], ConversationMemoryPolicy::RETURN_MARKER)))) > 0) {
@@ -756,14 +771,17 @@ class LLMManager {
                 // текст вокруг выдуманной картинки тоже неправда. Следующий провайдер, иначе фоллбек вызывающего.
                 if ($logKind === 'chat' && $clean !== null && ResponseSanitizer::hasImage($clean)) {
                     error_log("askWithFallback: rejected_image_response");
+                    if ($addressed) return null;
                     continue;
                 }
+                if ($addressed && preg_match('/^[^a-zа-яё0-9]*silence[^a-zа-яё0-9]*$/iu', trim(ReactionParser::extract($clean ?? '')['text'] ?? ''))) return $clean;
                 if ($clean !== null && $clean !== '' && ($logKind !== 'chat' || ResponseSanitizer::isMeaningful($clean))) {
                     return $this->latinChecked($clean, $provider, $context, $prompt, $logKind, $botNickname, $botLogin, $deadlineAt, $timeoutSec ?? 60); // MLP-356
                 }
                 if ($clean !== null && $clean !== '') {
                     error_log("askWithFallback: rejected_empty_response");
                 }
+                if ($addressed) return null;
                 // Пусто после очистки: либо провайдер промолчал, либо это был чистый
                 // прорыв системного текста, вырезанный целиком. В чат не постим — лучше
                 // тишина, чем «системщина». Пробуем следующего провайдера.
@@ -774,16 +792,20 @@ class LLMManager {
                 error_log("LLM Provider truncated (" . get_class($provider) . "): " . get_class($e));
                 LlmDebugLog::log($logKind, LlmDebugLog::providerName($provider), LlmDebugLog::providerModel($provider),
                     $this->debugReplyRequest($prompt, $context), $e->partial, 'truncated',
-                    (int)round((microtime(true) - $t0) * 1000));
+                    (int)round((RequestDeadline::now() - $t0) * 1000));
+                if ($addressed) $failures[] = LlmDebugLog::errorDetails($e, LlmDebugLog::providerModel($provider));
                 continue;
-            } catch (Exception $e) {
+            } catch (\Throwable $e) {
+                if (!$addressed && !$e instanceof Exception) throw $e;
                 error_log("LLM Provider Error (" . get_class($provider) . "): " . get_class($e));
                 LlmDebugLog::log($logKind, LlmDebugLog::providerName($provider), LlmDebugLog::providerModel($provider),
                     $this->debugReplyRequest($prompt, $context), $e->getMessage(), 'error',
-                    (int)round((microtime(true) - $t0) * 1000));
+                    (int)round((RequestDeadline::now() - $t0) * 1000), $e);
+                if ($addressed) $failures[] = LlmDebugLog::errorDetails($e, LlmDebugLog::providerModel($provider));
                 continue; // Try next provider
             }
         }
+        if ($addressed) $this->addressedReplyFailure = ['reason'=>'addressed_models_failed', 'models'=>$failures];
         return null;
     }
 
@@ -1090,6 +1112,18 @@ class LLMManager {
         }
         return $this->askWithFallback($context, $prompt, 'chat', null, $fast);
         } finally { UsageMeter::flushDeferred(); }
+    }
+
+    /** Only mentions/quotes use the 40-second primary stage and a reserved 15-second fast stage. */
+    public function generateAddressedReply(array $context): ?string {
+        $previous = $this->addressedReply;
+        $this->addressedReply = true; $this->addressedReplyFailure = null;
+        try { return $this->generateReply($context); }
+        finally { $this->addressedReply = $previous; }
+    }
+
+    public function addressedReplyFailure(): ?array {
+        return $this->addressedReplyFailure;
     }
 
     public function applyReplyReaction(?string $raw, array $context, int $default): string {

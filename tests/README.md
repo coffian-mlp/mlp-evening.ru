@@ -1,5 +1,23 @@
 # Тесты MLP-Evening
 
+### MLP-473: адресный ответ с резервной моделью
+
+`integration_addressed_reply.php` проверяет настоящий RouterAI adapter, очередь, worker и inline с поддельными часами и транспортом: основной этап до 40 с, резервные 15 с, цитату, повторы, SILENCE/санитизацию, языковую коррекцию, выбранную память и безопасную диагностику. Отказ моделей сохраняется как failed без автоматического повтора; спонтанки заблокированы на 10 минут от UTC-времени завершения, либо до следующего завершённого адресного хода, если он наступит раньше. Проверены границы 599/600/601 с и независимость от часового пояса сессии БД. Сценарий `mlp-473-addressed-reply.ui.spec.js` проверяет HTTP → очередь → worker → видимую цитату в Chromium/Firefox. Только синтетическая БД и закрытая Docker-сеть, реальных моделей нет.
+
+```bash
+bash tests/helpers/addressed_reply_environment.sh up
+bash tests/helpers/addressed_reply_environment.sh strict
+bash tests/helpers/addressed_reply_environment.sh test
+bash tests/helpers/addressed_reply_environment.sh empty
+bash tests/helpers/addressed_reply_environment.sh test
+# Браузерные проверки выполнять после завершения PHP-набора, в той же БД последовательно.
+bash tests/helpers/addressed_reply_environment.sh serve
+# В отдельном терминале; остановить через Ctrl+C перед down:
+node docs/tests/MLP-473/http-proxy.js
+MLP_BASE_URL=http://127.0.0.1:8473 npm run test:e2e -- mlp-473-addressed-reply.ui.spec.js --project=chromium-ui --project=firefox-ui --workers=1 --output=docs/tests/MLP-473/playwright-results
+bash tests/helpers/addressed_reply_environment.sh down
+```
+
 Два уровня, оба — чистый PHP без фреймворков (ADR-1: без Composer):
 
 - **Юниты** `test_*.php` — чистая логика без БД (парсеры, политики, форматтеры).

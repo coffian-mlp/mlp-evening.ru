@@ -134,7 +134,7 @@ class JobQueue {
         return $jobs;
     }
 
-    /** Reserve a synchronous drawing before its lifelike delay; workers cannot claim it. */
+    /** Reserve synchronous work before its lifelike delay; workers cannot claim it. */
     public function reserveInline(string $type, array $payload, int $delay): int {
         return \Infra\Transaction::run($this->db, function () use ($type, $payload, $delay): int {
             $id = $this->enqueue($type, $payload, $delay);
@@ -520,5 +520,27 @@ class JobQueue {
         $stmt=$this->db->prepare("UPDATE llm_jobs SET status='pending',run_after=DATE_ADD(UTC_TIMESTAMP(),INTERVAL ? SECOND)
             WHERE id=? AND status='processing' AND JSON_EXTRACT(payload,'$.drawing_v1.phase') IS NULL");
         $stmt->bind_param('ii',$seconds,$id);$stmt->execute();
+    }
+
+    /** Terminal provider failure, with no automatic retry and no raw request/response data. */
+    public function failAddressedReply(array $ids, array $failure): void {
+        if (!$ids) return;
+        $list = implode(',', array_map('intval', $ids));
+        $json = json_encode($failure, JSON_THROW_ON_ERROR);
+        $stmt = $this->db->prepare("UPDATE llm_jobs SET status='failed',payload=JSON_SET(payload,'$.reply_failure',CAST(? AS JSON),
+            '$.reply_failure.failed_at',DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%d %H:%i:%s')) WHERE id IN ($list) AND status='processing'");
+        $stmt->bind_param('s', $json); $stmt->execute();
+    }
+
+    public const FAILED_ADDRESSED_REPLY_BLOCK_SECONDS = 600;
+
+    /** Temporarily suppress timer replies after a failed latest addressed turn. */
+    public function hasFailedAddressedReply(): bool {
+        $row = $this->db->query("SELECT status,JSON_UNQUOTE(JSON_EXTRACT(payload,'$.reply_failure.reason')) reason,
+            TIMESTAMPDIFF(SECOND,JSON_UNQUOTE(JSON_EXTRACT(payload,'$.reply_failure.failed_at')),UTC_TIMESTAMP()) failed_age_seconds
+            FROM llm_jobs WHERE type='mention' AND status IN ('done','failed') ORDER BY id DESC LIMIT 1")->fetch_assoc();
+        return $row !== null && $row['status'] === 'failed' && $row['reason'] === 'addressed_models_failed'
+            && $row['failed_age_seconds'] !== null && (int)$row['failed_age_seconds'] >= 0
+            && (int)$row['failed_age_seconds'] < self::FAILED_ADDRESSED_REPLY_BLOCK_SECONDS;
     }
 }
