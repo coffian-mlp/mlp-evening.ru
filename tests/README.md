@@ -838,3 +838,41 @@ bash tests/helpers/stream_status_environment.sh down
 исходники в одноразовой копии. `strict` и `empty` переключают глобальный `sql_mode`
 только в выделенной тестовой MySQL. `down` удаляет контейнеры, том и рабочую копию
 только проекта `mlp479`, сохраняя логи и снимки проверок в каталоге артефактов.
+
+
+## MLP-480: offline memory dataset schema v1
+
+`php tests/test_memory_dataset_validator.php` checks the schema, Unicode claim
+ranges, provenance, signatures, source references and related-dialogue splits.
+`php tests/validate_memory_dataset.php DIRECTORY [--fixture]` validates JSONL cases
+and labels plus the checksum manifest. The CLI loads no application config,
+database, network transport or model. Its output contains only fixed error codes
+or aggregate counts; input text and exception messages are never printed.
+
+The executable schema is `src/LLM/MemoryDatasetValidator.php`: `CASE_FIELDS`,
+`LABEL_FIELDS`, `MANIFEST_FIELDS` and `SOURCE_FIELDS` list required fields;
+unknown fields are rejected. Each case has a 32-hex ID, dialogue group,
+provenance, question/draft with UTC/IDs, permitted versioned sources, evidence
+completeness, creative flag, expected routing reason and mutation derivation.
+Sources explicitly distinguish `usage=evidence` (available by answer UTC) from
+`usage=audit` (retrospective gold-only material). Future replay must exclude
+all audit sources; neither audit nor a later source can confirm an input claim.
+Labels contain claim codepoint ranges, source refs, rationale, confidence and
+audit status. The manifest fixes 60 cases and a 30/30 development/holdout split.
+Groups, source IDs, question/answer IDs and mutation families cannot cross splits.
+`unsupported` means missing evidence in this bundle; `contradicted` requires
+source refs. Partial or derivative-only evidence cannot fully support a claim.
+
+`tests/fixtures/memory_dataset/generate.php` writes an entirely invented fixture
+using a closed `SYNTHETIC` text grammar, with no production inputs. `--fixture`
+requires this grammar and synthetic provenance/source refs. Never place real
+chat text, nicknames, contacts or private dataset exports in fixtures or logs.
+Private datasets stay outside Git; owner audit and current privacy revalidation
+remain separate from format validation. A valid schema does not prove a gold
+label or authorize replay. Natural and synthetic metrics must be reported
+separately; operational and uncertain cases do not enter binary factual scoring.
+
+`bash tests/helpers/memory_dataset_environment.sh up|sync|strict|empty|test|down`
+uses a disposable Docker project with an internal network and synthetic config.
+`up` uses only existing images (`--pull never --no-build`). `down` removes only
+this task's containers, volume and owned workspace.
