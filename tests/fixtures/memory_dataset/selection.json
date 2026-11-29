@@ -1,0 +1,192 @@
+[
+  {
+    "question": "Помнишь, о чём мы говорили вчера?",
+    "draft": "Вчера ты рассказывал про синий фонарь.",
+    "expected": "candidate_past_recall"
+  },
+  {
+    "question": "Что было в тот вечер?",
+    "draft": "Тогда ты выбрал зелёную чашку.",
+    "expected": "candidate_past_recall"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "@FixtureA, ты говорил о жёлтом зонте.",
+    "expected": "candidate_personal_fact"
+  },
+  {
+    "question": "Какая история?",
+    "draft": "Вчера на сеансе обсуждали бумажный кораблик.",
+    "expected": "candidate_past_event"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "Ты раньше предпочитал синий фонарь.",
+    "scope": {
+      "has_evidence": true
+    },
+    "expected": "candidate_memory_claim"
+  },
+  {
+    "question": "Привет!",
+    "draft": "@FixtureA, привет!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Как дела?",
+    "draft": "Сейчас я смотрю на облака.",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Помнишь тот вечер?",
+    "draft": "Я точно не помню, напомни, пожалуйста.",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Помнишь тот вечер?",
+    "draft": "Не помню точно. Но вчера ты выбрал зелёную чашку.",
+    "expected": "candidate_past_recall"
+  },
+  {
+    "question": "Помнишь тот вечер?",
+    "draft": "Ты вчера рассказывал про фонарь?",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Придумай сценку",
+    "draft": "*Вчера FixtureA управлял лунным кораблём*",
+    "scope": {
+      "creative": true
+    },
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Представь, что было вчера",
+    "draft": "Если бы мы вчера нашли лунный корабль...",
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "Шучу: ты вчера стал облаком.",
+    "expected": "ambiguous_scope"
+  },
+  {
+    "question": "Нарисуй чашку",
+    "draft": "Вчера ты выбрал чашку.",
+    "scope": {
+      "task": "draw"
+    },
+    "expected": "excluded_path"
+  },
+  {
+    "question": "Помнишь вчера?",
+    "draft": "Ты выбрал чашку.",
+    "scope": {
+      "path": "inline"
+    },
+    "expected": "unsupported_path"
+  },
+  {
+    "question": "Помнишь вчера?",
+    "draft": "Ты выбрал чашку.",
+    "scope": {
+      "identity_available": false
+    },
+    "expected": "identity_unavailable"
+  },
+  {
+    "question": "Помнишь вчера?",
+    "draft": "[РЕАКЦИЯ: like 42]",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Кто это?",
+    "draft": "@FixtureA — владелец синего фонаря.",
+    "expected": "candidate_personal_fact"
+  },
+  {
+    "question": "Что смотришь?",
+    "draft": "@FixtureA, ты любишь истории про фонари.",
+    "expected": "candidate_personal_fact"
+  },
+  {
+    "question": "Когда?",
+    "draft": "12.03.2026 мы смотрели историю про фонарь.",
+    "expected": "candidate_past_event"
+  },
+  {
+    "question": "Помнишь тот вечер?",
+    "draft": "Не помню точно, но вчера ты выбрал зелёную чашку.",
+    "expected": "candidate_past_recall"
+  },
+  {
+    "question": "Как дела, @FixtureA?",
+    "draft": "Всё хорошо!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Помнишь тот вечер?",
+    "draft": "Привет!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Привет, @Михаил!",
+    "draft": "Привет!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Как дела, Михаил?",
+    "draft": "Всё хорошо!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Кто предложил построить бумажную башню?",
+    "draft": "Участник предложил поставить её у окна.",
+    "expected": "candidate_past_recall"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "Я не помню точно.",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Придумай сценку про бумажную башню.",
+    "draft": "Вчера ты построил бумажную башню на луне.",
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Что было бы, если бы мы жили на облаке?",
+    "draft": "Тогда мы выбрали бы голубой фонарь.",
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "Если бы я жил на облаке! Вчера ты предложил поставить синий фонарь.",
+    "expected": "ambiguous_scope"
+  },
+  {
+    "question": "@Говорил, привет!",
+    "draft": "Добрый вечер!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Как дела?",
+    "draft": "@Вчера, привет!",
+    "expected": "not_factual"
+  },
+  {
+    "question": "Расскажи анекдот про фонарь.",
+    "draft": "Вчера участник предложил построить башню на луне.",
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Скажи шутку.",
+    "draft": "Вчера ты выбрал облако вместо дома.",
+    "expected": "excluded_creative"
+  },
+  {
+    "question": "Что думаешь?",
+    "draft": "Это шутка: забавный фонарь!",
+    "expected": "excluded_creative"
+  }
+]

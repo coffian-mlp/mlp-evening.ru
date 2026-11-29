@@ -815,6 +815,15 @@ class ChatManager {
     }
 
     public function getMessages($limit = 50, $beforeId = null) {
+        return $this->fetchMessages($limit, $beforeId, false);
+    }
+
+    /** Internal answer-path source versions, before UTC/markdown/display-name formatting. */
+    public function getMessagesWithMemoryVersions($limit = 50, $beforeId = null) {
+        return $this->fetchMessages($limit, $beforeId, true);
+    }
+
+    private function fetchMessages($limit, $beforeId, bool $captureMemoryVersion) {
         $limit = (int)$limit;
         
         $sql = "SELECT cm.*, 
@@ -836,6 +845,7 @@ class ChatManager {
             $types .= "i";
         }
 
+        if ($captureMemoryVersion) $sql = str_replace('SELECT cm.*,', 'SELECT cm.*, cm.username AS memory_source_username,', $sql);
         $sql .= " ORDER BY cm.id DESC LIMIT ?";
         $params[] = $limit;
         $types .= "i";
@@ -851,6 +861,13 @@ class ChatManager {
         if ($result) {
             while ($row = $result->fetch_assoc()) {
                 if (empty($row['chat_color'])) $row['chat_color'] = '#6d2f8e';
+                if ($captureMemoryVersion) {
+                    $source = $row; $source['username'] = $row['memory_source_username'];
+                    $row['_memory_signature'] = \LLM\MemoryEpisodeBuilder::signature($source, 'chat');
+                    $row['_memory_utc'] = $row['created_at'];
+                    $row['_memory_revision'] = (int)($row['conversation_revision']??0);
+                    unset($row['memory_source_username']);
+                }
                 $messages[] = $row;
             }
         }

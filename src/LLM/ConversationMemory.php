@@ -86,7 +86,7 @@ final class ConversationMemory
             $budget->check();$cap=MemoryLimits::setting('ai_memory_block_limit',ConfigManager::getInstance()->getOption('ai_memory_block_limit',2400));
             $out=ConversationMemoryPolicy::apply($context,array_values(array_filter($blocks)),$cap);
             if($out===$context&&$arrival){$store->finishArrival($arrival['user_id'],$arrival['token'],false);$arrival=null;}
-            return ['context'=>$out,'arrival'=>$arrival,'segments'=>$arrival?$blocks:[]];
+            return ['context'=>$out,'arrival'=>$arrival,'segments'=>$arrival?$blocks:[],'evidence_blocks'=>array_filter($blocks)];
         }catch(\Throwable $e){error_log('Conversation context unavailable: '.get_class($e));if($arrival)$store->finishArrival($arrival['user_id'],$arrival['token'],false);return $original;}
         finally{if($budget)$budget->restore();}
     }

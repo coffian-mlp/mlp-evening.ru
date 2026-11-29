@@ -22,7 +22,7 @@ final class MemoryRetriever
         $this->query = $query ?? new MemoryRecallQuery();
     }
 
-    public function recall(array $context, string $query, int $budget, bool $expand = false, ?int $actorId = null): array
+    public function recall(array $context, string $query, int $budget, bool $expand = false, ?int $actorId = null, bool $captureEvidence = false): array
     {
         $start = microtime(true); $deadline = $start + self::BUDGET_SECONDS; $queryDeadline = $deadline; $sql = null;
         $stage = $start; $stageName = 'setup';
@@ -75,7 +75,7 @@ final class MemoryRetriever
             foreach($scores as $id=>$_){$version=$this->matrix->version((int)$id);if($version!==null&&(!isset($records[$id])||(int)$records[$id]['revision']!==$version['revision']||$records[$id]['source_hash']!==$version['source_hash']))unset($vector[$id],$evidence[$id],$cosines[$id]);}
             $scores=self::fuse([array_keys($evidence),array_keys($vector),$structural]);
             $prepare();$members=$this->store->recallMembers(array_keys($records));
-            $hydrated=$this->sources->recall($records,$members,$this->profile,$this->botId,$check,$prepare);
+            $hydrated=$this->sources->recall($records,$members,$this->profile,$this->botId,$check,$prepare,$captureEvidence);
             // Source invalidation and privacy erasure commit with the ready->pending/delete transition.
             $prepare();$current=$this->store->recallRecords(array_keys($hydrated),$this->profile);
             // Associations discover candidates; current source words determine what may be shown.
@@ -101,9 +101,10 @@ final class MemoryRetriever
                 if(count($selected)>=5)break;
             }
             $meta['stages_ms']['hydration']=(microtime(true)-$stage)*1000;$check();
-            $output=MemoryRecallBlock::apply($context,$selected,$budget,$topicQuery,$weights);$check();
+            $typed=$captureEvidence?MemoryRecallBlock::applyTyped($context,$selected,$budget,$topicQuery,$weights):null;
+            $output=$typed?->context??MemoryRecallBlock::apply($context,$selected,$budget,$topicQuery,$weights);$check();
             $meta['reason']=$output===$context?($selected?'memory_budget':'no_current_sources'):'ok';
-            return ['context'=>$output,'metadata'=>$meta+['total_ms'=>(microtime(true)-$start)*1000]];
+            return ['context'=>$output,'metadata'=>$meta+['total_ms'=>(microtime(true)-$start)*1000],'evidence'=>$typed];
         } catch (\Throwable $error) {
             $meta['stages_ms'][$stageName]=(microtime(true)-$stage)*1000;
             $timedOut=$error instanceof MemoryIndexDeadline

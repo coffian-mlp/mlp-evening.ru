@@ -108,8 +108,9 @@ final class MemoryRecallText
         $score=0.0;foreach($roots as$i=>$root)if($mask&(1<<$i))$score+=(float)($weights[$root]??1.0);return $score;
     }
 
-    private static function excerpt(array $source, array $roots, int $limit, array $weights): array
+    private static function excerpt(array $source, array $roots, int $limit, array $weights, ?int &$startOffset = null): array
     {
+        $startOffset = 0;
         $matches=self::matches($source['text'],$roots);
         if(!$matches){$source['text']=mb_substr($source['text'],0,$limit);return $source;}
         $folded=self::fold($source['text']);$positions=[];
@@ -120,10 +121,11 @@ final class MemoryRecallText
             foreach($positions as$root=>$p)if($p>=$candidate&&$p<$end)$score+=(float)($weights[$root]??1.0);
             if($score>$best||($score===$best&&$candidate<$start)){$best=$score;$start=$candidate;}
         }
+        $startOffset = $start;
         $source['text']=($start?'…':'').mb_substr($source['text'],$start,$limit-($start?1:0));return $source;
     }
 
-    public static function window(array $lines, string $query, array $weights = []): array
+    public static function window(array $lines, string $query, array $weights = [], ?array &$offsets = null): array
     {
         $roots=self::roots($query);$best=null;$score=0.0;$firstTopic=PHP_INT_MAX;
         foreach($lines as$i=>$line){
@@ -133,8 +135,13 @@ final class MemoryRecallText
             if($value>$score||($value>0&&$value===$score&&$first<$firstTopic)){$score=$value;$best=$i;$firstTopic=$first;}
         }
         if($best===null)return $lines;
-        $result=[self::excerpt($lines[$best],$roots,300,$weights)];
-        foreach([$best-1,$best+1]as$i)if(isset($lines[$i]))$result[]=self::excerpt($lines[$i],$roots,80,$weights);
+        $start = 0;
+        $result=[self::excerpt($lines[$best],$roots,300,$weights,$start)];
+        if ($offsets !== null) $offsets[0] = ['index'=>$best,'start'=>$start];
+        foreach([$best-1,$best+1]as$i)if(isset($lines[$i])) {
+            $result[]=self::excerpt($lines[$i],$roots,80,$weights,$start);
+            if ($offsets !== null) $offsets[count($result)-1] = ['index'=>$i,'start'=>$start];
+        }
         return $result;
     }
 }

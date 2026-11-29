@@ -876,3 +876,37 @@ separately; operational and uncertain cases do not enter binary factual scoring.
 uses a disposable Docker project with an internal network and synthetic config.
 `up` uses only existing images (`--pull never --no-build`). `down` removes only
 this task's containers, volume and owned workspace.
+
+## MLP-481: deterministic memory observation
+
+`test_memory_verification_policy.php` uses invented selection fixtures and reports
+aggregate latency. `test_memory_evidence_bundle.php` checks rendered provenance,
+trimming and compatibility wrappers. `integration_memory_verification.php` checks
+the additive migration, default off, turn isolation, exact final context, metadata
+privacy, unchanged publication/reaction and failure isolation with synthetic transport.
+
+```bash
+bash tests/helpers/memory_verification_environment.sh up
+bash tests/helpers/memory_verification_environment.sh strict
+bash tests/helpers/memory_verification_environment.sh test
+bash tests/helpers/memory_verification_environment.sh empty
+bash tests/helpers/memory_verification_environment.sh test
+bash tests/helpers/memory_verification_environment.sh serve
+node docs/tests/MLP-481/http-proxy.js
+# In another terminal, after the PHP suite has completed:
+MLP_BASE_URL=http://127.0.0.1:8483 npm run test:e2e -- mlp-481-memory-verification.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-481/playwright-results
+# Stop the owned loopback proxy, then:
+bash tests/helpers/memory_verification_environment.sh down
+```
+
+The dedicated `mlp481` Docker network is internal; existing local images are used
+without pulls/builds. Config and data are synthetic. `sync` updates the owned copy.
+The browser exercises login, quoted question, queue, worker fallback, rendered reply
+and one reaction in both off/observe. No production write or model call is required.
+
+`php tests/helpers/memory_verification_dev.php PRIVATE_DIRECTORY` evaluates only
+manifest development IDs. Holdout records are not decoded; output contains only
+aggregate counts by provenance and routing reason. `synthetic_memory` is mapped to
+the supported worker path for this offline selector evaluation only. It does not
+add a supported production path or claim to validate the gold labels. Private
+text, nicknames and case exports must stay outside fixtures and test logs.

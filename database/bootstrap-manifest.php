@@ -1,11 +1,11 @@
 <?php
-// MLP-471 additive event recurrence snapshot; historical migration registration remains unchanged.
+// MLP-481 additive observation snapshot; historical migration registration remains unchanged.
 return [
-    'id' => 'mlp471-2026-11-16-event-recurrence',
-    'schema_sha256' => '61822dfcbdb452f589391035d858245ed9a46eff00e8080037fb5fb2f2d310bd',
+    'id' => 'mlp481-2026-11-29-memory-observation',
+    'schema_sha256' => '46beab7433cb59aee24deb5a12207cd5bf9df69aef56d7691d4c47aa70f48a1f',
     'seed_sha256' => 'c35cd5449133bfb75a405595e3656aa6627b45b7da798a9c82db44b00576d66d',
     'files' => [
-        'database.sample.sql' => 'df201062e78c90ce8f1ed78bc11297da43cf5714d889df71fe40935783158fb1',
+        'database.sample.sql' => '6e16495c14051d5d02f645dfcfddec33d86121943f20ce7e1b5c7338f99f5899',
         'database.seed.sql' => '7374b05caa3008156e950a72e413ff1ea984195d18cd4cad09911428fa6e67f3',
         'database.demo.sql' => 'd028294a5b21ed9182cb7dbaa4aa4be9e70eb0712bedaedb48768798b301432b',
     ],

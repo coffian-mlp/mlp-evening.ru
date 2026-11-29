@@ -37,6 +37,16 @@ class LyraMemory {
      * $blockLimit с гарантированным резервом мемов min($memeLimit, $blockLimit/3).
      */
     public static function formatBlock(array $dossiers, array $memes, array $nickById, int $userLimit, int $memeLimit, int $blockLimit): ?string {
+        return self::renderBlock($dossiers, $memes, $nickById, $userLimit, $memeLimit, $blockLimit);
+    }
+
+    public static function formatBlockTyped(array $dossiers, array $memes, array $nickById, int $userLimit, int $memeLimit, int $blockLimit): MemoryContextResult {
+        $bindings = [];
+        $text = self::renderBlock($dossiers, $memes, $nickById, $userLimit, $memeLimit, $blockLimit, $bindings);
+        return new MemoryContextResult($text === null ? [] : [['role'=>'user','content'=>$text]], $bindings);
+    }
+
+    private static function renderBlock(array $dossiers, array $memes, array $nickById, int $userLimit, int $memeLimit, int $blockLimit, ?array &$bindings = null): ?string {
         if ($blockLimit <= 0) {
             return null;
         }
@@ -73,6 +83,7 @@ class LyraMemory {
                 $line = $prefix . $text;
                 $len = mb_strlen($line) + 1;
                 $dossierLines[] = $line;
+                if ($bindings !== null) $bindings[] = self::noteBinding($row, $line, $text, $userId);
                 $userSpent += mb_strlen($text);
                 $spent += $len;
             }
@@ -92,13 +103,16 @@ class LyraMemory {
                 continue;
             }
             $memeLines[] = $line;
+            if ($bindings !== null) $bindings[] = self::noteBinding($row, $line, $text, null);
             $memeSpent += $len;
         }
 
         if (!$dossierLines && !$memeLines) {
             return null;
         }
-        return $header . "\n" . implode("\n", array_merge($dossierLines, $memeLines));
+        $block = $header . "\n" . implode("\n", array_merge($dossierLines, $memeLines));
+        if ($bindings !== null) foreach ($bindings as &$binding) $binding['container'] = $block;
+        return $block;
     }
 
     /**
@@ -107,6 +121,26 @@ class LyraMemory {
      * забота вызывающего (buildContext оборачивает в try/catch).
      */
     public function buildPromptBlock(array $userIdsInOrder, bool $includeMemes = true, string $query = ''): ?string {
+        return $this->buildBlock($userIdsInOrder, $includeMemes, $query);
+    }
+
+    public function buildPromptBlockTyped(array $userIdsInOrder, bool $includeMemes = true, string $query = ''): MemoryContextResult {
+        $bindings = [];
+        $text = $this->buildBlock($userIdsInOrder, $includeMemes, $query, $bindings);
+        return new MemoryContextResult($text === null ? [] : [['role'=>'user','content'=>$text]], $bindings);
+    }
+
+    private static function noteBinding(array $row, string $line, string $text, ?int $subject): array {
+        $excerpt = $text !== (string)($row['text']??'');
+        return ['role'=>'user','rendered'=>$line,'fragment'=>[
+            'type'=>'memory','id'=>(int)($row['id']??0),'author_id'=>$row['created_by']??null,'subject_id'=>$subject,
+            'utc'=>$row['created_at']??'','revision'=>0,'signature'=>MemoryEpisodeBuilder::signature($row + ['kind'=>'dossier','user_id'=>$subject,'created_by'=>null,'source'=>'manual','created_at'=>'','updated_at'=>''], 'memory'),
+            'start_offset'=>0,'end_offset'=>mb_strlen($text)-($excerpt&&str_ends_with($text,'…')?1:0),
+            'text'=>$text,'excerpt'=>$excerpt,'independent'=>false,
+        ]];
+    }
+
+    private function buildBlock(array $userIdsInOrder, bool $includeMemes, string $query, ?array &$bindings = null): ?string {
         $config = ConfigManager::getInstance();
         if (!(int)$config->getOption('ai_memory_enabled', 1)) {
             return null;
@@ -143,7 +177,7 @@ class LyraMemory {
             return null;
         }
         $nickById = (new UserManager())->getUsersByIds(array_keys($dossiers));
-        return self::formatBlock($dossiers, $memes, $nickById, $userLimit, $memeLimit, $blockLimit);
+        return self::renderBlock($dossiers, $memes, $nickById, $userLimit, $memeLimit, $blockLimit, $bindings);
     }
 
     /** /запомни (memory_add, canTeach проверен на диспатче): @ник факт -> досье, без @ -> мем. */

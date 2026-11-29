@@ -215,6 +215,14 @@ class BotWorker {
         // Контекст всегда свежий: обрезка beforeId прятала собственные ответы бота
         // и порождала дубли (кейс ГТА 22.08); прицел на цитируемое сообщение теперь
         // даёт инструкция ПОСЛЕДНЕЙ РЕПЛИКОЙ, не system (уроки MLP-293/308).
+        $this->llm->withMemoryVerification([
+            'path'=>'worker', 'task'=>'mention', 'delivery_owner'=>'bot_worker', 'job_ids'=>$ids,
+            'quoted_message_ids'=>empty($decision['quote_message_id'])?[]:[(int)$decision['quote_message_id']],
+            'source_message_ids'=>array_column($mentions, 'message_id'),
+            'actor_ids'=>array_values(array_unique(array_map(static fn($m)=>(int)($m['user_id']??0), $mentions))),
+            'identity_available'=>!array_filter($mentions, static fn($m)=>empty($m['user_id']) || !isset($byId[(int)$m['user_id']])),
+            'question'=>$decision['quote_text']??implode(' ', array_column($mentions, 'message')),
+        ], function () use ($mentions, $decision) {
         $ctxLimit = max(4, min(100, (int)$this->config->getOption('ai_context_messages', 24)));
         $context = $this->llm->buildReplyContext($ctxLimit, null, null, true, null, $decision['quote_text'] ?? implode(' ', array_column($mentions, 'message')));
         $context = $this->llm->recallOrdinaryContext($context, $decision['quote_text'] ?? implode(' ', array_column($mentions, 'message')), array_map(static fn($m) => (int)($m['user_id'] ?? 0), $mentions));
@@ -226,6 +234,8 @@ class BotWorker {
         }
         $raw = $this->llm->withAddressedMessages(array_column($mentions, 'message'),
             fn() => $this->llm->generateAddressedReply($context));
+
+        $raw = $this->llm->observeMemoryReply($raw);
 
         // Бот может поставить реакцию вместо/вместе с текстом.
         // Реакцию вешаем на цитируемое (single) или новейшее сообщение из пачки.
@@ -244,6 +254,7 @@ class BotWorker {
         }
         $this->llm->finishConversationMemory((bool)$sent);
         } finally { $this->llm->finishConversationMemory(false); }
+        });
         if ($this->llm->addressedReplyFailure() !== null) {
             $this->queue->failAddressedReply($ids, $this->llm->addressedReplyFailure());
         } else {
