@@ -18,7 +18,7 @@
     </form>
     <small>Последняя проверка эфира: <?= htmlspecialchars($arResult['monitor_heartbeat'],ENT_QUOTES,'UTF-8') ?> UTC. Проверка Telegram: <?= htmlspecialchars($arResult['bot_heartbeat'],ENT_QUOTES,'UTF-8') ?> UTC.</small>
     <details style="margin-top:15px"><summary>Журнал сбоев эфира и доставки уведомлений</summary>
-        <div class="table-responsive"><table class="dashboard-table"><thead><tr><th>Время (UTC)</th><th>Событие</th><th>Этап</th><th>Состояние</th><th>Причина</th></tr></thead><tbody>
+        <div class="table-responsive dashboard-table-scroll" role="region" aria-label="Журнал контроля эфира" tabindex="0"><table class="dashboard-table"><thead><tr><th>Время (UTC)</th><th>Событие</th><th>Этап</th><th>Состояние</th><th>Причина</th></tr></thead><tbody>
         <?php foreach($arResult['monitor_journal'] as $entry): ?>
             <tr><?php foreach(['updated_at','title','stage','delivery_state','reason'] as $field): ?><td><?= htmlspecialchars((string)($entry[$field]??'—'),ENT_QUOTES,'UTF-8') ?></td><?php endforeach; ?></tr>
         <?php endforeach; ?>
@@ -33,7 +33,7 @@
         <button class="btn-primary" onclick="openEventModal()">➕ Добавить событие</button>
     </div>
     
-    <div class="table-responsive">
+    <div class="table-responsive dashboard-table-scroll" role="region" aria-label="События" tabindex="0">
         <table class="dashboard-table admin-table" id="events-table">
             <thead>
                 <tr>
@@ -84,7 +84,7 @@
                 <?php endif; ?>
             </tbody>
         </table>
-    </div>
+        </div>
 </div>
 
 <!-- Modal for Add/Edit Event -->

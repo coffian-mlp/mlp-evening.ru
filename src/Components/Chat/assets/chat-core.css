@@ -10,7 +10,7 @@
 /* --- 9. Search Styles --- */
 .chat-search-overlay {
     position: absolute;
-    top: 60px; /* Match .chat-top-bar height */
+    top: var(--chat-header-height, 60px);
     left: 0;
     right: 0;
     bottom: 0; /* Cover everything below header */
@@ -499,14 +499,7 @@
 
     .chat-input-area { padding: 8px 10px; }
 
-    /* Тулбар форматирования: горизонтальный скролл, чтобы все кнопки влезали */
-    .chat-toolbar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-    }
-    .chat-toolbar::-webkit-scrollbar { display: none; }
+    /* Toolbar rows wrap in the shared rules below; keep each button intact. */
     .chat-format-btn { flex-shrink: 0; }
 
     /* 16px — чтобы iOS не зумил страницу при фокусе ввода; удобные тач-таргеты */
@@ -611,6 +604,7 @@
 /* Toolbar */
 .chat-toolbar {
     display: flex;
+    flex-wrap: wrap;
     gap: 5px;
     margin-bottom: 8px; /* Чуть больше отступ */
     align-items: center;
@@ -683,6 +677,7 @@
 /* Header: User Info + Meta (Actions & Time) */
 .chat-header {
     display: flex;
+    gap: 8px;
     justify-content: space-between;
     align-items: baseline;
     margin-bottom: 4px;
@@ -690,6 +685,7 @@
 
 .user-info {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 8px;
 }
@@ -707,17 +703,19 @@
 /* Meta Info: Actions + Time */
 .meta-info {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 10px;
 }
 
 .chat-actions {
+    flex-shrink: 0;
     opacity: 0;
     transition: opacity 0.2s;
     display: flex;
     gap: 5px;
 }
-.chat-message:hover .chat-actions { opacity: 1; }
+.chat-message:hover .chat-actions, .chat-message:focus-within .chat-actions { opacity: 1; }
 
 .chat-action-btn {
     background: none;
@@ -1430,3 +1428,10 @@
 .sticker-pack-credit { padding: 5px 10px; font-size: .8rem; overflow-wrap: anywhere; flex-shrink: 0; }
 .sticker-pack-credit[hidden] { display: none; }
 .sticker-pack-credit a { color: var(--accent-color); text-underline-offset: 2px; }
+
+/* Reserve message actions and time; break even an unspaced nickname. */
+.chat-header .username { min-width: 0; overflow-wrap: anywhere; }
+.chat-user-menu, .user-controls, .profile-link { min-width: 0; }
+.profile-link .username { min-width: 0; overflow-wrap: anywhere; }
+.profile-link .avatar-mini, .chat-settings { flex-shrink: 0; }
+.chat-top-bar { height: auto; min-height: 60px; padding-top: 8px; padding-bottom: 8px; }

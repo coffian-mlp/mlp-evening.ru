@@ -100,3 +100,12 @@
         width: 100% !important;
     }
 }
+
+.db-admin-container > .card { min-width: 0; max-width: 100%; }
+@media (max-width: 900px) {
+    #db-filter-rows { min-width: 0; }
+    .db-filter-row { flex-wrap: wrap; }
+}
+@media (max-width: 768px) {
+    .db-admin-container > .card { width: 100%; }
+}

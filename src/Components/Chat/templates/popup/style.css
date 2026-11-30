@@ -33,7 +33,7 @@ body, html {
 
 /* Keep standalone chat controls reachable in narrow windows. */
 .chat-user-menu, .user-controls, .profile-link { min-width:0; }
-.profile-link .username { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.profile-link .username { overflow-wrap:anywhere; }
 .profile-link .avatar-mini { flex-shrink:0; }
 .chat-settings { gap:4px; flex-shrink:0; }
 

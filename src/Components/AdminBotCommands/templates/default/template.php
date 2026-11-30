@@ -4,7 +4,7 @@ use Domain\Auth;
  * @var array $arResult
  */
 ?>
-<div style="display: flex; gap: 20px; align-items: flex-start;">
+<div class="dashboard-columns">
     
     <!-- Левая колонка: Форма -->
     <div style="flex: 1; max-width: 400px;">
@@ -75,6 +75,7 @@ use Domain\Auth;
         <div class="card">
             <h3 class="dashboard-title">🤖 Команды Бота</h3>
             
+            <div class="dashboard-table-scroll" role="region" aria-label="Команды бота" tabindex="0">
             <table class="dashboard-table">
                 <thead>
                     <tr>
@@ -138,6 +139,7 @@ use Domain\Auth;
                     <?php endif; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 </div>
@@ -161,12 +163,12 @@ use Domain\Auth;
         </div>
         <span id="fb-count" style="color: #888;"></span>
     </div>
-    <div style="overflow-x: auto;">
+    <div class="dashboard-table-scroll" role="region" aria-label="Беклог пользователей" tabindex="0">
         <table class="admin-table" style="width: 100%;">
             <thead><tr><th>№</th><th>Когда</th><th>Кто</th><th>Текст</th><th>Статус</th><th></th></tr></thead>
             <tbody id="fb-rows"><tr><td colspan="6" style="color:#888;">Загрузка…</td></tr></tbody>
         </table>
-    </div>
+        </div>
 </div>
 
 <!-- MLP-314: память Лиры (досье + сундук мемов) -->
@@ -182,12 +184,12 @@ use Domain\Auth;
         </div>
         <span id="mem-count" style="color: #888;"></span>
     </div>
-    <div style="overflow-x: auto;">
+    <div class="dashboard-table-scroll" role="region" aria-label="Память Лиры" tabindex="0">
         <table class="admin-table" style="width: 100%;">
             <thead><tr><th>№</th><th>Вид</th><th>О ком</th><th>Текст</th><th>Источник</th><th>Когда</th><th></th></tr></thead>
             <tbody id="mem-rows"><tr><td colspan="7" style="color:#888;">Загрузка…</td></tr></tbody>
         </table>
-    </div>
+        </div>
 </div>
 
 <!-- MLP-280: метрики Лиры (загрузка — script.js, loadLyraMetrics) -->

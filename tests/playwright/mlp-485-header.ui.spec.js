@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 const fs=require('fs'),path=require('path');
-const origin='http://127.0.0.1:8487';
+const origin=process.env.MLP485_URL||'http://127.0.0.1:8487';
 const output=path.resolve(__dirname,'../../docs/tests/MLP-485');
 const shotDir=process.env.MLP485_SHOTS||output;
 const sizes=[[1920,1080,1],[1536,864,1.25],[1440,900,1],[1366,768,1],[1280,800,1],[1390,831,2],[1152,720,2.5],[1024,768,1],[1024,1366,2],[820,1180,2],[390,844,3],[360,800,3]];
@@ -19,6 +19,12 @@ async function setup(page,state='live',endedAge=300){
   return route.continue();
  });
  await page.goto(origin);await page.evaluate(()=>document.fonts.ready);
+ // Initial history and image loading scroll the chat. Complete that setup before
+ // hovering the header: the tooltip intentionally closes on captured scroll events.
+ await page.locator('#load-more-btn').waitFor({state:'attached'});
+ await page.evaluate(()=>document.fonts.ready);
+ await page.waitForFunction(()=>[...document.querySelectorAll('#chat-messages img')].every(img=>img.complete));
+ await page.waitForTimeout(200);
  await expect(page.locator('[data-stream-status-header]')).toHaveAttribute('data-stream-status-state',state);
  return errors;
 }

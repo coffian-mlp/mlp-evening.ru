@@ -106,7 +106,7 @@ button, input, textarea, select { accent-color: var(--primary-color); }
 .theme-choices button:hover, .theme-choices button[aria-pressed="true"],
 .chat-theme-choices button:hover, .chat-theme-choices button[aria-pressed="true"] { background: var(--hover-surface); color: var(--accent-color); }
 .chat-theme-choices { display: none; border-top: 1px solid var(--soft-border); margin-top: 5px; padding: 6px; }
-.chat-theme-label { display: block; padding: 5px 10px; font-size: 12px; color: var(--text-muted); }
+.chat-theme-label { display: block; padding: 5px 10px; font-size: 0.75rem; color: var(--text-muted); }
 .chat-dropdown-content a { color: var(--text-main) !important; }
 @media (min-width: 769px) {
     .player-layout .video-container .header > .theme-picker { display: none; }
@@ -271,4 +271,11 @@ select option, .select-items { color: var(--text-main); background: var(--panel-
     .video-container .header .site-nav-stream { min-width:0; }
     .player-container .chat-container { flex:1 0 400px; height:auto !important; min-height:400px; min-width:0; width:100%; max-width:none; border:0; border-radius:0; }
     .video-content { margin-top:0; border:0; border-radius:0; }
+}
+
+/* Keep the navigation panel on its own row when the header gets narrow.
+   Links keep one line; the panel itself stays within the available width. */
+@media (min-width: 769px) and (max-width: 1100px) {
+    .font-scaled-up .main-header .site-nav { order: 3; flex-basis: 100%; min-width: 0; max-width: 100%; }
+    .font-scaled-up .main-header .site-nav-link { padding-left: clamp(0px, calc(13px - (var(--font-scale, 1) - 1) * 24px), 13px); padding-right: clamp(0px, calc(13px - (var(--font-scale, 1) - 1) * 24px), 13px); }
 }

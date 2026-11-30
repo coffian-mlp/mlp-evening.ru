@@ -13,6 +13,7 @@
         <input type='text' id='userSearchInput' placeholder='🔍 Поиск пони...' class="search-input">
     </div>
 
+    <div class="dashboard-table-scroll" role="region" aria-label="Пользователи" tabindex="0">
     <table class="dashboard-table" id="users-table">
         <thead>
             <tr>
@@ -29,6 +30,7 @@
             <tr><td colspan="7" style="text-align:center;">Загрузка...</td></tr>
         </tbody>
     </table>
+    </div>
 </div>
 
 <!-- Modals are shared or need to be included here if they are component-specific. 

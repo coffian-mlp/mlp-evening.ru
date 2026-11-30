@@ -1018,3 +1018,37 @@ an idle SSE/media transport, and fulfill seeded external avatars locally. No
 external HTTP request, production account, real stream or notification is used.
 Consent buttons exercise the real local endpoint. `MLP485_SHOTS` optionally selects
 a screenshot directory; the default is `docs/tests/MLP-485/`.
+
+## MLP-487: personal font scale and responsive overflow
+
+The owned `mlp487` lab uses synthetic users, messages, stickers and a calendar
+event, disabled AI greetings, existing Docker images and an internal network. Production configuration,
+accounts and data are excluded. Run the PHP suite before seeding the UI fixture.
+
+```bash
+bash tests/helpers/font_scale_environment.sh up
+bash tests/helpers/font_scale_environment.sh strict
+bash tests/helpers/font_scale_environment.sh test
+bash tests/helpers/font_scale_environment.sh empty
+bash tests/helpers/font_scale_environment.sh test
+bash tests/helpers/font_scale_environment.sh seed
+bash tests/helpers/font_scale_environment.sh serve
+node docs/tests/MLP-487/http-proxy.js
+# From a second terminal, while no PHP suite is running:
+npm run test:e2e -- mlp-487-font-scale.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-487/playwright-results
+MLP485_URL=http://127.0.0.1:8507 MLP485_SHOTS=docs/tests/MLP-487/regression-485 npm run test:e2e -- mlp-485-header.ui.spec.js --project=chromium-ui --project=firefox-ui --output=docs/tests/MLP-487/regression-485-results
+# Stop the owned loopback proxy before removing the lab:
+bash tests/helpers/font_scale_environment.sh down
+```
+
+`MLP487_ARTIFACTS` selects another artifact/workspace directory for both the helper
+and UI suite. `MLP487_URL` accepts only a loopback URL. `sync` refreshes sources
+without copying ignored configuration. No browser download or image pull is needed.
+
+The UI suite checks all dashboard tabs at 700/760/800px and 100/150%, keyboard
+scrolling of tables, font sizes at 1440/800/360px, wrapped chat controls, complete
+nicknames and reserved actions, profile headers and whole-panel navigation.
+The frozen 100% typography fixture comes from `bd75892`; changes are compared
+against both that fixture and 150% measurements. Optional `MLP487_BASELINE=1`
+captures a new baseline only for deliberate pre-change research. Numbered
+screenshots retain the MLP-486 case number plus 1000 for the corrected version.

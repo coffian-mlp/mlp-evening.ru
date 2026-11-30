@@ -5,6 +5,7 @@
 ?>
 <div class="card">
     <h3 class="dashboard-title">🚫 Список нарушителей (Ban/Mute)</h3>
+     <div class="dashboard-table-scroll" role="region" aria-label="Нарушители" tabindex="0">
      <table class="dashboard-table" id="punished-users-table">
         <thead>
             <tr>
@@ -19,10 +20,12 @@
             <tr><td colspan="5" style="text-align:center;">Загрузка...</td></tr>
         </tbody>
     </table>
+    </div>
 </div>
 
 <div class="card">
     <h3 class="dashboard-title">📜 Журнал действий (Audit Logs)</h3>
+    <div class="dashboard-table-scroll" role="region" aria-label="Журнал действий" tabindex="0">
     <table class="dashboard-table" id="audit-logs-table">
         <thead>
             <tr>
@@ -38,4 +41,5 @@
             <tr><td colspan="6" style="text-align:center;">Загрузка...</td></tr>
         </tbody>
     </table>
+    </div>
 </div>

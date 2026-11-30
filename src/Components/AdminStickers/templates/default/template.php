@@ -3,7 +3,7 @@
  * @var array $arResult
  */
 ?>
-<div style="display: flex; gap: 20px; align-items: flex-start;">
+<div class="dashboard-columns">
     
     <!-- Левая колонка: Управление Паками -->
     <div style="flex: 1; max-width: 300px;">
@@ -76,6 +76,7 @@
                 <input type='text' id='stickerSearchInput' placeholder='🔍 Поиск стикеров...' class="search-input">
             </div>
 
+            <div class="dashboard-table-scroll" role="region" aria-label="Стикеры" tabindex="0">
             <table class="dashboard-table" id="stickers-table">
                 <thead>
                     <tr>
@@ -89,6 +90,7 @@
                     <tr><td colspan="4" style="text-align:center;">Выберите пак слева или ждите загрузки...</td></tr>
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 </div>

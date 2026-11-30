@@ -222,6 +222,23 @@ body {
     margin-bottom: 20px;
 }
 
+/* Wide tables scroll locally, including with keyboard focus. */
+.dashboard-table-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+.dashboard-table-scroll:focus-visible {
+    outline: 2px solid var(--focus-color);
+    outline-offset: 2px;
+}
+.dashboard-columns { display: flex; gap: 20px; align-items: flex-start; }
+.dashboard-columns > * { min-width: 0; }
+@media (max-width: 900px) {
+    .dashboard-columns { flex-direction: column; }
+    .dashboard-columns > * { width: 100%; max-width: none !important; }
+}
+
 /* Tables */
 .dashboard-table {
     width: 100%;

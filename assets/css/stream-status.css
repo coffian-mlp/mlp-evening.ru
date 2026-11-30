@@ -27,7 +27,7 @@
     border-radius: 8px;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 1;
     text-decoration: none;
     white-space: nowrap;
@@ -46,7 +46,7 @@ a.stream-status-pill:focus-visible { outline: 2px solid var(--focus-color); outl
 @media (prefers-reduced-motion: reduce) { [data-stream-status-state="live"] .stream-status-dot { animation: none; box-shadow: 0 0 0 3px rgba(226,75,74,.22); } }
 .stream-status-indicator { width: 32px; padding: 0; border-color: transparent; background: transparent; }
 .stream-status-indicator[data-stream-status-state] { background: transparent; border-color: transparent; }
-.stream-status-tooltip { position: fixed; z-index: 1200; max-width: calc(100vw - 16px); padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--panel-solid); color: var(--text-main); box-shadow: var(--theme-shadow); font-size: 13px; pointer-events: auto; }
+.stream-status-tooltip { position: fixed; z-index: 1200; max-width: calc(100vw - 16px); padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--panel-solid); color: var(--text-main); box-shadow: var(--theme-shadow); font-size: 0.8125rem; pointer-events: auto; }
 .stream-status-tooltip[hidden] { display: none; }
 @media (max-width: 768px) {
     .stream-status-player { display: none; }

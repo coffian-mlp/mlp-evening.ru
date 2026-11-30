@@ -867,6 +867,9 @@ $(document).ready(function() {
         // We set font-size on html. Assuming base is 100% (browser default).
         // Using percentage allows user agent stylesheets to work normally.
         document.documentElement.style.fontSize = scale + '%';
+        // Fluid headings use the same presentation scale as rem-based text.
+        document.documentElement.style.setProperty('--font-scale', scale / 100);
+        document.documentElement.classList.toggle('font-scaled-up', scale > 100);
     };
 
     // Apply font on load if set globally (from PHP)

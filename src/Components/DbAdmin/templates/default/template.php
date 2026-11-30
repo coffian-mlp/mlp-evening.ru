@@ -132,7 +132,7 @@ $dbViewUrl = function (array $override = []) use ($dbViewParams): string {
                 </form>
             </div>
 
-            <div style="overflow-x: auto; max-height: 70vh;">
+            <div class="dashboard-table-scroll" role="region" aria-label="Данные таблицы" tabindex="0" style="max-height: 70vh;">
                 <table class="dashboard-table" style="font-size: 0.85em;">
                     <thead>
                         <tr>

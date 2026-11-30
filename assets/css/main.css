@@ -31,6 +31,9 @@ body, html {
     color: var(--text-main);
 }
 
+/* Match the default control size at a 16px root and follow personal scaling. */
+button, input, select, textarea { font-size: calc(5rem / 6); }
+
 /* Scrollbar Magic (WebKit) */
 ::-webkit-scrollbar {
     width: 8px;
@@ -99,7 +102,7 @@ body.dashboard-layout {
 }
 
 .header .logo {
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: bold;
     text-shadow: 0 2px 5px rgba(0,0,0,0.5);
 }
@@ -112,7 +115,7 @@ body.dashboard-layout {
 .header .menu a {
     color: white;
     text-decoration: none;
-    font-size: 16px;
+    font-size: 1rem;
 }
 
 /* Video Content */
@@ -155,7 +158,7 @@ body.dashboard-layout {
         margin-bottom: 0; 
         min-height: auto; 
     }
-    .header .logo { height: 30px; font-size: 20px; }
+    .header .logo { height: 30px; font-size: 1.25rem; }
     .video-container { flex: 0 0 auto; width: 100%; }
     .video-content { 
         width: 100%; 
@@ -220,7 +223,7 @@ body.dashboard-layout {
     font-weight: bold;
     text-align: center;
     transition: all 0.2s;
-    font-size: 14px;
+    font-size: 0.875rem;
     box-shadow: 0 4px 10px rgba(0,0,0,0.2);
 }
 
@@ -315,7 +318,7 @@ body.dashboard-layout {
     border-radius: 6px; 
     box-sizing: border-box;
     font-family: inherit;
-    font-size: 14px;
+    font-size: 0.875rem;
     background: rgba(0,0,0,0.3);
     color: #fff;
     transition: all 0.2s;
@@ -350,7 +353,7 @@ body.dashboard-layout {
     cursor: pointer;
     user-select: none;
     transition: all 0.2s;
-    font-size: 14px;
+    font-size: 0.875rem;
     position: relative;
 }
 
@@ -406,7 +409,7 @@ body.dashboard-layout {
     padding: 10px 12px;
     cursor: pointer;
     user-select: none;
-    font-size: 14px;
+    font-size: 0.875rem;
     border-bottom: 1px solid rgba(255,255,255,0.05);
     transition: background 0.1s;
 }
@@ -495,7 +498,7 @@ body.dashboard-layout {
     border: 1px solid rgba(255,255,255,0.1);
     border-radius: 4px;
     font-family: monospace;
-    font-size: 14px;
+    font-size: 0.875rem;
     background: rgba(0,0,0,0.3);
     color: #fff;
 }
@@ -691,7 +694,7 @@ body.dashboard-layout {
     transition: background 0.2s;
 }
 .lightbox-controls button:hover { background: rgba(255,255,255,0.2); }
-#lightbox-zoom-level { color: #ccc; font-size: 14px; min-width: 40px; text-align: center; font-weight: bold; }
+#lightbox-zoom-level { color: #ccc; font-size: 0.875rem; min-width: 40px; text-align: center; font-weight: bold; }
 
 /* === 10. Error Pages === */
 .error-page { overflow: auto; }
@@ -951,6 +954,8 @@ body.dashboard-layout {
 .main-header .logo-area { flex-shrink: 0; }
 .main-header .logo { height: 60px; width: auto; display: block; }
 .main-header .site-nav { flex: 1; justify-content: flex-start; }
-.main-header .user-area { margin-left: auto; flex-shrink: 0; }
+.main-header .user-area { margin-left: auto; min-width: 0; max-width: 100%; flex-shrink: 1; }
+.main-header .username { min-width: 0; overflow-wrap: anywhere; }
+.main-header .user-area form { flex-shrink: 0; }
 /* Hidden profile controls must remain hidden despite button display rules. */
 #lyra-notifications [hidden] { display: none !important; }

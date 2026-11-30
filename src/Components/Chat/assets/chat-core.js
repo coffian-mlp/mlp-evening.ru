@@ -11,6 +11,17 @@
 $(document).ready(function() {
     const chatMessages = document.getElementById('chat-messages');
 
+    // Wrapped account names can make the header taller than its base 60px.
+    const chatTopBar = document.querySelector('.chat-top-bar');
+    if (chatTopBar) {
+        const updateHeaderHeight = () => {
+            chatTopBar.parentElement.style.setProperty('--chat-header-height', chatTopBar.getBoundingClientRect().height + 'px');
+        };
+        updateHeaderHeight();
+        if (window.ResizeObserver) new ResizeObserver(updateHeaderHeight).observe(chatTopBar);
+        else window.addEventListener('resize', updateHeaderHeight);
+    }
+
     // === Custom Tooltip Logic ===
     let tooltipTimeout;
     

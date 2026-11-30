@@ -13,6 +13,7 @@
         Одно меню — две подачи: шапка страниц и сенобургер на главной. Пункт без адреса — некликабельная раскрывашка для вложенных.
     </p>
 
+    <div class="dashboard-table-scroll" role="region" aria-label="Пункты меню" tabindex="0">
     <table class="dashboard-table" id="menu-items-table">
         <thead>
             <tr>
@@ -29,6 +30,7 @@
             <tr><td colspan="7" style="text-align:center;">Загрузка...</td></tr>
         </tbody>
     </table>
+    </div>
 </div>
 
 <!-- Modal: пункт меню -->

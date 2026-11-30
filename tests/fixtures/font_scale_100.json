@@ -1,0 +1,1778 @@
+{
+  "chromium-ui-1440": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.39990234375,
+        "height": 32.4000244140625,
+        "family": "Arial",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 320.5,
+        "height": 48,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 26,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.21875,
+        "height": 22.390625,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 28.390625,
+        "height": 33.59375,
+        "family": "Philosopher, sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 263.5,
+        "height": 91.890625,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 71.34375,
+        "height": 15,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 388,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 76.1875,
+        "height": 28,
+        "family": "Arial",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 388,
+        "height": 79,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 212.1875,
+        "height": 40,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 188.828125,
+        "height": 23,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 44,
+        "width": 560,
+        "height": 48.390625,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 30,
+        "width": 1006,
+        "height": 40.5,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 22,
+        "width": 190,
+        "height": 28.59375,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 18,
+        "width": 80,
+        "height": 45,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 721,
+        "height": 24.640625,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 560,
+        "height": 14,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 110.890625,
+        "height": 35,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 129.90625,
+        "height": 40,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 192.4375,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 721,
+        "height": 21,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 12,
+        "width": 80,
+        "height": 18,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 36,
+        "width": 910,
+        "height": 40,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 910,
+        "height": 19,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 802,
+        "height": 52.796875,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 802,
+        "height": 52.78125,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 1284,
+        "height": 37,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 1284,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 184.765625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.203125,
+        "height": 17,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 96.640625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "400"
+      }
+    }
+  },
+  "chromium-ui-360": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.399993896484375,
+        "height": 32.4000244140625,
+        "family": "Arial",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 330,
+        "height": 48,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 26,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.21875,
+        "height": 22.390625,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 28.390625,
+        "height": 33.59375,
+        "family": "Philosopher, sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 273,
+        "height": 91.890625,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 71.34375,
+        "height": 15,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 274,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 274,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 130.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 274,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 76.1875,
+        "height": 28,
+        "family": "Arial",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 274,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 274,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 274,
+        "height": 79,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 212.1875,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 130.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 188.828125,
+        "height": 23,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 30,
+        "width": 280,
+        "height": 33,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 22,
+        "width": 282,
+        "height": 89.0625,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 20,
+        "width": 136.484375,
+        "height": 26,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 16,
+        "width": 228,
+        "height": 24,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 228,
+        "height": 73.921875,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 280,
+        "height": 14,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 102.890625,
+        "height": 29,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 290,
+        "height": 40,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 282,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 228,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 13,
+        "width": 17.625,
+        "height": 19.5,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 26,
+        "width": 298,
+        "height": 29,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 298,
+        "height": 19,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 300,
+        "height": 105.59375,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 300,
+        "height": 131.953125,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 244,
+        "height": 37,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 244,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 184.765625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.203125,
+        "height": 17,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 96.640625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "400"
+      }
+    }
+  },
+  "chromium-ui-800": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.4000244140625,
+        "height": 32.4000244140625,
+        "family": "Arial",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 770,
+        "height": 48,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 26,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.21875,
+        "height": 22.390625,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 49.265625,
+        "height": 16.796875,
+        "family": "Philosopher, sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 713,
+        "height": 47.109375,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 71.34375,
+        "height": 15,
+        "family": "Arial",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 388,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 76.1875,
+        "height": 28,
+        "family": "Arial",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 388,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 388,
+        "height": 79,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 212.1875,
+        "height": 40,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 38,
+        "family": "Arial",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 188.828125,
+        "height": 23,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 32,
+        "width": 560,
+        "height": 35.1875,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 24,
+        "width": 686,
+        "height": 64.78125,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 22,
+        "width": 190,
+        "height": 28.59375,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 18,
+        "width": 80,
+        "height": 45,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 401,
+        "height": 49.28125,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 560,
+        "height": 14,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 110.890625,
+        "height": 35,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 129.90625,
+        "height": 40,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 192.4375,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 401,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 12,
+        "width": 80,
+        "height": 18,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 32,
+        "width": 710,
+        "height": 36,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 710,
+        "height": 19,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 752,
+        "height": 52.796875,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 752,
+        "height": 52.78125,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 644,
+        "height": 37,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 644,
+        "height": 41,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 184.765625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.203125,
+        "height": 17,
+        "family": "Philosopher, sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 96.640625,
+        "height": 36,
+        "family": "Arial",
+        "weight": "400"
+      }
+    }
+  },
+  "firefox-ui-1440": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.399993896484375,
+        "height": 32.399993896484375,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 320.5,
+        "height": 49,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 27,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.1499938964844,
+        "height": 22.399993896484375,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 28.383331298828125,
+        "height": 33.59999084472656,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 263.5,
+        "height": 92.61666870117188,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 76.71665954589844,
+        "height": 17,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 388,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 74.73333740234375,
+        "height": 25,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 388,
+        "height": 82,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 217.46665954589844,
+        "height": 41,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 189.8000030517578,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 44,
+        "width": 560,
+        "height": 48.40000915527344,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 30,
+        "width": 1006,
+        "height": 40.5,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 22,
+        "width": 190,
+        "height": 28.599990844726562,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 18,
+        "width": 80,
+        "height": 45,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 721,
+        "height": 24.650009155273438,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 560,
+        "height": 14.399993896484375,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 110.88333129882812,
+        "height": 35.43333435058594,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 129.88333129882812,
+        "height": 40.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 192.38333129882812,
+        "height": 42.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 721,
+        "height": 21,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 12,
+        "width": 80,
+        "height": 18,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 36,
+        "width": 910,
+        "height": 41,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 910,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 802,
+        "height": 52.80000305175781,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 802,
+        "height": 52.80000305175781,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 1284,
+        "height": 38,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 1284,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 188.9499969482422,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.18333435058594,
+        "height": 18,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 98.91667175292969,
+        "height": 32,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    }
+  },
+  "firefox-ui-360": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.399993896484375,
+        "height": 32.399993896484375,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 330,
+        "height": 49,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 27,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.1499938964844,
+        "height": 22.399993896484375,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 28.383331298828125,
+        "height": 33.600006103515625,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 273,
+        "height": 92.61666870117188,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 76.71665954589844,
+        "height": 17,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 274,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 274,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 130.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 274,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 74.73333740234375,
+        "height": 25,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 274,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 274,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 274,
+        "height": 82,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 217.46665954589844,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 130.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 189.8000030517578,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 30,
+        "width": 280,
+        "height": 33,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 22,
+        "width": 282,
+        "height": 89.10000610351562,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 20,
+        "width": 136.48333740234375,
+        "height": 26,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 16,
+        "width": 228,
+        "height": 24,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 228,
+        "height": 73.94999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 280,
+        "height": 14.399993896484375,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 102.88333129882812,
+        "height": 29.433334350585938,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 290,
+        "height": 40.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 282,
+        "height": 42.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 228,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 13,
+        "width": 17.616668701171875,
+        "height": 19.5,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 26,
+        "width": 298,
+        "height": 30,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 298,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 300,
+        "height": 105.60000610351562,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 300,
+        "height": 132,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 244,
+        "height": 38,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 244,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 188.9499969482422,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.18333435058594,
+        "height": 18,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 98.91667175292969,
+        "height": 32,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    }
+  },
+  "firefox-ui-800": {
+    "/": {
+      "#chat-form button[type=submit]": {
+        "font": 13.3333,
+        "width": 32.399993896484375,
+        "height": 32.399993896484375,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      "#chat-input": {
+        "font": 16,
+        "width": 770,
+        "height": 49,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".chat-toolbar button": {
+        "font": 14,
+        "width": 28,
+        "height": 27,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".chat-header .username": {
+        "font": 16,
+        "width": 425.1499938964844,
+        "height": 22.399993896484375,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".timestamp": {
+        "font": 12,
+        "width": 49.26666259765625,
+        "height": 16.79998779296875,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-text": {
+        "font": 16,
+        "width": 713,
+        "height": 47.81666564941406,
+        "family": "\"Open Sans\", sans-serif",
+        "weight": "400"
+      },
+      ".chat-theme-label": {
+        "font": 12,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".privacy-settings-link": {
+        "font": 10,
+        "width": 76.71665954589844,
+        "height": 17,
+        "family": "-apple-system",
+        "weight": "400"
+      },
+      ".stream-status-tooltip": {
+        "font": 13,
+        "width": 0,
+        "height": 0,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/profile.php": {
+      ".form-input[name=nickname]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      },
+      "#ajax-profile-form button[type=submit]": {
+        "font": 14,
+        "width": 388,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 13.3333,
+        "width": 74.73333740234375,
+        "height": 25,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    },
+    "system": {
+      ".form-input[name=email]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".form-input[name=password]": {
+        "font": 14,
+        "width": 388,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords": {
+        "font": 14,
+        "width": 388,
+        "height": 82,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#profile-keywords-save": {
+        "font": 14,
+        "width": 217.46665954589844,
+        "height": 41,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".profile-tab-btn": {
+        "font": 13.3333,
+        "width": 187.5,
+        "height": 35,
+        "family": "-apple-system",
+        "weight": "500"
+      }
+    },
+    "/schedule.php": {
+      ".username": {
+        "font": 14,
+        "width": 189.8000030517578,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      "#schedule-title": {
+        "font": 32,
+        "width": 560,
+        "height": 35.19999694824219,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#next-event h2": {
+        "font": 24,
+        "width": 686,
+        "height": 64.80000305175781,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      "#current-month-label": {
+        "font": 22,
+        "width": 190,
+        "height": 28.600006103515625,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-time": {
+        "font": 18,
+        "width": 80,
+        "height": 45,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-title": {
+        "font": 17,
+        "width": 401,
+        "height": 49.30000305175781,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-eyebrow": {
+        "font": 12,
+        "width": 560,
+        "height": 14.399993896484375,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-timezone": {
+        "font": 13,
+        "width": 110.88333129882812,
+        "height": 35.43333435058594,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-today": {
+        "font": 14,
+        "width": 129.88333129882812,
+        "height": 40.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-next button": {
+        "font": 14,
+        "width": 192.38333129882812,
+        "height": 42.44999694824219,
+        "family": "Arial, sans-serif",
+        "weight": "700"
+      },
+      ".schedule-event-desc": {
+        "font": 14,
+        "width": 401,
+        "height": 42,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      },
+      ".schedule-event-duration": {
+        "font": 12,
+        "width": 80,
+        "height": 18,
+        "family": "Arial, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/archive.php": {
+      ".evening-archive h1": {
+        "font": 32,
+        "width": 710,
+        "height": 37,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".archive-eyebrow": {
+        "font": 14,
+        "width": 710,
+        "height": 20,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/privacy.php": {
+      ".privacy-document h1": {
+        "font": 32,
+        "width": 752,
+        "height": 52.79998779296875,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".privacy-document p": {
+        "font": 16,
+        "width": 752,
+        "height": 52.80000305175781,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      }
+    },
+    "/dashboard/": {
+      ".form-input": {
+        "font": 14,
+        "width": 644,
+        "height": 38,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".select-selected": {
+        "font": 14,
+        "width": 644,
+        "height": 42,
+        "family": "\"Open Sans\", \"Segoe UI\", Tahoma, sans-serif",
+        "weight": "400"
+      },
+      ".btn-primary": {
+        "font": 14,
+        "width": 188.9499969482422,
+        "height": 37,
+        "family": "-apple-system",
+        "weight": "700"
+      },
+      ".nav-tile .label": {
+        "font": 15.2,
+        "width": 75.18333435058594,
+        "height": 18,
+        "family": "\"Philosopher\", sans-serif",
+        "weight": "700"
+      },
+      ".btn-logout": {
+        "font": 14.4,
+        "width": 98.91667175292969,
+        "height": 32,
+        "family": "-apple-system",
+        "weight": "400"
+      }
+    }
+  }
+}

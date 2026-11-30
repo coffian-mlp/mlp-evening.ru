@@ -12,6 +12,7 @@
         </form>
     </div>
     
+    <div class="dashboard-table-scroll" role="region" aria-label="История просмотров" tabindex="0">
     <table class="dashboard-table" id="watch-history-table">
         <tr><th>Time ID</th><th>Ep ID</th><th>Title</th></tr>
         <?php foreach ($arResult['watchHistory'] as $row): ?>
@@ -22,4 +23,5 @@
             </tr>
         <?php endforeach; ?>
     </table>
+    </div>
 </div>

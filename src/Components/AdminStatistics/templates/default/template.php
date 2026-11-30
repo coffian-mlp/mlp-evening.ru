@@ -10,7 +10,7 @@
     <p>Пик учитывает участвующие посещения с активностью за последние 3 минуты. Это не полный онлайн сайта.</p>
     <?php if (!$arResult['views']): ?><p class="ux-empty">Пока нет измерений за этот период. Они появятся после разрешения посетителей; старые сессии не импортируются.</p><?php endif; ?>
     <?php if ($arResult['series']): ?>
-        <details open><summary>Посещаемость по дням (UTC)</summary><div class="ux-table-scroll"><table><thead><tr><th>Дата</th><th>Посещения</th><th>Страницы</th></tr></thead><tbody>
+        <details open><summary>Посещаемость по дням (UTC)</summary><div class="ux-table-scroll dashboard-table-scroll" role="region" aria-label="Посещаемость по дням" tabindex="0"><table><thead><tr><th>Дата</th><th>Посещения</th><th>Страницы</th></tr></thead><tbody>
         <?php foreach (array_reverse($arResult['series']) as $row): ?><tr><td><?= htmlspecialchars($row['day']) ?></td><td><?= $row['visits'] ?></td><td><?= $row['views'] ?></td></tr><?php endforeach; ?>
         </tbody></table></div></details>
     <?php endif; ?>
@@ -18,7 +18,7 @@
         <?php foreach (\Domain\UxStatistics::DIMENSIONS as $dimension=>$title): $total=array_sum($arResult['groups'][$dimension]); ?>
         <details><summary><?= htmlspecialchars($title) ?></summary>
             <?php if (!$total): ?><p>Нет данных</p><?php else: ?>
-            <div class="ux-table-scroll"><table><thead><tr><th>Значение</th><th>Страниц</th><th>Доля</th></tr></thead><tbody>
+            <div class="ux-table-scroll dashboard-table-scroll" role="region" aria-label="Статистика просмотров" tabindex="0"><table><thead><tr><th>Значение</th><th>Страниц</th><th>Доля</th></tr></thead><tbody>
             <?php foreach ($arResult['groups'][$dimension] as $label=>$count): ?><tr><td><?= htmlspecialchars((string)$label) ?></td><td><?= $count ?></td><td><?= round(100*$count/$total,1) ?>%</td></tr><?php endforeach; ?>
             </tbody></table></div><?php endif; ?>
         </details>
