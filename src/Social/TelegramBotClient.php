@@ -29,7 +29,19 @@ class TelegramBotClient
     }
 
     /** Fake transport receives (method, params) and returns status/body/errno. */
+    private array $lastMetrics=[];
+    public function lastMetrics(): array { return $this->lastMetrics; }
+
     public function request(string $method, array $params = []): array
+    {
+        $this->lastMetrics=TelegramRequestMetrics::capture($method,[]);
+        try { return $this->performRequest($method,$params); }
+        catch (TelegramBotException $error) {
+            throw new TelegramBotException($error->getMessage(),$error->uncertain,$error->diagnostics+$this->lastMetrics);
+        }
+    }
+
+    private function performRequest(string $method, array $params): array
     {
         if (!in_array($method, self::METHODS, true)) {
             throw new TelegramBotException('Telegram method is not supported.');
@@ -57,6 +69,7 @@ class TelegramBotClient
             // Transport messages and previous exceptions may contain credentials.
             throw new TelegramBotException('Telegram transport failed.', $mutating, ['reason'=>'transport_exception']);
         }
+        $this->lastMetrics=TelegramRequestMetrics::capture($method,is_array($response)?$response:[]);
         if (!is_array($response) || (int)($response['errno'] ?? 0) !== 0) {
             $details=is_array($response)?$response:[];
             throw new TelegramBotException('Telegram network request failed.', $mutating && ($details['request_started'] ?? null) !== false,
@@ -147,7 +160,10 @@ class TelegramBotClient
             curl_setopt_array($curl, $options);
             $body = curl_exec($curl);
             return ['status' => curl_getinfo($curl, CURLINFO_HTTP_CODE), 'body' => $body, 'errno' => curl_errno($curl),
-                'request_started' => curl_getinfo($curl, CURLINFO_REQUEST_SIZE) > 0 || curl_getinfo($curl, CURLINFO_SIZE_UPLOAD) > 0];
+                'request_started' => curl_getinfo($curl, CURLINFO_REQUEST_SIZE) > 0 || curl_getinfo($curl, CURLINFO_SIZE_UPLOAD) > 0,
+                'timings'=>['namelookup_time'=>curl_getinfo($curl,CURLINFO_NAMELOOKUP_TIME),'connect_time'=>curl_getinfo($curl,CURLINFO_CONNECT_TIME),
+                    'appconnect_time'=>curl_getinfo($curl,CURLINFO_APPCONNECT_TIME),'starttransfer_time'=>curl_getinfo($curl,CURLINFO_STARTTRANSFER_TIME),
+                    'total_time'=>curl_getinfo($curl,CURLINFO_TOTAL_TIME)]];
         } finally {
             curl_close($curl);
         }

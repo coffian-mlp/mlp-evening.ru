@@ -69,6 +69,29 @@ final class AnnouncementLog
             $entry['reason']=in_array($details['reason']??null,['network','transport_exception','rate_limit','http_rejected','service_response','invalid_response','api_rejected','invalid_result','missing_message_id','invalid_caption','invalid_photo'],true)?$details['reason']:'unspecified';
             foreach (['http_status','curl_errno','api_code'] as $key) if (isset($details[$key])) $entry[$key]=max(0,min(9999,(int)$details[$key]));
         }
+        if ($error instanceof TelegramBotException && isset($error->diagnostics['method'])) {
+            $metrics=\Social\TelegramRequestMetrics::capture((string)$error->diagnostics['method'],[
+                'errno'=>$error->diagnostics['curl_errno']??0,'status'=>$error->diagnostics['http_status']??0,
+                'timings'=>array_intersect_key($error->diagnostics,array_flip(\Social\TelegramRequestMetrics::TIMES))]);
+            $entry['method']=$metrics['method'];
+            $entry['request_stage']=in_array($error->diagnostics['stage']??null,\Social\TelegramRequestMetrics::STAGES,true)?$error->diagnostics['stage']:'other';
+            foreach(\Social\TelegramRequestMetrics::TIMES as $key)$entry[$key]=$metrics[$key];
+        }
+        if(in_array($event,['poll_outage','poll_recovered','poll_summary'],true)){
+            foreach(['duration_seconds','failure_count','window_start','window_end','successful_polls','sample_count','longest_outage_seconds'] as $key){
+                if(isset($outcome[$key]) && is_int($outcome[$key]))$entry[$key]=max(0,$outcome[$key]);
+            }
+            if(in_array($outcome['last_stage']??null,\Social\TelegramRequestMetrics::STAGES,true))$entry['last_stage']=$outcome['last_stage'];
+            if($event==='poll_summary'){
+                foreach(\Social\TelegramRequestMetrics::STAGES as $stage){
+                    $count=$outcome['failures'][$stage]??0;
+                    $entry['failures'][$stage]=is_int($count)?max(0,$count):0;
+                }
+                foreach(['connect_seconds','total_seconds'] as $name){
+                    foreach(['median','p95','max'] as $key)$entry[$name][$key]=\Social\TelegramRequestMetrics::seconds($outcome[$name][$key]??0);
+                }
+            }
+        }
         $line=json_encode($entry,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
         $path=$this->path??dirname(__DIR__,2).'/logs/announcements.log';
         $lock=null;

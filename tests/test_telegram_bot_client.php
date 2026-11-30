@@ -60,7 +60,11 @@ foreach ([
 ] as [$response,$expected]) {
     $reply=$response;
     try{$client->request('getMe');verifyTelegram(false,'diagnostic failure expected');}
-    catch(TelegramBotException $error){verifyTelegram($error->diagnostics===$expected,'safe diagnostic codes retained without raw response');}
+    catch(TelegramBotException $error){
+        $expected+=['method'=>'getMe','curl_errno'=>(int)($response['errno']??0),'http_status'=>(int)$response['status'],
+            'namelookup_time'=>0.0,'connect_time'=>0.0,'appconnect_time'=>0.0,'starttransfer_time'=>0.0,'total_time'=>0.0,'stage'=>'other'];
+        verifyTelegram($error->diagnostics===$expected,'safe diagnostic codes and whitelist metrics retained without raw response');
+    }
 }
 $reply = ['status' => 200, 'body' => '{"ok":true,"result":true}'];
 verifyTelegram($client->request('answerCallbackQuery', ['callback_query_id' => 'x']) === ['ok' => true], 'boolean callback result normalized');

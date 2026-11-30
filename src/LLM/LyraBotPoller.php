@@ -12,7 +12,7 @@ use Core\UserError;
 /** The only getUpdates consumer for this bot, shared by links, incidents and announcement editing. */
 final class LyraBotPoller
 {
-    public function __construct(private AnnouncementStore $store,private TelegramBotClient $client,private ?AnnouncementWorker $editor=null,private $writer=null,private int $pollTimeout=0) {}
+    public function __construct(private AnnouncementStore $store,private TelegramBotClient $client,private ?AnnouncementWorker $editor=null,private $writer=null,private int $pollTimeout=0,private ?TelegramPollMonitor $monitor=null) {}
 
     public function tick(?int $now=null): void
     {
@@ -29,7 +29,14 @@ final class LyraBotPoller
                     $this->store->setOption('lyra_bot_verified_username_hash',$hash);
                 }
             }
-            $updates=$this->client->request('getUpdates',['offset'=>$this->store->pollingOffset($bot),'timeout'=>$this->pollTimeout]);
+            $offset=$this->store->pollingOffset($bot);
+            try {
+                $updates=$this->client->request('getUpdates',['offset'=>$offset,'timeout'=>$this->pollTimeout]);
+            } catch(\Social\TelegramBotException $error) {
+                $this->monitor?->failure($error);
+                throw $error;
+            }
+            $this->monitor?->success($this->client->lastMetrics());
             foreach($updates as $update){
                 if(!is_array($update)||!is_int($update['update_id']??null))continue;
                 $reply=null;$ownerReply=null;

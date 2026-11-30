@@ -1052,3 +1052,24 @@ The frozen 100% typography fixture comes from `bd75892`; changes are compared
 against both that fixture and 150% measurements. Optional `MLP487_BASELINE=1`
 captures a new baseline only for deliberate pre-change research. Numbered
 screenshots retain the MLP-486 case number plus 1000 for the corrected version.
+
+## MLP-488: Telegram polling diagnostics
+
+`test_telegram_poll_monitor.php` uses a fake transport and injected clock to check
+failure stages, quiet transient getUpdates failures, outage/recovery, UTC hourly
+summaries, bounded samples, safe logging and the actual daemon's one-tick branches.
+`integration_telegram_poll_monitor.php` verifies accounting with the durable cursor
+and lock against a synthetic Docker database. No Telegram API request is made.
+
+```bash
+bash tests/helpers/telegram_poll_environment.sh up
+bash tests/helpers/telegram_poll_environment.sh sync
+bash tests/helpers/telegram_poll_environment.sh strict
+bash tests/helpers/telegram_poll_environment.sh test
+bash tests/helpers/telegram_poll_environment.sh empty
+bash tests/helpers/telegram_poll_environment.sh test
+bash tests/helpers/telegram_poll_environment.sh down
+```
+
+The owned `mlp488` lab has an internal network, synthetic configuration, existing
+images only and no production data. Artifacts are stored in `docs/tests/MLP-488/`.
