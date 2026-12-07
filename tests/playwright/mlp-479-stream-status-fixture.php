@@ -36,7 +36,7 @@ namespace {
         $app->includeComponent('SiteMenu','stream');
         echo '<a href="/">';require $root.'/src/templates/site-logo.php';echo '</a>';
         require $root.'/src/templates/theme-switch.php';echo '</div>';
-        $app->includeComponent('VideoPlayer');echo '</div><aside style="width:300px">Чат</aside></div>';
+        echo '<div class="video-stage-slot">';$app->includeComponent('VideoPlayer');echo '</div></div><aside style="width:300px">Чат</aside></div>';
     } else echo '<main style="padding:24px"><h1>Расписание</h1></main>';
     echo '<script src="/assets/js/stream-status.js"></script></body></html>';
 }

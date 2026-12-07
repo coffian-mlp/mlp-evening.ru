@@ -4,7 +4,7 @@ const origin=process.env.MLP485_URL||'http://127.0.0.1:8487';
 const output=path.resolve(__dirname,'../../docs/tests/MLP-485');
 const shotDir=process.env.MLP485_SHOTS||output;
 const sizes=[[1920,1080,1],[1536,864,1.25],[1440,900,1],[1366,768,1],[1280,800,1],[1390,831,2],[1152,720,2.5],[1024,768,1],[1024,1366,2],[820,1180,2],[390,844,3],[360,800,3]];
-async function setup(page,state='live',endedAge=300){
+async function setup(page,state='live',endedAge=300,statusTimestamp=null){
  await page.addInitScript(()=>localStorage.setItem('mlp.theme','luna'));
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.route('**/*',async route=>{
@@ -13,7 +13,7 @@ async function setup(page,state='live',endedAge=300){
   if(url.pathname.startsWith('/live/'))return route.fulfill({status:200,contentType:'text/plain',body:'synthetic offline media'});
   if(url.pathname==='/chat_stream.php')return route.fulfill({status:200,contentType:'text/event-stream',body:': synthetic idle stream\n\n'});
   if(url.pathname==='/api.php'&&url.searchParams.get('action')==='stream_status'){
-   const now=Math.floor(Date.now()/1000);
+   const now=statusTimestamp??Math.floor(Date.now()/1000);
    return route.fulfill({json:{success:true,data:{source:'self_hosted',state,observed_at:now,expires_at:now+35,revision:now,live_since:state==='live'?now-600:null,ended_at:state==='offline'&&endedAge!==null?now-endedAge:null}}});
   }
   return route.continue();
@@ -40,6 +40,7 @@ async function geometry(page,width,height){
  expect(result.nav.x>=result.logo.right-1||result.nav.y>=result.logo.bottom-1).toBe(true);
  expect(Math.max(...result.navRows)-Math.min(...result.navRows)).toBeLessThan(3);
  expect(result.header.y).toBeLessThan(30);
+ expect(Math.abs(result.stage.width - result.stage.height * 16 / 9)).toBeLessThan(1);
  if(width<=768||(width<=1024&&height>width))expect(result.chat.y).toBeGreaterThanOrEqual(result.stage.bottom-1);
  else expect(result.chat.x).toBeGreaterThanOrEqual(result.video.right);
  expect(result.panelInChat).toBe(true);expect(result.panelPosition).toBe('static');
@@ -53,7 +54,7 @@ for (const [width, height, dpr, scale] of [
  [1536, 720, 1.25, 150],
  [2560, 960, 1, 100],
 ]) {
- test(`MLP-489 player fits below the header at ${width}x${height} (${scale}%)`, async ({browser}, info) => {
+ test(`MLP-490 16:9 player fits below the header at ${width}x${height} (${scale}%)`, async ({browser}, info) => {
   const context = await browser.newContext({viewport: {width, height}, deviceScaleFactor: dpr, serviceWorkers: 'block'});
   try {
    const page = await context.newPage();
@@ -62,25 +63,38 @@ for (const [width, height, dpr, scale] of [
    await page.evaluate(() => document.fonts.ready);
    const bounds = await page.evaluate(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
-    const header = rect('.video-container .header');
+    const headerElement = document.querySelector('.video-container .header');
+    const header = headerElement.getBoundingClientRect();
     const stage = rect('.video-stage');
     const player = rect('.video-stage > .video-content');
+    const column = rect('.video-container');
     return {
      headerBottom: header.bottom,
+     headerMargin: parseFloat(getComputedStyle(headerElement).marginBottom),
      logoBottom: rect('.video-container .header .site-logo').bottom,
      menuBottom: rect('.video-container .site-nav').bottom,
      stageTop: stage.top,
      stageBottom: stage.bottom,
+     stageWidth: stage.width,
+     stageCenter: stage.left + stage.width / 2,
      playerTop: player.top,
      playerBottom: player.bottom,
-     videoColumnBottom: rect('.video-container').bottom,
+     playerWidth: player.width,
+     columnBottom: column.bottom,
+     columnWidth: column.width,
+     columnCenter: column.left + column.width / 2,
     };
    });
    await page.screenshot({path: info.outputPath('homepage.png'), animations: 'disabled'});
    expect(bounds.stageTop, JSON.stringify(bounds)).toBeGreaterThanOrEqual(Math.max(bounds.headerBottom, bounds.logoBottom, bounds.menuBottom) - 1);
-   expect(bounds.stageBottom, JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.videoColumnBottom + 1);
+   expect(Math.abs(bounds.stageBottom - bounds.columnBottom)).toBeLessThan(1);
    expect(Math.abs(bounds.playerTop - bounds.stageTop)).toBeLessThan(1);
    expect(Math.abs(bounds.playerBottom - bounds.stageBottom)).toBeLessThan(1);
+   const playerHeight = bounds.playerBottom - bounds.playerTop;
+   const availableHeight = bounds.columnBottom - bounds.headerBottom - bounds.headerMargin;
+   expect(Math.abs(bounds.playerWidth - playerHeight * 16 / 9), JSON.stringify(bounds)).toBeLessThan(1);
+   expect(Math.abs(bounds.stageWidth - Math.min(bounds.columnWidth, availableHeight * 16 / 9))).toBeLessThan(1);
+   expect(Math.abs(bounds.stageCenter - bounds.columnCenter)).toBeLessThan(1);
    await geometry(page, width, height);
    await expect(page.locator('.site-nav [data-stream-status-header]')).toHaveCount(1);
    await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
@@ -89,6 +103,17 @@ for (const [width, height, dpr, scale] of [
   }
  });
 }
+test('MLP-490 fullscreen video area stays 16:9 on a wide display', async ({page}) => {
+ await page.setViewportSize({width: 1536, height: 720});
+ await setup(page, 'offline');
+ const stage = page.locator('.video-stage');
+ await stage.getByRole('button', {name: 'На весь экран с эмоциями'}).click();
+ await expect.poll(() => stage.evaluate(node => node === document.fullscreenElement)).toBe(true);
+ const player = await stage.locator('.video-content').boundingBox();
+ expect(Math.abs(player.width - player.height * 16 / 9)).toBeLessThan(1);
+ await page.evaluate(() => document.exitFullscreen());
+ await expect.poll(() => stage.evaluate(node => node === document.fullscreenElement)).toBe(false);
+});
 for(const state of ['live','degraded','offline','unknown'])for(const kind of ['main','internal'])test(`MLP-485 ${kind}: ${state} accessible indicator`,async({page})=>{
  const errors=await setup(page,state);
  if(kind==='internal')await page.goto(origin+'/privacy.php');
@@ -109,7 +134,13 @@ for(const state of ['live','degraded','offline','unknown'])for(const kind of ['m
  await dot.click();await expect(page).toHaveURL(origin+'/');expect(errors).toEqual([]);
 });
 for(const age of [7200,7201,null])test(`MLP-485 offline boundary ${age}`,async({page})=>{
- await setup(page,'offline',age);await expect(page.locator('[data-stream-status-header]')).toHaveAttribute('aria-label','Эфира сейчас нет');
+ // Match the snapshot's timestamp to the page clock even if the request crosses a second boundary.
+ const statusTimestamp = Math.floor(Date.now() / 1000);
+ await page.addInitScript(timestamp => {
+  Object.defineProperty(window, 'serverTime', {get: () => timestamp, set() {}});
+ }, statusTimestamp);
+ await setup(page, 'offline', age, statusTimestamp);
+ await expect(page.locator('[data-stream-status-header]')).toHaveAttribute('aria-label','Эфира сейчас нет');
 });
 test('MLP-485 touch tooltip remains until outside tap',async({browser})=>{
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});const page=await context.newPage();

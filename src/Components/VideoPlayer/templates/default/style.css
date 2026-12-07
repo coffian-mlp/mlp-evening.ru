@@ -25,14 +25,32 @@
 .player-privacy-placeholder { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:20px; text-align:center; color:var(--text-main); background:var(--panel); box-sizing:border-box; }
 .player-privacy-placeholder p { margin:0; font-size:1.125rem; }
 .player-privacy-placeholder small { max-width:460px; line-height:1.5; color:var(--text-muted); }
+.video-stage-slot {
+    display: flex;
+    flex: 0 1 auto;
+    justify-content: center;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    container-type: size;
+}
 .video-stage { position:relative; width:100%; aspect-ratio:16/9; flex:0 0 auto; margin-top:auto; min-width:0; }
-.video-container > .video-stage { flex-shrink:1; min-height:0; }
+.video-stage-slot > .video-stage:not(:fullscreen) { width: min(100%, calc(100cqh * 16 / 9)); }
 .video-stage > .video-content { width:100%; height:100%; aspect-ratio:auto; margin:0; }
 .stream-emotions { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:5; border-radius:16px; }
 .stream-emotion { position:absolute; bottom:12%; width:max-content; line-height:1; font-size:clamp(32px,4vw,54px); text-shadow:0 2px 6px #0006; will-change:transform,opacity; animation:stream-emotion-wind 6s linear forwards; }
 .stream-emotion.reduced-motion { animation-name:stream-emotion-fade; }
 .video-stage:fullscreen { height:100%; width:100%; aspect-ratio:auto; background:#000; }
 .video-stage:fullscreen > .video-content { height:100%; border-radius:0; }
+.video-stage-slot > .video-stage:fullscreen {
+    display: grid;
+    place-items: center;
+    container-type: size;
+}
+.video-stage-slot > .video-stage:fullscreen > .video-content {
+    width: min(100%, calc(100cqh * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
 @keyframes stream-emotion-wind {
     /* Quadratic Bezier flight: (0,0), (.1,-1), (.78,-1), sampled for transform-only rendering. */
     0% { opacity:0; transform:translate(0,0) scale(.85) rotate(-5deg); }

@@ -16,7 +16,9 @@ require_once __DIR__ . '/src/templates/header.php';
             </a>
             <?php require __DIR__ . '/src/templates/theme-switch.php'; ?>
         </div>
-        <?php $app->includeComponent('VideoPlayer'); ?>
+        <div class="video-stage-slot">
+            <?php $app->includeComponent('VideoPlayer'); ?>
+        </div>
     </div>
     
     <?php
