@@ -5,7 +5,7 @@ use LLM\VisionFormatter;
  * Запуск: php tests/test_vision_formatter.php
  */
 
-require_once __DIR__ . '/../src/LLM/VisionFormatter.php';
+require_once __DIR__ . '/../autoload.php';
 
 $fail = 0;
 function check($cond, $label) {

@@ -114,11 +114,11 @@ class VisionFormatter {
      * Подготовить ОДНУ картинку для отправки модели (MLP-268, зовёт VisionDescriber):
      * data-URI превью для локальных файлов или абсолютный URL, null — не картинка.
      */
-    public static function resolveForModel(string $url, ?int &$storyboardFrames = null): ?string {
+    public static function resolveForModel(string $url, ?int &$storyboardFrames = null, bool $newAnimations = true): ?string {
         $c = ConfigManager::getInstance();
         $base = (string)$c->getOption('ai_public_base_url', 'https://mlp-evening.ru');
         $webroot = realpath(__DIR__ . '/../..');
-        return self::resolveImage($url, rtrim($base, '/'), $webroot ?: null, $storyboardFrames);
+        return self::resolveImage($url, rtrim($base, '/'), $webroot ?: null, $storyboardFrames, $newAnimations);
     }
 
     /**
@@ -144,30 +144,28 @@ class VisionFormatter {
         if (!is_string($content) || $content === '' || $budget <= 0) {
             return $msg;
         }
-        if (!preg_match_all('/!\[([^\]]*)\]\(([^)\s]+)\)/u', $content, $matches, PREG_SET_ORDER)) {
-            return $msg;
-        }
-
         $parts = [];
-        foreach ($matches as [, $alt, $url]) {
-            if ($budget <= 0) break;
+        $text = trim(self::mapImages($content, static function ($alt, $url, $original) use (
+            $msg, $base, $webroot, &$budget, $checkAnatomy, &$parts
+        ) {
+            // При наличии превью прежний формат удаляет из текста все Markdown-вложения.
+            $unexpanded = str_starts_with($original, '![') ? '' : $original;
+            if ($budget <= 0) return $unexpanded;
             $frames = 0;
-            $img = self::resolveImage($url, $base, $webroot, $frames);
-            if ($img !== null) {
-                if ($frames > 1) $parts[] = ['type' => 'text', 'text' => self::animationHint($frames)];
-                if ($checkAnatomy && ($msg['role'] ?? '') !== 'system' && mb_stripos($alt, 'стикер') !== 0) {
-                    $note = VisionDescriber::chatAnatomyNote($url, $img, $frames);
-                    if ($note !== null) $parts[] = ['type' => 'text', 'text' => $note];
-                }
-                $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $img]];
-                $budget--;
+            $sticker = mb_stripos($alt, 'стикер') === 0;
+            $img = self::resolveImage($url, $base, $webroot, $frames, !$sticker);
+            if ($img === null) return $unexpanded;
+            if ($frames > 1) $parts[] = ['type' => 'text', 'text' => self::animationHint($frames, $url)];
+            if ($checkAnatomy && ($msg['role'] ?? '') !== 'system' && !$sticker) {
+                $note = VisionDescriber::chatAnatomyNote($url, $img, $frames);
+                if ($note !== null) $parts[] = ['type' => 'text', 'text' => $note];
             }
-        }
-        if (!$parts) {
-            return $msg;
-        }
+            $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $img]];
+            $budget--;
+            return '';
+        }));
+        if (!$parts) return $msg;
 
-        $text = trim(preg_replace('/!\[[^\]]*\]\([^)\s]+\)/u', '', $content));
         $out = [];
         if ($text !== '') {
             $out[] = ['type' => 'text', 'text' => $text];
@@ -176,8 +174,26 @@ class VisionFormatter {
         return $msg;
     }
 
+    /** Markdown-вложения и прямые ссылки на анимации, которые чат показывает как картинки. */
+    public static function mapImages(string $content, callable $replace): string {
+        // В описаниях стикеров скобки экранированы StickerDescriptions, весь блок остаётся текстом.
+        $pattern = '~\[Стикер :[^\s:]{1,64}: [^\]]*\](*SKIP)(*F)|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!\S)(https://[^\s<>"()\[\]]+)~iu';
+        return preg_replace_callback($pattern, static function ($match) use ($replace) {
+            if (!isset($match[3])) {
+                $url = $match[2];
+                if (RemoteAnimation::accepts($url)) $url = str_replace('&amp;', '&', $url);
+                return $replace($match[1], $url, $match[0]);
+            }
+            $raw = $match[3];
+            if (!RemoteAnimation::accepts($raw)) $raw = rtrim($raw, '.,!;');
+            if (!RemoteAnimation::accepts($raw)) return $match[0];
+            // ChatManager экранирует сообщения при записи в БД. Подпись CDN зависит от точного query.
+            return $replace('', str_replace('&amp;', '&', $raw), $raw) . substr($match[3], strlen($raw));
+        }, $content) ?? $content;
+    }
+
     /** data-URI уменьшенного превью (локальный файл) или абсолютный URL (внешний), либо null. */
-    private static function resolveImage(string $url, string $base, ?string $webroot, ?int &$storyboardFrames = null): ?string {
+    private static function resolveImage(string $url, string $base, ?string $webroot, ?int &$storyboardFrames, bool $newAnimations): ?string {
         $storyboardFrames = 0;
         if (self::imageMime($url) === null) {
             return null; // не картинка
@@ -191,14 +207,24 @@ class VisionFormatter {
             if ($path === null) {
                 return null;
             }
-            $dataUri = self::thumbnailDataUri($path, $storyboardFrames);
+            $dataUri = self::thumbnailDataUri($path, $storyboardFrames, $newAnimations);
             if ($dataUri !== null) {
                 return $dataUri;
             }
             return $base . $url; // не смогли обработать локально — запасной абсолютный URL
         }
         if (preg_match('#^https?://#i', $url)) {
-            return $url; // внешний URL как есть
+            if ($newAnimations && RemoteAnimation::accepts($url)) {
+                $bytes = RemoteAnimation::fetch($url);
+                if ($bytes !== null) {
+                    $board = str_starts_with($bytes, 'GIF') ? GifStoryboard::render($bytes) : WebpStoryboard::render($bytes);
+                    if ($board !== null) {
+                        $storyboardFrames = $board['frames'];
+                        return 'data:image/jpeg;base64,' . base64_encode($board['jpeg']);
+                    }
+                }
+            }
+            return $url;
         }
         if ($url !== '' && $url[0] === '/') {
             return $base . $url;
@@ -207,7 +233,7 @@ class VisionFormatter {
     }
 
     /** Читает локальный файл, ужимает через GD до MAX_DIM и возвращает data:image/jpeg;base64,... */
-    private static function thumbnailDataUri(string $path, ?int &$storyboardFrames = null): ?string {
+    private static function thumbnailDataUri(string $path, ?int &$storyboardFrames, bool $newAnimations): ?string {
         $storyboardFrames = 0;
         if (!is_file($path) || !function_exists('imagecreatefromstring')) {
             return null;
@@ -221,11 +247,22 @@ class VisionFormatter {
             return null; // битая или слишком большая по памяти — пропускаем
         }
         $isGif = ($info[2] ?? null) === IMAGETYPE_GIF;
-        $bytes = $isGif ? @file_get_contents($path, false, null, 0, GifStoryboard::MAX_BYTES + 1) : @file_get_contents($path);
+        $animatedWebp = $newAnimations && $info[2] === IMAGETYPE_WEBP && self::hasWebpAnimationHeader($path);
+        $readLimit = $isGif ? GifStoryboard::MAX_BYTES + 1 : null;
+        if ($animatedWebp) {
+            $readLimit = @filesize($path);
+            if (!$readLimit || $readLimit > StoryboardSheet::inputBudget(StoryboardSheet::MAX_BYTES)) return null;
+        }
+        $bytes = @file_get_contents($path, false, null, 0, $readLimit);
         if ($bytes === false) {
             return null;
         }
-        if ($isGif && ($storyboard = GifStoryboard::render($bytes)) !== null) {
+        $storyboard = $isGif ? GifStoryboard::render($bytes) : null;
+        if ($animatedWebp) {
+            $storyboard = WebpStoryboard::render($bytes);
+            if ($storyboard === null) return null;
+        }
+        if ($storyboard !== null) {
             $storyboardFrames = $storyboard['frames'];
             return 'data:image/jpeg;base64,' . base64_encode($storyboard['jpeg']);
         }
@@ -263,13 +300,25 @@ class VisionFormatter {
         return preg_match('#\.(png|jpe?g|gif|webp|bmp)([?\#]|$)#i', $url) ? 'image' : null;
     }
 
-    public static function animationHint(int $frames): string {
-        return 'Это раскадровка анимации (GIF): ' . $frames . ' кадров по порядку слева направо, сверху вниз, номера в углах. Опиши, что происходит в движении целиком, а не каждый кадр по отдельности.';
+    public static function animationHint(int $frames, string $url = ''): string {
+        $format = $url === '' || (str_starts_with($url, '/') && preg_match('~\.gif(?:[?#]|$)~i', $url)) ? ' (GIF)' : '';
+        return 'Это раскадровка анимации' . $format . ': ' . $frames . ' кадров по порядку слева направо, сверху вниз, номера в углах. Опиши, что происходит в движении целиком, а не каждый кадр по отдельности.';
     }
 
     public static function isLocalGif(string $url): bool {
+        return self::localAnimationType($url) === IMAGETYPE_GIF;
+    }
+
+    public static function localAnimationType(string $url): ?int {
         $path = self::localImagePath($url, dirname(__DIR__, 2));
-        return $path !== null && (@getimagesize($path)[2] ?? null) === IMAGETYPE_GIF;
+        if ($path === null) return null;
+        $type = @getimagesize($path)[2] ?? null;
+        if ($type === IMAGETYPE_GIF || ($type === IMAGETYPE_WEBP && self::hasWebpAnimationHeader($path))) return $type;
+        return null;
+    }
+
+    private static function hasWebpAnimationHeader(string $path): bool {
+        return WebpStoryboard::isAnimatedHeader((string)@file_get_contents($path, false, null, 0, 21));
     }
 
     /** Resolve only public site files; validate both the URL and the canonical symlink target. */

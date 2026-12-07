@@ -54,30 +54,31 @@ PROMPT;
                 continue;
             }
             $checkMessage = $checkAnatomy && ($messages[$i]['role'] ?? '') !== 'system';
-            $messages[$i]['content'] = preg_replace_callback(
-                '/!\[([^\]]*)\]\(([^)\s]+)\)/u',
-                function ($m) use (&$budget, $model, $cache, $checkMessage) {
+            $messages[$i]['content'] = VisionFormatter::mapImages($content,
+                function ($alt, $url, $original) use (&$budget, $model, $cache, $checkMessage) {
                     if ($budget <= 0) {
-                        return $m[0];
+                        return $original;
                     }
-                    $url = trim($m[2]);
+                    $sticker = mb_stripos($alt, 'стикер') === 0;
+                    // Даже неудачная внешняя загрузка расходует одну попытку из бюджета сообщения.
+                    $remote = !$sticker && RemoteAnimation::accepts($url);
+                    if ($remote) $budget--;
                     $imagePart = null;
                     $frames = 0;
-                    $desc = self::describe($url, $model, $cache, $imagePart, $frames);
+                    $desc = self::describe($url, $model, $cache, $imagePart, $frames, !$sticker);
                     if ($desc === null) {
-                        return $m[0]; // не смогли — оставляем markdown как раньше
+                        return $original; // не смогли — оставляем markdown как раньше
                     }
-                    $budget--;
+                    if (!$remote) $budget--;
                     // MLP-292: alt «стикер …» приходит из expandStickers — метим отдельно,
                     // чтобы Лира отличала стикер от присланной картинки.
-                    $label = (mb_stripos($m[1], 'стикер') === 0) ? 'Стикер' : 'Картинка';
+                    $label = $sticker ? 'Стикер' : 'Картинка';
                     if ($checkMessage && $label === 'Картинка') {
                         $note = self::chatAnatomyNote($url, $imagePart, $frames, $cache);
                         if ($note !== null) $desc .= "\n" . $note;
                     }
                     return '[' . $label . ': ' . $desc . ']';
-                },
-                $content
+                }
             );
         }
         return $messages;
@@ -94,7 +95,7 @@ PROMPT;
 
     /** Описание картинки: кеш → vision-модель. null = не смогли (НЕ кешируется). */
     public static function describe(string $url, ?callable $model = null, ?FileCache $cache = null,
-        ?string &$imagePart = null, int &$frames = 0): ?string {
+        ?string &$imagePart = null, int &$frames = 0, bool $newAnimations = true): ?string {
         $imagePart = null;
         $frames = 0;
         if (!VisionFormatter::isImageUrl($url)) {
@@ -105,12 +106,25 @@ PROMPT;
         }
 
         $cache = $cache ?? new FileCache('vision');
-        // Determine the actual representation before reading either success or failure caches.
-        if (VisionFormatter::isLocalGif($url)) {
-            if (RequestDeadline::expired()) return null;
-            $imagePart = VisionFormatter::resolveForModel($url, $frames);
+        $remote = $newAnimations && RemoteAnimation::accepts($url);
+        $boardKey = md5($url . '|animation-storyboard-v1');
+        if ($remote) {
+            // Запись раскадровки хранит число кадров, чтобы на попадании пропустить загрузку и анатомию.
+            $hit = $cache->get($boardKey, self::CACHE_TTL);
+            if (isset($hit['d']) && $hit['d'] !== '' && ($hit['frames'] ?? 0) > 1) {
+                $frames = $hit['frames'];
+                return $hit['d'];
+            }
         }
-        $key = md5($url . ($frames > 1 ? '|gif-storyboard-v1' : ''));
+        $localType = VisionFormatter::localAnimationType($url);
+        if ($remote || $localType === IMAGETYPE_GIF || ($newAnimations && $localType === IMAGETYPE_WEBP)) {
+            if (RequestDeadline::expired()) return null;
+            $imagePart = VisionFormatter::resolveForModel($url, $frames, $newAnimations);
+        }
+        $key = md5($url);
+        if ($frames > 1) {
+            $key = $localType === IMAGETYPE_GIF ? md5($url . '|gif-storyboard-v1') : $boardKey;
+        }
 
         $hit = $cache->get($key, self::CACHE_TTL);
         if ($hit !== null && isset($hit['d']) && $hit['d'] !== '') {
@@ -125,17 +139,16 @@ PROMPT;
 
         // Non-GIF previews are lazy; injected models keep the original URL for these images.
         if ($imagePart === null && $model === null) {
-            $imagePart = VisionFormatter::resolveForModel($url, $frames);
+            $imagePart = VisionFormatter::resolveForModel($url, $frames, $newAnimations);
         }
         $input = $imagePart ?? ($model !== null ? $url : null);
         if ($input === null) {
             return null; // не смогли подготовить превью
         }
 
-        $model = $model ?? [self::class, 'callModel'];
         try {
             if (RequestDeadline::expired()) return null;
-            $desc = $model($input, null, $frames);
+            $desc = $model !== null ? $model($input, null, $frames) : self::callModel($input, null, $frames, sourceUrl: $url);
         } catch (\Throwable $e) {
             error_log('VisionDescriber: ' . get_class($e) . ': ' . $e->getMessage());
             if (self::isPermanentFailure($e->getMessage())) {
@@ -153,7 +166,9 @@ PROMPT;
             $desc = mb_substr($desc, 0, $maxLen - 1) . '…';
         }
 
-        $cache->set($key, ['d' => $desc, 'url' => $url]);
+        $entry = ['d' => $desc, 'url' => $url];
+        if ($remote && $frames > 1) $entry['frames'] = $frames;
+        $cache->set($key, $entry);
         return $desc;
     }
 
@@ -172,7 +187,7 @@ PROMPT;
         try {
             if ($imagePart === null && VisionFormatter::isLocalGif($url)) {
                 if (RequestDeadline::expired()) return self::UNCHECKED;
-                $imagePart = VisionFormatter::resolveForModel($url, $frames);
+                $imagePart = VisionFormatter::resolveForModel($url, $frames, false);
                 if ($frames > 1 || $imagePart === null) return self::UNCHECKED;
             }
             // Отдельный ключ в кеше описаний сохраняет их прежний формат и независимый TTL.
@@ -185,7 +200,7 @@ PROMPT;
             if ($cached !== null && ($cached['checked'] ?? false) === true) return $cached;
 
             if (RequestDeadline::expired()) return self::UNCHECKED;
-            $imagePart ??= $model !== null ? $url : VisionFormatter::resolveForModel($url, $frames);
+            $imagePart ??= $model !== null ? $url : VisionFormatter::resolveForModel($url, $frames, false);
             if ($imagePart === null || $frames > 1 || RequestDeadline::expired()) return self::UNCHECKED;
             $ask = $model !== null
                 ? static fn() => $model($imagePart, self::ANATOMY_PROMPT)
@@ -248,7 +263,7 @@ PROMPT;
         $imagePart = VisionFormatter::resolveForModel($url, $frames);
         if ($imagePart === null) return null;
         try {
-            $out = self::callModel($imagePart, $prompt, $frames);
+            $out = self::callModel($imagePart, $prompt, $frames, sourceUrl: $url);
         } catch (\Throwable $e) {
             error_log('VisionDescriber::describeWith: ' . $e->getMessage());
             return null;
@@ -260,20 +275,20 @@ PROMPT;
     /** Один HTTP-вызов; внешний дедлайн этапа распространяется и на подготовку изображения. */
     public static function recognizeSticker(string $url): ?string {
         $frames = 0;
-        $part = VisionFormatter::resolveForModel($url, $frames);
+        $part = VisionFormatter::resolveForModel($url, $frames, false);
         if ($part === null || RequestDeadline::expired()) return null;
         return self::callModel($part, null, $frames, true);
     }
 
     private static function callModel(string $imagePart, ?string $promptOverride = null, int $storyboardFrames = 0, bool $sticker = false,
-        ?string $anatomyModel = null, ?string $providerKey = null): ?string {
+        ?string $anatomyModel = null, ?string $providerKey = null, string $sourceUrl = ''): ?string {
         $c = ConfigManager::getInstance();
         $providerKey ??= (string)$c->getOption('ai_vision_provider', 'routerai');
         $modelName = $anatomyModel ?? (string)$c->getOption('ai_vision_model', 'google/gemma-3-27b-it');
         $anatomy = $anatomyModel !== null;
         // MLP-275: промпт помощника настраивается из дашборда (пустой = дефолт). MLP-337: явный промпт вызова — приоритетнее.
         $prompt = $promptOverride ?? (trim((string)$c->getOption('ai_vision_prompt', '')) ?: self::PROMPT);
-        if ($storyboardFrames > 1) $prompt .= "\n" . VisionFormatter::animationHint($storyboardFrames);
+        if ($storyboardFrames > 1) $prompt .= "\n" . VisionFormatter::animationHint($storyboardFrames, $sourceUrl);
 
         // socks5-прокси поддерживаем; vless — нет (помощник по умолчанию на RouterAI, ему прокси не нужен).
         $proxy = (string)$c->getOption('ai_proxy_url', '');
