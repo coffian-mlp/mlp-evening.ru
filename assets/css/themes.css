@@ -273,6 +273,16 @@ select option, .select-items { color: var(--text-main); background: var(--panel-
     .video-content { margin-top:0; border:0; border-radius:0; }
 }
 
+/* The header takes its natural height. The 16:9 stage fits the remaining space. */
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 768px) {
+    .video-container { max-height: 100dvh; }
+    .video-stage-slot::before, .video-stage-slot::after {
+        content: "";
+        flex: 1;
+        background: #000;
+    }
+}
+
 /* Keep the navigation panel on its own row when the header gets narrow.
    Links keep one line; the panel itself stays within the available width. */
 @media (min-width: 769px) and (max-width: 1100px) {

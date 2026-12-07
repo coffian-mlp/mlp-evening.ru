@@ -10,6 +10,11 @@
 .self-hosted-controls > button{display:flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;padding:8px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}
 .self-hosted-controls > button:hover{background:#fff2}.self-hosted-controls > button:disabled{opacity:.4;cursor:default}.self-hosted-controls > button svg{width:24px;height:24px;fill:currentColor;pointer-events:none}
 .self-hosted-controls input[type=range]{width:112px;min-width:44px;flex:0 1 112px;max-width:calc(100% - 100px);height:40px;margin:0;padding:0;accent-color:#fff;cursor:pointer}
+/* On short touch screens keep every control reachable, even with larger text. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+    .self-hosted-controls { flex-wrap: wrap; }
+    .self-hosted-controls input[type=range] { flex: 1 1 44px; max-width: 112px; }
+}
 .self-hosted-controls :focus-visible{outline:2px solid #fff;outline-offset:2px}
 .self-hosted-buffering{display:block;width:min(480px,100%);height:220px;max-height:50%;min-height:0;flex:0 1 220px;object-fit:contain;pointer-events:none}
 .self-hosted-buffering[hidden]{display:none}.self-hosted-state p,.self-hosted-state button{flex:0 0 auto}

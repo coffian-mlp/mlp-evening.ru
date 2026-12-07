@@ -34,6 +34,11 @@ body, html {
 /* Match the default control size at a 16px root and follow personal scaling. */
 button, input, select, textarea { font-size: calc(5rem / 6); }
 
+/* Keep focused touch controls at the iOS zoom threshold, including inline field styles. */
+@media (pointer: coarse) {
+    input, select, textarea, .select-selected { font-size: max(1rem, 16px) !important; }
+}
+
 /* Scrollbar Magic (WebKit) */
 ::-webkit-scrollbar {
     width: 8px;
