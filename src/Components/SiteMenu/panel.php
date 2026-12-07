@@ -18,7 +18,8 @@ $onlyMobile = static fn(array $i): string => empty($i['show_in_burger']) ? ' men
     <nav class="site-burger-panel" hidden>
         <?php foreach ($panelItems as $item): ?>
             <?php if ($item['url'] === null || $item['url'] === ''): ?>
-                <div class="site-burger-group<?= $onlyMobile($item) ?>">
+                <?php $hasBurgerChild = array_filter(array_column($item['children'], 'show_in_burger')) !== []; ?>
+                <div class="site-burger-group<?= $hasBurgerChild ? '' : ' menu-only-mobile' ?>">
                     <button type="button" class="site-menu-item site-burger-parent" aria-expanded="false">
                         <?= htmlspecialchars($item['title']) ?> <span class="site-menu-caret">▾</span>
                     </button>

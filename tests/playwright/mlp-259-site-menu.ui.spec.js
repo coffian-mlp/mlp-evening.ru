@@ -57,13 +57,16 @@ test('гость: горизонтальное меню в шапке /schedule,
   try {
     // Смотрим ГОСТЕМ (чистый контекст без сессии)
     const guest = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1600, height: 900 } });
-    const gpage = await guest.newPage();
-    await gpage.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
-    const nav = gpage.locator('.site-nav');
-    await expect(nav).toBeVisible();
-    await expect(nav.locator('.site-nav-link', { hasText: marker })).toHaveClass(/active/);
-    await expect(nav.locator('.site-nav-link', { hasText: 'Админка' })).toHaveCount(0);
-    await guest.close();
+    try {
+      const gpage = await guest.newPage();
+      await gpage.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
+      const nav = gpage.locator('.site-nav');
+      await expect(nav).toBeVisible();
+      await expect(nav.locator('.site-nav-link', { hasText: marker })).toHaveClass(/active/);
+      await expect(nav.locator('.site-nav-link', { hasText: 'Админка' })).toHaveCount(0);
+    } finally {
+      await guest.close();
+    }
   } finally {
     const items = (await api({ action: 'get_menu_items' })).data.items;
     const it = items.find((i) => i.title === marker);
@@ -73,15 +76,18 @@ test('гость: горизонтальное меню в шапке /schedule,
 
 test('мобильная шапка: ссылки схлопнуты в сенобургер (MLP-259)', async ({ browser }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } });
-  const page = await ctx.newPage();
-  await page.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
+  try {
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.locator('.site-nav')).toBeHidden();
-  const btn = page.locator('.site-header-burger .site-burger-btn');
-  await expect(btn).toBeVisible();
-  await btn.click();
-  await expect(page.locator('.site-header-burger .site-menu-item', { hasText: 'Стрим' })).toBeVisible();
-  await ctx.close();
+    await expect(page.locator('.site-nav .site-nav-link:visible')).toHaveCount(0);
+    const btn = page.locator('.site-header-burger .site-burger-btn');
+    await expect(btn).toBeVisible();
+    await btn.click();
+    await expect(page.locator('.site-header-burger .site-menu-item', { hasText: 'Стрим' })).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('админ: пункт «Админка» виден и ведёт в дашборд; профиль без кнопки (MLP-259)', async ({ page }) => {

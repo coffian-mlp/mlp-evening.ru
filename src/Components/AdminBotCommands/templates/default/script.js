@@ -128,7 +128,6 @@ function deleteMemoryRow(id) {
     }, 'json');
 }
 
-// script.js подключается в head (Application::addJs) — элементы вкладки ещё не в DOM.
 document.addEventListener('DOMContentLoaded', function () {
     if (document.getElementById('fb-rows')) loadFeedback();
     if (document.getElementById('mem-rows')) loadMemory();

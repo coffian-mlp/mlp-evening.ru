@@ -43,17 +43,20 @@ test('header-only пункт: в мобильном бургере есть, н�
 
     // 2. МОБИЛА, шапка: горизонталь спрятана — пункт ОБЯЗАН быть в бургере (сам фикс).
     const mob = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 800 } });
-    const mpage = await mob.newPage();
-    await mpage.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
-    await expect(mpage.locator('.site-nav')).toBeHidden();
-    await mpage.click('.site-header-burger .site-burger-btn');
-    await expect(mpage.locator('.site-header-burger .site-menu-item', { hasText: marker })).toBeVisible();
+    try {
+      const mpage = await mob.newPage();
+      await mpage.goto(BASE + '/schedule.php', { waitUntil: 'domcontentloaded' });
+      await expect(mpage.locator('.site-nav-link', { hasText: marker })).toBeHidden();
+      await mpage.click('.site-header-burger .site-burger-btn');
+      await expect(mpage.locator('.site-header-burger .site-menu-item', { hasText: marker })).toBeVisible();
 
-    // 3. МОБИЛА, главная: в сенобургере пункт тоже есть.
-    await mpage.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
-    await mpage.click('.video-container .site-burger-btn');
-    await expect(mpage.locator('.video-container .site-menu-item', { hasText: marker })).toBeVisible();
-    await mob.close();
+      // 3. МОБИЛА, главная: в сенобургере пункт тоже есть.
+      await mpage.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+      await mpage.click('.video-container .site-burger-btn');
+      await expect(mpage.locator('.video-container .site-menu-item', { hasText: marker })).toBeVisible();
+    } finally {
+      await mob.close();
+    }
 
     // 4. Десктоп, главная: в сенобургере НЕ дублируется (горизонталь его уже показывает) —
     //    в DOM присутствует, но скрыт классом menu-only-mobile.

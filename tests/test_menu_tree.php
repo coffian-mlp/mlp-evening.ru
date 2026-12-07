@@ -91,6 +91,40 @@ ok(MenuManager::filterForViewer($tree, 'all', 'header') === [], 'раскрыв�
 $adm = MenuManager::filterForViewer($tree, 'admins', 'header');
 ok(count($adm) === 1 && count($adm[0]['children']) === 1, 'у админа раскрывашка с ребёнком');
 
+echo "\n== Рендер групп в панели бургера (MLP-495) ==\n";
+function renderMenuGroup(array $rows, string $role): DOMXPath {
+    $panelItems = MenuManager::filterForViewer(MenuManager::buildTree($rows), $role, 'mobile');
+    $path = '/';
+    ob_start();
+    require __DIR__ . '/../src/Components/SiteMenu/panel.php';
+    $document = new DOMDocument();
+    $document->loadHTML(ob_get_clean(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    return new DOMXPath($document);
+}
+
+$rows = [
+    item(1, null, 'Группа', null, 'all', ['show_in_burger' => 0]),
+    item(2, 1, 'Ссылка панели', '/burger', 'all', ['show_in_header' => 0]),
+];
+$mobileClass = 'contains(concat(" ", normalize-space(@class), " "), " menu-only-mobile ")';
+$group = '//div[contains(@class, "site-burger-group")]';
+$view = renderMenuGroup($rows, 'all');
+ok($view->query("{$group}[not($mobileClass)]//a[@href='/burger'][not($mobileClass)]")->length === 1,
+    'burger-ссылка доступна на десктопе при header-only родителе');
+
+$rows = [
+    item(1, null, 'Группа', null, 'all', ['show_in_header' => 0]),
+    item(2, 1, 'Ссылка шапки', '/header', 'all', ['show_in_burger' => 0]),
+    item(3, 1, 'Администратор', '/private', 'admins', ['show_in_header' => 0]),
+];
+$guest = renderMenuGroup($rows, 'all');
+ok($guest->query("{$group}[$mobileClass]//a[@href='/header'][$mobileClass]")->length === 1,
+    'группа с одним доступным header-only ребёнком остаётся только в мобильной панели');
+ok($guest->query("//a[@href='/private']")->length === 0, 'закрытая ссылка отсутствует в HTML гостя');
+$admin = renderMenuGroup($rows, 'admins');
+ok($admin->query("{$group}[not($mobileClass)]//a[@href='/private'][not($mobileClass)]")->length === 1,
+    'администратор видит группу со своей burger-ссылкой на десктопе');
+
 echo "\n== sanitizeUrl ==\n";
 ok(MenuManager::sanitizeUrl('/schedule.php') === '/schedule.php', 'локальный путь проходит');
 ok(MenuManager::sanitizeUrl('https://discord.gg/x') === 'https://discord.gg/x', 'https проходит');
