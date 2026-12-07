@@ -82,8 +82,8 @@ class BotWorker {
         // от свежей отметки живости, к концу шага возраст ≤ 75с+ε < 90с (workerStale) —
         // иначе reactive-часть тика съедала бы запас и диспетчер уходил в inline.
         try { $summaryBusy=$this->conversationMemoryStep(); } catch (\Throwable $e) { $summaryBusy=false;error_log('ConversationMemory: '.get_class($e)); }
-        try { if(!$summaryBusy)$this->memoryScribeSchedule(); } catch (\Throwable $e) { error_log('BotWorker scribe schedule error: ' . get_class($e)); }
-        try { if(!$summaryBusy)$this->memoryScribeProcess(); } catch (\Throwable $e) { error_log('BotWorker scribe process error: ' . get_class($e)); }
+        try { if(!$summaryBusy)$this->memoryScribeSchedule(); } catch (\Throwable $e) { MemoryScribe::logError('schedule', $e); }
+        try { if(!$summaryBusy)$this->memoryScribeProcess(); } catch (\Throwable $e) { MemoryScribe::logError('process', $e); }
         try { $this->config->setOption('bot_worker_heartbeat', (string)time()); } catch (\Throwable $e) {}
         } finally { $this->db->query("SELECT RELEASE_LOCK('bot_worker')"); }
     }
@@ -547,8 +547,11 @@ class BotWorker {
             try {
                 (new MemoryScribe($this->llm))->runScribe($job['data'] ?? []);
                 $this->queue->complete([$id]);
+            } catch (MemoryScribeFailure $e) {
+                MemoryScribe::logError('extraction', $e);
+                $this->queue->failMemoryScribe($id, $e);
             } catch (\Throwable $e) {
-                error_log('MemoryScribe failed: ' . get_class($e));
+                MemoryScribe::logError('process', $e);
                 $this->queue->fail([$id]); // маркер не сдвинут — батч повторится
             }
         }

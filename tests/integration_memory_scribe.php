@@ -51,7 +51,7 @@ try {
     };
 
     foreach (['ai_enabled' => '1', 'ai_bot_user_id' => (string)$botId, 'ai_routerai_key' => 'it-dummy',
-              'ai_memory_enabled' => '1', 'ai_memory_auto' => '1', 'ai_memory_interval' => '21600',
+              'ai_memory_enabled' => '1', 'ai_memory_auto' => '1', 'ai_fast_model' => '', 'ai_debug_log' => '1', 'ai_memory_interval' => '21600',
               'bot_memory_last_run' => '0', 'bot_memory_backlog' => '0',
               'bot_memory_last_id' => null /* снимем и проверим инициализацию */] as $k => $v) {
         $optBackup[$k] = $cfg->getOption($k, null);
@@ -182,7 +182,11 @@ try {
     $fake->reply = $compactText;
     $compress = new ReflectionMethod(MemoryScribe::class, 'compressIfNeeded');
     $compress->setAccessible(true);
+    $debugBefore = (int)$conn->query('SELECT COALESCE(MAX(id),0) FROM llm_debug_log')->fetch_row()[0];
     $compress->invoke($scribe, [$humanId], time());
+    $log = $conn->query("SELECT request,response FROM llm_debug_log WHERE id>$debugBefore AND kind='utility' ORDER BY id LIMIT 1")->fetch_assoc();
+    check(json_decode($log['request'] ?? '', true) === ['task' => 'memory', 'stage' => 'compression']
+        && $log['response'] === null, 'сжатие: в журнале только назначение вызова');
     $rows = $bm->getByUser($humanId);
     $manualLeft = array_values(array_filter($rows, fn($r) => (int)$r['id'] === $manualId));
     $autoLeft = array_values(array_filter($rows, fn($r) => $r['source'] === 'auto'));

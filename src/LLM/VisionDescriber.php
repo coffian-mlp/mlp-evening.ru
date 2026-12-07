@@ -34,8 +34,7 @@ class VisionDescriber {
      * не-строковым content (мультимодальные) не трогаются — это же исключает
      * рекурсию при вызове самого помощника через общие провайдеры.
      */
-    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null): array {
-        $budget = self::MAX_IMAGES;
+    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null, int $budget = self::MAX_IMAGES): array {
         $n = count($messages);
         $from = max(0, $n - self::RECENT_MSGS);
         for ($i = $n - 1; $i >= $from && $budget > 0; $i--) {
@@ -145,7 +144,15 @@ class VisionDescriber {
         return $out !== '' ? $out : null;
     }
 
-    private static function callModel(string $imagePart, ?string $promptOverride = null, int $storyboardFrames = 0): ?string {
+    /** Один HTTP-вызов; внешний дедлайн этапа распространяется и на подготовку изображения. */
+    public static function recognizeSticker(string $url): ?string {
+        $frames = 0;
+        $part = VisionFormatter::resolveForModel($url, $frames);
+        if ($part === null || RequestDeadline::expired()) return null;
+        return self::callModel($part, null, $frames, true);
+    }
+
+    private static function callModel(string $imagePart, ?string $promptOverride = null, int $storyboardFrames = 0, bool $sticker = false): ?string {
         $c = ConfigManager::getInstance();
         $providerKey = (string)$c->getOption('ai_vision_provider', 'routerai');
         $modelName = (string)$c->getOption('ai_vision_model', 'google/gemma-3-27b-it');
@@ -180,16 +187,20 @@ class VisionDescriber {
         ]];
 
         $t0 = microtime(true);
+        $logRequest = $sticker ? ['task' => 'sticker_description'] : ['system' => $prompt, 'messages' => $messages];
         try {
-            $out = UsageMeter::ask('vision',$provider,$messages,$prompt);
+            $out = $sticker
+                ? UsageMeter::within('vision', fn() => $provider->askChat($messages, $prompt))
+                : UsageMeter::ask('vision',$provider,$messages,$prompt);
         } catch (\Throwable $e) {
             $cut = $e instanceof TruncatedResponseException; // MLP-348: обрыв по потолку токенов
-            LlmDebugLog::log('vision', $providerKey, $modelName, ['system' => $prompt, 'messages' => $messages],
-                $cut ? $e->partial : $e->getMessage(), $cut ? 'truncated' : 'error', (int)round((microtime(true) - $t0) * 1000));
+            LlmDebugLog::log('vision', $providerKey, $modelName, $logRequest,
+                $sticker ? null : ($cut ? $e->partial : $e->getMessage()), $cut ? 'truncated' : 'error',
+                (int)round((microtime(true) - $t0) * 1000), $sticker ? $e : null);
             throw $e; // describe() выше сам решает, что делать со сбоем
         }
-        LlmDebugLog::log('vision', $providerKey, $modelName, ['system' => $prompt, 'messages' => $messages],
-            (string)$out, 'ok', (int)round((microtime(true) - $t0) * 1000));
+        LlmDebugLog::log('vision', $providerKey, $modelName, $logRequest,
+            $sticker ? null : (string)$out, 'ok', (int)round((microtime(true) - $t0) * 1000));
         return $out;
     }
 

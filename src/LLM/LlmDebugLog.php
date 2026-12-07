@@ -36,6 +36,11 @@ class LlmDebugLog {
             return;
         }
         try {
+            if ($kind === 'utility' && UsageMeter::task() === 'memory') {
+                // Сжатие готовых фактов также не должно сохранять исходные заметки или ответ.
+                $request = ['task' => 'memory', 'stage' => 'compression'];
+                $response = null;
+            }
             $found=false;$request=self::redactRecall($request,$found);
             $recall=$found||(is_array($request)&&!empty($request['memory_recall']['sources']));
             $req = self::squash($request);
@@ -107,6 +112,13 @@ class LlmDebugLog {
     /** Модель провайдера, если он умеет её отдавать (OpenAI-совместимые умеют). */
     public static function providerModel(object $provider): string {
         return method_exists($provider, 'getModel') ? (string)$provider->getModel() : '';
+    }
+
+    /** Идентификатор для сверки попытки с llm_usage, включая провайдеры со своим форматом модели. */
+    public static function usageModel(object $provider): string {
+        if ($provider instanceof YandexGPTProvider) return $provider->modelUri();
+        if ($provider instanceof GigaChatProvider) return 'GigaChat';
+        return self::providerModel($provider);
     }
 
     public static function eraseAliases(array $aliases): void {

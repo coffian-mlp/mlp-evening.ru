@@ -245,6 +245,16 @@ class JobQueue {
         $this->db->query("UPDATE llm_jobs SET status='failed', attempts=attempts+1 WHERE id IN ($list)");
     }
 
+    public function failMemoryScribe(int $id, MemoryScribeFailure $failure): void {
+        // Планировщик ставит задание с пустым JSON-массивом. Для именованного поля нужен объект.
+        $reasons = json_encode($failure->reasons, JSON_THROW_ON_ERROR);
+        $stmt = $this->db->prepare("UPDATE llm_jobs SET status='failed', attempts=attempts+1,
+            payload=JSON_SET(IF(JSON_TYPE(payload)='OBJECT',payload,JSON_OBJECT()),'$.scribe_failure',CAST(? AS JSON))
+            WHERE id=? AND type='memory_scribe' AND status='processing'");
+        $stmt->bind_param('si', $reasons, $id);
+        $stmt->execute();
+    }
+
     private function markStatus(array $ids, string $status): void {
         if (!$ids) return;
         $list = implode(',', array_map('intval', $ids));

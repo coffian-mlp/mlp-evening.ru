@@ -23,6 +23,17 @@ class VisionFormatter {
     const JPEG_QUALITY   = 80;
     const MAX_PIXELS     = 30000000; // защита памяти: не декодируем картинки крупнее ~30 Мпикс
 
+    private const STICKER_PATTERN = '/:([^\s:]{1,64}):/u';
+    private static bool $cachedDescriptionsOnly = false;
+
+    /** Запасное извлечение использует весь свой бюджет на запрос конспекта. */
+    public static function withCachedDescriptions(callable $request): mixed {
+        $previous = self::$cachedDescriptionsOnly;
+        self::$cachedDescriptionsOnly = true;
+        try { return $request(); }
+        finally { self::$cachedDescriptionsOnly = $previous; }
+    }
+
     /** Развернуть картинки в messages, если включено ai_send_images. Иначе — вернуть как есть. */
     public static function maybeExpand(array $messages, ?bool $vision = null): array {
         foreach ($messages as &$message) unset($message['chat_message_id']);
@@ -31,51 +42,68 @@ class VisionFormatter {
         if (RequestDeadline::expired() || !$c->getOption('ai_send_images', 1)) {
             return $messages;
         }
-        // MLP-292: стикеры хранятся текстовым кодом :code: (картинку рендерит фронт) —
-        // прогоняем через ту же зрительную трубу, что и обычные картинки: код → markdown.
-        // Сбой карты стикеров (нет таблицы и т.п.) зрение не ломает — коды останутся текстом.
+        $vision ??= (bool)$c->getOption('ai_main_is_vision', 1);
+        $directFallback = $vision && !self::$cachedDescriptionsOnly && UsageMeter::task() !== 'memory';
+        $imageBudget = self::MAX_IMAGES;
         try {
-            $map = (new \Domain\StickerManager())->getVisionMap();
-            if ($map) {
-                $messages = self::expandStickers($messages, $map);
-            }
+            $messages = self::describeStickers($messages, $directFallback, $imageBudget);
         } catch (\Throwable $e) {
-            error_log('VisionFormatter stickers: ' . $e->getMessage());
+            error_log('VisionFormatter stickers: ' . get_class($e));
         }
+        if (self::$cachedDescriptionsOnly) return $messages;
         // MLP-268: основная модель не понимает картинки → вместо мультимодального
         // разворота подставляем текстовые описания от вспомогательной vision-модели.
-        if (!($vision ?? (bool)$c->getOption('ai_main_is_vision', 1))) {
-            return VisionDescriber::maybeDescribe($messages);
+        if (!$vision) {
+            return VisionDescriber::maybeDescribe($messages, budget: $imageBudget);
         }
         $base = (string)$c->getOption('ai_public_base_url', 'https://mlp-evening.ru');
         $webroot = realpath(__DIR__ . '/../..'); // корень сайта (где лежит /upload)
-        return self::expand($messages, $base, $webroot ?: null);
+        return self::expand($messages, $base, $webroot ?: null, $imageBudget);
     }
 
-    /**
-     * Pure (MLP-292): заменить коды стикеров :code: на markdown-картинки
-     * `![стикер :code:](url)` в последних $window сообщениях — дальше их
-     * подхватывают expand()/maybeDescribe() со своим бюджетом и кешем.
-     * Старые сообщения не трогаем: там код информативнее, чем ссылка.
-     * Неизвестные коды остаются текстом; alt «стикер …» даёт метку
-     * «[Стикер: …]» в пути помощника и подсказку vision-модели.
-     */
-    public static function expandStickers(array $messages, array $map, int $window = self::RECENT_MSGS): array {
+    private static function describeStickers(array $messages, bool $directFallback, int &$imageBudget): array {
+        $first = max(0, count($messages) - self::RECENT_MSGS);
+        $codes = [];
+        for ($i = count($messages) - 1; $i >= $first; $i--) {
+            $text = $messages[$i]['content'] ?? null;
+            if (!is_string($text) || ($messages[$i]['role'] ?? '') === 'system') continue;
+            preg_match_all(self::STICKER_PATTERN, $text, $matches);
+            foreach ($matches[1] as $code) $codes[$code] = $code;
+        }
+        if (!$codes) return $messages;
+        $images = (new \Domain\StickerManager())->imagesForCodes(array_values($codes));
+        $descriptions = [];
+        $remaining = self::MAX_IMAGES;
+        return self::expandStickers($messages, $images, self::RECENT_MSGS,
+            static function (string $code, string $url) use (&$descriptions, &$remaining, $directFallback, &$imageBudget) {
+                $token = ':' . $code . ':';
+                if ($remaining <= 0 || RequestDeadline::expired()) return $token;
+                $remaining--;
+                if (!array_key_exists($code, $descriptions)) {
+                    $descriptions[$code] = StickerDescriptions::get($code, $url, self::$cachedDescriptionsOnly);
+                }
+                $text = $descriptions[$code];
+                if ($text === null && $directFallback) {
+                    // Мультимодальный чат может увидеть сам стикер, даже если распознавание недоступно.
+                    return "![стикер $token]($url)";
+                }
+                $imageBudget--;
+                return $text === null ? $token : "[Стикер $token $text]";
+            });
+    }
+
+    /** Заменяет известные коды в окне контекста. По умолчанию возвращает Markdown-картинку. */
+    public static function expandStickers(array $messages, array $map, int $window = self::RECENT_MSGS, ?callable $render = null): array {
         $n = count($messages);
-        $from = max(0, $n - $window);
-        for ($i = $from; $i < $n; $i++) {
-            $content = $messages[$i]['content'] ?? '';
-            if (!is_string($content) || strpos($content, ':') === false) {
-                continue; // мультимодальные и пустые не трогаем (анти-рекурсия как в maybeDescribe)
-            }
-            $messages[$i]['content'] = preg_replace_callback(
-                '/:([^\s:]{1,64}):/u',
-                function ($m) use ($map) {
-                    $url = $map[$m[1]] ?? null;
-                    return $url !== null ? '![стикер :' . $m[1] . ':](' . $url . ')' : $m[0];
-                },
-                $content
-            );
+        $first = max(0, $n - $window);
+        for ($i = $n - 1; $i >= $first; $i--) {
+            $text = $messages[$i]['content'] ?? null;
+            if (!is_string($text) || !str_contains($text, ':') || ($render && ($messages[$i]['role'] ?? '') === 'system')) continue;
+            $messages[$i]['content'] = preg_replace_callback(self::STICKER_PATTERN, static function ($match) use ($map, $render) {
+                $code = $match[1];
+                if (!isset($map[$code])) return $match[0];
+                return $render ? $render($code, $map[$code]) : '![стикер :' . $code . ':](' . $map[$code] . ')';
+            }, $text);
         }
         return $messages;
     }
@@ -99,9 +127,8 @@ class VisionFormatter {
      * $webroot задан → локальные /upload картинки ужимаются в base64-превью;
      * иначе — отдаются абсолютным URL (используется в тестах чистой логики).
      */
-    public static function expand(array $messages, string $baseUrl, ?string $webroot = null): array {
+    public static function expand(array $messages, string $baseUrl, ?string $webroot = null, int $budget = self::MAX_IMAGES): array {
         $base = rtrim($baseUrl, '/');
-        $budget = self::MAX_IMAGES;
         $n = count($messages);
         $from = max(0, $n - self::RECENT_MSGS);
         for ($i = $n - 1; $i >= $from && $budget > 0; $i--) {

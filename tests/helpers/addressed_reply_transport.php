@@ -25,14 +25,19 @@ namespace LLM {
     function sleep($seconds) { \Tests\AddressedTransport::$now += $seconds; return 0; }
     function curl_exec($ch) {
         $step=array_shift(\Tests\AddressedTransport::$steps);
-        if($step===null)throw new \LogicException('Unexpected synthetic model request');
         $payload=json_decode($ch->options[CURLOPT_POSTFIELDS],true,512,JSON_THROW_ON_ERROR);
         $timeout=(float)(($ch->options[CURLOPT_TIMEOUT_MS]??($ch->options[CURLOPT_TIMEOUT]*1000))/1000);
         \Tests\AddressedTransport::$calls[]=['model'=>$payload['model'],'payload'=>$payload,'messages'=>$payload['messages'],'timeout'=>$timeout,'start'=>\Tests\AddressedTransport::$now];
+        if($step===null)throw new \LogicException('Unexpected synthetic model request');
         $seconds=min($step['seconds']??1,$timeout);
         $ch->seconds=$seconds;
         if(isset($step['during'])){\Tests\AddressedTransport::$now+=$seconds/2;($step['during'])();\Tests\AddressedTransport::$now+=$seconds/2;}
         else \Tests\AddressedTransport::$now+=$seconds;
+        if (isset($step['transport_error'])) {
+            $ch->errno = 6;
+            $ch->error = $step['transport_error'];
+            return false;
+        }
         if(!empty($step['error'])||($step['seconds']??1)>$timeout){
             $ch->errno=28;
             $ch->error='Operation timed out after '.(int)round($seconds*1000).' milliseconds with 154 bytes received PRIVATE_PROVIDER_SENTINEL';

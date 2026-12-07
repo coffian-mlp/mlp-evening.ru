@@ -945,6 +945,21 @@ class LLMManager {
         return $this->askWithFallback($context, $systemPrompt, 'utility', $deadlineSec, false, $timeoutSec);
     }
 
+    /** По одному провайдеру на этап извлечения. Пустая или совпадающая быстрая модель пропускается. */
+    public function memoryScribeProviders(): array {
+        $main = $this->providers[0] ?? null;
+        if ($main === null) return [];
+
+        $stages = ['primary' => $main];
+        $fast = $this->fastProviders[0] ?? null;
+        $fastModel = trim((string)ConfigManager::getInstance()->getOption('ai_fast_model', ''));
+        if ($fast !== null && $fastModel !== '' && LlmDebugLog::providerModel($fast) === $fastModel
+            && (get_class($main) !== get_class($fast) || LlmDebugLog::providerModel($main) !== $fastModel)) {
+            $stages['fast'] = $fast;
+        }
+        return $stages;
+    }
+
     /** Absolute deadline, bounded provider retry; no unbounded fallback or language retry. */
     public function generateBoundedUtility(array $context, string $prompt, int $deadlineSec, int $timeoutSec = 20): ?string {
         return $this->scopedCall($context, $prompt, $deadlineSec, $timeoutSec, false);

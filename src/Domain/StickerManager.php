@@ -56,6 +56,15 @@ class StickerManager {
         return $map;
     }
 
+    /** Оригиналы стикеров, упомянутых в контексте модели. */
+    public function imagesForCodes(array $codes): array {
+        if (!$codes) return [];
+        $params = implode(',', array_fill(0, count($codes), '?'));
+        $stmt = $this->db->prepare("SELECT code,image_url FROM chat_stickers WHERE code IN ($params)");
+        $stmt->execute(array_values($codes));
+        return array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'image_url', 'code');
+    }
+
     public function addSticker($code, $imageUrl, $packId, $thumbUrl = null) {
         $code = trim($code, ':');
         $packId = (int)$packId;
