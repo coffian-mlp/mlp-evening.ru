@@ -48,12 +48,18 @@ try {
         if ($mode==='off' && count($rows)===1) $db->query('DELETE FROM chat_messages WHERE id='.(int)$rows[0]['id']);
     }
     // Capture the exact final context after return focus, without model calls.
+    $insert = $db->prepare("INSERT INTO chat_messages (user_id, username, message, created_at)
+        VALUES (?, 'Synthetic', 'Сообщение из истории чата.', UTC_TIMESTAMP() - INTERVAL 1 DAY)");
+    $insert->bind_param('i', $state['owner']);
+    $insert->execute();
+    $historySource = (int)$insert->insert_id;
     $llm=new LLM\LLMManager();
-    $llm->withMemoryVerification($scope,function()use($llm,$prop){
-        $context=$llm->buildReplyContext(4,false,null,false,false);
+    $llm->withMemoryVerification($scope,function()use($llm,$prop,$historySource){
+        $context=$llm->buildReplyContext(limit: 4, includePinned: false, includeMemory: false);
         $capture=new ReflectionMethod($llm,'captureMemoryEvidence');$capture->invoke($llm,$context);
         $bundle=$prop->getValue($llm)->bundle;
-        check($bundle->matches($context) && count($bundle->fragments)>0,'bundle matches exact generated context');
+        check($bundle->matches($context),'bundle matches exact generated context');
+        check(in_array($historySource,array_column($bundle->fragments,'id'),true),'bundle includes the historical chat message');
         foreach($bundle->fragments as$f) check(mb_substr($context[$f['context_index']]['content'],$f['context_start'],$f['context_end']-$f['context_start'])===$f['rendered'],'fragment rendered offsets match final context');
     });
     $llm->withMemoryVerification($scope,function()use($llm,$prop){check($prop->getValue($llm)->results===[] && $prop->getValue($llm)->bundle===null,'next job inherits no evidence');});
