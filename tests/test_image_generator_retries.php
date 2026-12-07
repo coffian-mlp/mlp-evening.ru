@@ -26,9 +26,10 @@ function checkRetry(bool $ok, string $label): void {
     echo ($ok ? '[OK] ' : '[FAIL] ').$label."\n";
     if (!$ok) $fail++;
 }
-function imageScenario(array $responses, ?float $budget = null, ?string $reference = null): array {
+function imageScenario(array $responses, ?float $budget = null, ?string $reference = null, string $variant = 'original'): array {
     $calls=[]; $logs=[]; $usage=[]; $saves=0; $now=1000.0;
     $options=[
+        'scene_variant'=>$variant,
         'clock'=>static function() use (&$now) { return $now; },
         'pause'=>static function(float $seconds) use (&$now) { $now += $seconds; },
         'transport'=>static function($endpoint,$payload,$headers,$proxy,$multipart,$timeout) use (&$responses,&$calls,&$now) {
@@ -80,6 +81,13 @@ if (!defined(LLM\ImageGenerator::class.'::MAX_ATTEMPTS')) {
     $r=imageScenario(array_fill(0,4,['errno'=>28,'error'=>'timeout','seconds'=>110]));
     checkRetry(count($r['calls'])===3 && $r['now']<=1331 && $r['error']!==null,'three timeouts exhaust a bounded budget');
     checkRetry(array_column($r['calls'],'timeout')===[110000,110000,110000],'each attempt has 110 second timeout');
+    $r=imageScenario([['code'=>503],$success],null,null,'anatomy_redraw');
+    checkRetry(count($r['calls'])===1 && $r['url']===null && $r['usage'][0]['task']==='image_redraw',
+        'anatomy redraw bills one marked attempt and never retries transport');
+    $r=imageScenario([$success],null,null,'anatomy_redraw');
+    $rate=Domain\LlmUsage::rates([['provider'=>'openai','model'=>$r['usage'][0]['model'],'request'=>3,'currency'=>'RUB']]);
+    checkRetry(Domain\LlmUsage::price($r['usage'][0],$rate)['estimated_cost']===3.0 && $r['logs'][0]['request']['max_attempts']===1,
+        'redraw retains the per-image price and debugs its actual attempt limit');
     $r=imageScenario([$success],-1);
     checkRetry(!$r['calls'] && !$r['usage'],'expired image deadline starts no HTTP attempt');
     $r=LLM\RequestDeadline::within(microtime(true)-1,fn()=>imageScenario([$success]));

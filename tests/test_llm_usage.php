@@ -27,4 +27,7 @@ class UsageReferenceProvider implements LLM\LLMProviderInterface {
 }
 $provider=new UsageReferenceProvider();UsageMeter::ask('search',$provider,[],'prompt');
 $check($provider->called && UsageMeter::task()==='other','successful provider clone propagated by reference');
+$dashboard = file_get_contents(__DIR__.'/../src/Components/AdminUsage/templates/default/script.js');
+$check((bool)preg_match('/\bimage_redraw\s*:\s*[\'"]Перерисовка рисунка[\'"]/u', $dashboard),
+    'категория image_redraw имеет собственную подпись в дашборде');
 echo $fail?"FAIL: $fail\n":"ALL PASS\n";exit($fail?1:0);

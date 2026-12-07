@@ -69,7 +69,7 @@ final class LlmUsage
     {
         foreach($rates as $rate){
             if($rate['provider']!==$measurement['provider'] || $rate['model']!==$measurement['model'])continue;
-            if($measurement['task']==='image' && $measurement['status']==='ok' && $rate['request']!==null)
+            if(in_array($measurement['task'], ['image', 'image_redraw'], true) && $measurement['status']==='ok' && $rate['request']!==null)
                 return ['estimated_cost'=>$rate['request'],'currency'=>$rate['currency']];
             if($measurement['input_tokens']!==null && $measurement['output_tokens']!==null && $rate['input']!==null && $rate['output']!==null)
                 return ['estimated_cost'=>($measurement['input_tokens']*$rate['input']+$measurement['output_tokens']*$rate['output'])/1000000,'currency'=>$rate['currency']];

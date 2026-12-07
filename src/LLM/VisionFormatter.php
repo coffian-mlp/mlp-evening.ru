@@ -51,14 +51,16 @@ class VisionFormatter {
             error_log('VisionFormatter stickers: ' . get_class($e));
         }
         if (self::$cachedDescriptionsOnly) return $messages;
+        // Проверка предназначена для ответа Лиры. Конспекту достаточно обычного описания.
+        $checkAnatomy = UsageMeter::task() !== 'memory';
         // MLP-268: основная модель не понимает картинки → вместо мультимодального
         // разворота подставляем текстовые описания от вспомогательной vision-модели.
         if (!$vision) {
-            return VisionDescriber::maybeDescribe($messages, budget: $imageBudget);
+            return VisionDescriber::maybeDescribe($messages, budget: $imageBudget, checkAnatomy: $checkAnatomy);
         }
         $base = (string)$c->getOption('ai_public_base_url', 'https://mlp-evening.ru');
         $webroot = realpath(__DIR__ . '/../..'); // корень сайта (где лежит /upload)
-        return self::expand($messages, $base, $webroot ?: null, $imageBudget);
+        return self::expand($messages, $base, $webroot ?: null, $imageBudget, $checkAnatomy);
     }
 
     private static function describeStickers(array $messages, bool $directFallback, int &$imageBudget): array {
@@ -127,32 +129,36 @@ class VisionFormatter {
      * $webroot задан → локальные /upload картинки ужимаются в base64-превью;
      * иначе — отдаются абсолютным URL (используется в тестах чистой логики).
      */
-    public static function expand(array $messages, string $baseUrl, ?string $webroot = null, int $budget = self::MAX_IMAGES): array {
+    public static function expand(array $messages, string $baseUrl, ?string $webroot = null, int $budget = self::MAX_IMAGES, bool $checkAnatomy = false): array {
         $base = rtrim($baseUrl, '/');
         $n = count($messages);
         $from = max(0, $n - self::RECENT_MSGS);
         for ($i = $n - 1; $i >= $from && $budget > 0; $i--) {
-            $messages[$i] = self::expandOne($messages[$i], $base, $webroot, $budget);
+            $messages[$i] = self::expandOne($messages[$i], $base, $webroot, $budget, $checkAnatomy);
         }
         return $messages;
     }
 
-    private static function expandOne(array $msg, string $base, ?string $webroot, int &$budget): array {
+    private static function expandOne(array $msg, string $base, ?string $webroot, int &$budget, bool $checkAnatomy): array {
         $content = $msg['content'] ?? '';
         if (!is_string($content) || $content === '' || $budget <= 0) {
             return $msg;
         }
-        if (!preg_match_all('/!\[[^\]]*\]\(([^)\s]+)\)/u', $content, $m)) {
+        if (!preg_match_all('/!\[([^\]]*)\]\(([^)\s]+)\)/u', $content, $matches, PREG_SET_ORDER)) {
             return $msg;
         }
 
         $parts = [];
-        foreach ($m[1] as $raw) {
+        foreach ($matches as [, $alt, $url]) {
             if ($budget <= 0) break;
             $frames = 0;
-            $img = self::resolveImage(trim($raw), $base, $webroot, $frames);
+            $img = self::resolveImage($url, $base, $webroot, $frames);
             if ($img !== null) {
                 if ($frames > 1) $parts[] = ['type' => 'text', 'text' => self::animationHint($frames)];
+                if ($checkAnatomy && ($msg['role'] ?? '') !== 'system' && mb_stripos($alt, 'стикер') !== 0) {
+                    $note = VisionDescriber::chatAnatomyNote($url, $img, $frames);
+                    if ($note !== null) $parts[] = ['type' => 'text', 'text' => $note];
+                }
                 $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $img]];
                 $budget--;
             }

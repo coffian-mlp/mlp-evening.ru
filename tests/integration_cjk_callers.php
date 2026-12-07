@@ -1,7 +1,11 @@
 <?php
 namespace LLM {
     /** External vision dependency only; text generation and handlers remain real. */
-    class VisionDescriber { public static function describe($url): ?string { return 'Синтетический рисунок: пони читает книгу.'; } }
+    class VisionDescriber {
+        public const ANATOMY_PAIR_SECONDS = 30;
+        public static function describe($url): ?string { return 'Синтетический рисунок: пони читает книгу.'; }
+        public static function checkAnatomy(string $url): array { return ['gross' => false, 'issues' => [], 'checked' => true]; }
+    }
 }
 namespace {
 require_once __DIR__.'/integration_helpers.php';

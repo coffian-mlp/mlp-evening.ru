@@ -65,11 +65,11 @@ try {
         'user_id'=>$state['owner'],'username'=>'Рисующий','drawing_request'=>['operation'=>'fixture_safety_edit','reference_url'=>$url]],0);
     $editState(['safety_remaining'=>1,'age_before_safety'=>true]);$images=$traceCount('image');$texts=$traceCount('text');
     drawingFinish(drawingStart('tick'));$safeRow=$queue->drawingRow($safe);
-    check($traceCount('image')===$images+2&&$traceCount('text')===$texts+1,'native safety pipeline stops original transport, rewrites once and generates safe image '.json_encode(['images'=>$traceCount('image')-$images,'texts'=>$traceCount('text')-$texts,'status'=>$safeRow['status'],'outcome'=>$safeRow['data']['drawing_v1']['terminal_code']??$safeRow['data']['drawing_v1']['phase']??'none']));
+    check($traceCount('image')===$images+2&&$traceCount('text')===$texts+2,'native safety pipeline rewrites once, generates the safe image and checks its anatomy '.json_encode(['images'=>$traceCount('image')-$images,'texts'=>$traceCount('text')-$texts,'status'=>$safeRow['status'],'outcome'=>$safeRow['data']['drawing_v1']['terminal_code']??$safeRow['data']['drawing_v1']['phase']??'none']));
     check(str_starts_with($safeRow['data']['drawing_v1']['safe_prompt']??'','Edit the provided image.')&&($safeRow['data']['drawing_v1']['reference']??null)===$url,'safe retry preserves the accepted reference edit contract');
     $trace=array_map(static fn($line)=>json_decode($line,true),file($dir.'/trace.jsonl',FILE_IGNORE_NEW_LINES));$stages=array_values(array_filter($trace,static fn($r)=>($r['job']??0)===$safe));
     $phases=array_column($stages,'phase');$versions=array_column($stages,'version');
-    check($phases===['image','safe_rewrite','safe_image']&&$versions[0]<$versions[1]&&$versions[1]<$versions[2],'real pipeline records separate fenced stage versions');
+    check($phases===['image','safe_rewrite','safe_image','anatomy_check']&&$versions[0]<$versions[1]&&$versions[1]<$versions[2]&&$versions[2]<$versions[3],'real pipeline records separate fenced stage versions');
     check(count($stages)>=3&&time()-strtotime($stages[1]['claimed_at'].' UTC')<10&&time()-strtotime($stages[2]['claimed_at'].' UTC')<10,'stage transition refreshes a deliberately 599-second-old claimed_at before the next provider call');
     drawingFinish(drawingStart('deliver',$safe));$editState(['age_before_safety'=>false]);
 

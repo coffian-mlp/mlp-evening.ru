@@ -67,9 +67,26 @@ try {
     check(str_contains($chat(":$code:", []), 'Описание один') && !$models(), 'годовалое описание остаётся доступным');
     $text = $chat(str_repeat(":$code: ", 20), []);
     check(substr_count($text, 'Описание один') === VisionFormatter::MAX_IMAGES && !$models(), 'длина подстановок ограничена окном и бюджетом изображений');
-    $mixed = $chat(":$code: ![фото]($url)", []);
+    $mixed = $chat(":$code: ![фото]($url)", [['text' => '{"gross":false,"issues":[]}']]);
     check(is_array($mixed) && str_contains($mixed[0]['text'], 'Описание один') && end($mixed)['type'] === 'image_url'
-        && !$models(), 'в смешанном сообщении обычное фото остаётся изображением');
+        && !str_contains($mixed[0]['text'], 'Ошибки:') && $models() === ['google/gemini-3.8-flash'],
+        'в смешанном сообщении проверяется только фото, чистый результат не добавляет замечаний');
+    $drawUrl = $url . '?drawing';
+    $drawing = [['role' => 'user', 'content' => "Посмотри ![рисунок]($drawUrl)"]];
+    $gross = ['text' => '{"gross":true,"issues":["у пони пять ног"]}', 'seconds' => 6];
+    $checkModel = 'google/gemini-3.8-flash';
+    AddressedTransport::reset([['text' => 'Пони на лужайке.'], $gross, $gross]);
+    $textDrawing = AddressedTransport::run(fn() => VisionFormatter::maybeExpand($drawing, false))[0]['content'];
+    check(str_contains($textDrawing, "Пони на лужайке.\nОшибки: у пони пять ног")
+        && $models() === ['synthetic/vision', $checkModel, $checkModel], 'текстовый чат получает подтверждённое замечание рядом с описанием');
+    $direct = $chat($drawing[0]['content'], []);
+    check(is_array($direct) && end($direct)['type'] === 'image_url'
+        && in_array('Ошибки: у пони пять ног', array_column($direct, 'text'), true)
+        && !$models(), 'мультимодальный чат отправляет тот же вывод из кеша рядом с изображением');
+    $disputed = $chat("![рисунок]($url?disputed)", [$gross, ['text' => '{"gross":false,"issues":[]}']]);
+    check(is_array($disputed) && end($disputed)['type'] === 'image_url'
+        && !str_contains(implode(' ', array_column($disputed, 'text')), 'Ошибки:')
+        && $models() === [$checkModel, $checkModel], 'отклонённый вторым вызовом сигнал не попадает в мультимодальный чат');
     $concurrent = null;
     $whileRecognizing = static function () use ($other, &$concurrent) {
         $messages = [['role' => 'user', 'content' => ":$other:"]];
@@ -128,6 +145,11 @@ try {
                 return $entries;
             });
         }
+    }
+    $visionCache = new Core\FileCache('vision');
+    foreach ([$url, $url . '?drawing', $url . '?disputed'] as $imageUrl) {
+        $visionCache->delete(md5($imageUrl));
+        $visionCache->delete(md5($imageUrl) . '_anatomy_b3_confirmed_' . md5('routerai|google/gemini-3.8-flash'));
     }
     addressedCleanup($state);
 }

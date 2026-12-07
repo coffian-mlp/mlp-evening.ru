@@ -20,7 +20,7 @@ namespace LLM {
         if(class_exists(DrawingJob::class)&&DrawingJob::preparing()){
             $observer=\Infra\Database::getInstance()->getConnection();
             $row=$observer->query("SELECT id,claimed_at,JSON_UNQUOTE(JSON_EXTRACT(payload,'$.drawing_v1.phase')) phase,JSON_EXTRACT(payload,'$.drawing_v1.phase_version') version
-                FROM llm_jobs WHERE status='processing' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.drawing_v1.phase')) IN ('scene','image','safe_rewrite','safe_image','vision') ORDER BY id DESC LIMIT 1")->fetch_assoc();
+                FROM llm_jobs WHERE status='processing' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.drawing_v1.phase')) IN ('scene','image','safe_rewrite','safe_image','anatomy_check','anatomy_redraw','redraw_check','vision') ORDER BY id DESC LIMIT 1")->fetch_assoc();
             if($row)$trace+=['job'=>(int)$row['id'],'phase'=>$row['phase'],'claimed_at'=>$row['claimed_at'],'version'=>(int)$row['version']];
         }
         file_put_contents($dir.'/trace.jsonl',json_encode($trace)."\n",FILE_APPEND|LOCK_EX);
@@ -45,6 +45,21 @@ namespace LLM {
         $system=(string)($payload['messages'][0]['content'] ?? '');
         $last=$payload['messages'][array_key_last($payload['messages'] ?? [])]['content'] ?? '';
         $user=is_string($last)?$last:json_encode($last,JSON_UNESCAPED_UNICODE);
+        if (str_starts_with($system, 'Ты проверяешь анатомию персонажей')) {
+            $answer = '{"gross":false,"issues":[]}';
+            if (isset($state['anatomy_answers'])) {
+                $answer = array_shift($state['anatomy_answers']) ?? 'unexpected check';
+                file_put_contents($dir.'/state.json', json_encode($state));
+                $saved = \Infra\Database::getInstance()->getConnection()->query(
+                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.drawing_v1.image_url')) FROM llm_jobs WHERE status='processing' ORDER BY id DESC LIMIT 1"
+                )->fetch_row();
+                file_put_contents($dir.'/checked.jsonl', json_encode(['saved' => $saved[0] ?? null])."\n", FILE_APPEND);
+            }
+            return json_encode(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $answer]]]]);
+        }
+        if (isset($state['anatomy_answers']) && str_contains($user, 'как художница')) {
+            file_put_contents($dir.'/caption.txt', $user);
+        }
         if (!empty($state['block_caption']) && str_contains($user,'как художница')) {
             file_put_contents($dir.'/caption_entered','1');$until=microtime(true)+30;
             while(!is_file($dir.'/caption_release')&&microtime(true)<$until)usleep(20000);

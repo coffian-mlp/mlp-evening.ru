@@ -120,7 +120,10 @@ class ImageGenerator {
             if (isset($options['debug'])) ($options['debug'])($request, $body, $status, $ms);
             else LlmDebugLog::log('image', $provider, $model, $request, $body, $status, $ms);
         };
-        for ($attempt=1; $attempt<=self::MAX_ATTEMPTS; $attempt++) {
+        $variant = $options['scene_variant'] ?? 'original';
+        $isRedraw = $variant === 'anatomy_redraw';
+        $maxAttempts = $isRedraw ? 1 : self::MAX_ATTEMPTS;
+        for ($attempt=1; $attempt<=$maxAttempts; $attempt++) {
             if (isset($options['guard']) && !($options['guard'])()) { self::$lastError='рисунок больше недоступен'; return null; }
             $timeout = min(self::TIMEOUT*1000, (int)floor(($deadline-$clock())*1000));
             if ($timeout < 1) { self::$lastError ??= 'время генерации истекло'; return null; }
@@ -128,15 +131,15 @@ class ImageGenerator {
             $res = (string)($exchange['body'] ?? ''); $code=(int)($exchange['code'] ?? 0);
             $errno=(int)($exchange['errno'] ?? 0); $err=(string)($exchange['error'] ?? '');
             $ms=(int)($exchange['duration_ms'] ?? 0);
-            UsageMeter::capture($provider,$model,$res,$code,$errno!==0 || $err!=='',$ms,'image');
-            $request=$logPayload + ['attempt'=>$attempt,'max_attempts'=>self::MAX_ATTEMPTS,'generation_id'=>$generation,
-                'scene_variant'=>$options['scene_variant'] ?? 'original','http_code'=>$code,'curl_errno'=>$errno];
+            UsageMeter::capture($provider,$model,$res,$code,$errno!==0 || $err!=='',$ms,$isRedraw ? 'image_redraw' : 'image');
+            $request=$logPayload + ['attempt'=>$attempt,'max_attempts'=>$maxAttempts,'generation_id'=>$generation,
+                'scene_variant'=>$variant,'http_code'=>$code,'curl_errno'=>$errno];
             $embedded=self::extractError($res);
             $safety=$errno===0 && self::isSafetyMessage($embedded);
             if ($errno!==0 || $err!=='' || $code<200 || $code>=300 || $embedded!==null || $res==='') {
                 self::$lastError=$embedded ?? self::failureReason($res,$err,$code);
                 $log($request,$err!=='' ? $err : $res,'error',$ms);
-                if (!$safety && self::retryable($errno,$code) && $attempt<self::MAX_ATTEMPTS) {
+                if (!$safety && self::retryable($errno,$code) && $attempt<$maxAttempts) {
                     $delay=$attempt===1 ? 0.25 : 0.5;
                     if ($deadline-$clock()>$delay) { $pause($delay); continue; }
                 }

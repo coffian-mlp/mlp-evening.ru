@@ -61,6 +61,13 @@ try {
     check(($cache->get(md5($lengthUrl.'|gif-storyboard-v1'),604800)['d']??null)===$text754,'storyboard cache key unchanged and stores full 754 characters');
     $context=LLM\VisionDescriber::maybeDescribe([['role'=>'user','content'=>'![x]('.$lengthUrl.')']],null,$cache);
     check($context[0]['content']==='[Картинка: '.$text754.']','model context receives complete storyboard description');
+    $before=count(LLM\RouterAIProvider::$calls);
+    $animated=[['role'=>'user','content'=>'![анимация]('.$lengthUrl.')']];
+    $textContext=LLM\VisionFormatter::maybeExpand($animated,false)[0]['content'];
+    $directContext=LLM\VisionFormatter::maybeExpand($animated,true)[0]['content'];
+    check(count(LLM\RouterAIProvider::$calls)===$before+1 && !str_contains($textContext,'Ошибки:')
+        && in_array($hint,array_column($directContext,'text'),true),
+        'обе модели чата пропускают проверку анатомии раскадровки, текстовая получает обычное описание');
     $director=LLM\LyraArtist::directorTask($context,'',[],'','synthetic framing');
     check(str_contains($director[0]['content']??'',$text754),'director transcript preserves complete storyboard description');
     LLM\RouterAIProvider::$answer=str_repeat('б',1199).'✓';
@@ -96,6 +103,7 @@ try {
     $cache->set(md5($remote),['d'=>'EXTERNAL LEGACY']);
     check(LLM\VisionDescriber::describe($remote,null,$cache)==='EXTERNAL LEGACY','external GIF keeps legacy cache key without fetching');
 } finally {
+    if (isset($lengthUrl)) (new Core\FileCache('vision'))->delete(md5($lengthUrl.'|gif-storyboard-v1'));
     foreach ($saved as $k=>$v) {
         if ($v===null) { $stmt=$db->prepare('DELETE FROM site_options WHERE key_name=?');$stmt->bind_param('s',$k);$stmt->execute(); } else $cfg->setOption($k,$v);
     }

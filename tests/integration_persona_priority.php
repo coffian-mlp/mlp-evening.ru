@@ -49,6 +49,8 @@ try {
     $base = $settings['ai_system_prompt'] . "\n\n" . $knowledge;
     check(str_contains($knowledge, '[Правила чата]') && str_contains($knowledge, '[Роли в чате]')
         && str_contains($knowledge, '[Рисунки]'), 'Фикстура содержит правила, роли и знания о рисунках');
+    check(str_contains($knowledge, 'Ошибки:') && str_contains($knowledge, 'по-доброму')
+        && str_contains($knowledge, 'нарисованным от руки'), 'правило об изображениях отличает шутку про нейроарт от критики ручной работы');
 
     foreach (['', " \n\t ", "  Короткое дополнительное указание.  ", $approved] as $extra) {
         [$llm, $fake] = $make($extra);

@@ -28,13 +28,24 @@ class VisionDescriber {
 
     const PROMPT = 'Опиши изображение подробно и по делу: что изображено, какой текст виден (процитируй), обстановка. 2–4 предложения на русском. Без вступлений, оценок и вопросов.';
 
+    private const DEFAULT_CHECK_MODEL = 'google/gemini-3.8-flash';
+    // В исследовании p95 одного просмотра составил 9,05 с, максимум успешного — 13,98 с.
+    private const ANATOMY_CALL_SECONDS = 15;
+    public const ANATOMY_PAIR_SECONDS = 2 * self::ANATOMY_CALL_SECONDS;
+    private const ANATOMY_PROMPT = <<<'PROMPT'
+Ты проверяешь анатомию персонажей на рисунке. Ответишь одной строкой JSON, без Markdown и пояснений.
+Сначала осмотри снизу вверх каждую фигуру в отдельности. Сосчитай ноги на поверхности и ноги в воздухе у одного персонажа, включая механические. Проверь сумму. У пони MLP всего четыре ноги; если на виду больше четырёх, это грубая ошибка. Скрытую дальнюю ногу нельзя объявлять недостающей. Затем осмотри концы ног, особенно у второстепенных пони, которые машут, держат вещи или указывают. Отдельные пальцы кисти, подушечки или пальцы лапы вместо цельного копыта — грубая ошибка. Жест цельным копытом, рисунок руки на плакате и швы на доспехе допустимы. Механическая кисть допустима, но конечность с ней всё равно входит в общий счёт. У единорога один рог, у пегаса два крыла. Явно лишняя голова, хвост, крыло или рог, сросшиеся тела, явно недостающая часть тела или разрушенное лицо также считаются грубой ошибкой.
+Формат ответа при доказанном дефекте: {"gross":true,"issues":["описание видимого дефекта и его места"]}. При нормальной анатомии или неясном силуэте: {"gross":false,"issues":[]}.
+PROMPT;
+    private const UNCHECKED = ['gross' => false, 'issues' => [], 'checked' => false];
+
     /**
      * Заменяет markdown-картинки последних RECENT_MSGS сообщений текстовыми
      * описаниями (от новых к старым, бюджет MAX_IMAGES). Сообщения с
      * не-строковым content (мультимодальные) не трогаются — это же исключает
      * рекурсию при вызове самого помощника через общие провайдеры.
      */
-    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null, int $budget = self::MAX_IMAGES): array {
+    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null, int $budget = self::MAX_IMAGES, bool $checkAnatomy = false): array {
         $n = count($messages);
         $from = max(0, $n - self::RECENT_MSGS);
         for ($i = $n - 1; $i >= $from && $budget > 0; $i--) {
@@ -42,13 +53,17 @@ class VisionDescriber {
             if (!is_string($content) || $content === '') {
                 continue;
             }
+            $checkMessage = $checkAnatomy && ($messages[$i]['role'] ?? '') !== 'system';
             $messages[$i]['content'] = preg_replace_callback(
                 '/!\[([^\]]*)\]\(([^)\s]+)\)/u',
-                function ($m) use (&$budget, $model, $cache) {
+                function ($m) use (&$budget, $model, $cache, $checkMessage) {
                     if ($budget <= 0) {
                         return $m[0];
                     }
-                    $desc = self::describe(trim($m[2]), $model, $cache);
+                    $url = trim($m[2]);
+                    $imagePart = null;
+                    $frames = 0;
+                    $desc = self::describe($url, $model, $cache, $imagePart, $frames);
                     if ($desc === null) {
                         return $m[0]; // не смогли — оставляем markdown как раньше
                     }
@@ -56,6 +71,10 @@ class VisionDescriber {
                     // MLP-292: alt «стикер …» приходит из expandStickers — метим отдельно,
                     // чтобы Лира отличала стикер от присланной картинки.
                     $label = (mb_stripos($m[1], 'стикер') === 0) ? 'Стикер' : 'Картинка';
+                    if ($checkMessage && $label === 'Картинка') {
+                        $note = self::chatAnatomyNote($url, $imagePart, $frames, $cache);
+                        if ($note !== null) $desc .= "\n" . $note;
+                    }
                     return '[' . $label . ': ' . $desc . ']';
                 },
                 $content
@@ -64,8 +83,20 @@ class VisionDescriber {
         return $messages;
     }
 
+    /** Помощник не должен расходовать остаток времени, отведённый на сам ответ в чате. */
+    public static function chatAnatomyNote(string $url, ?string $imagePart, int $frames, ?FileCache $cache = null): ?string {
+        if ($frames > 1) return null;
+        $deadline = min(RequestDeadline::now() + self::ANATOMY_PAIR_SECONDS, (RequestDeadline::at() ?? INF) - 8);
+        $result = RequestDeadline::within($deadline,
+            fn() => self::checkAnatomy($url, null, $cache, $imagePart, $frames));
+        return $result['gross'] ? 'Ошибки: ' . implode('; ', $result['issues']) : null;
+    }
+
     /** Описание картинки: кеш → vision-модель. null = не смогли (НЕ кешируется). */
-    public static function describe(string $url, ?callable $model = null, ?FileCache $cache = null): ?string {
+    public static function describe(string $url, ?callable $model = null, ?FileCache $cache = null,
+        ?string &$imagePart = null, int &$frames = 0): ?string {
+        $imagePart = null;
+        $frames = 0;
         if (!VisionFormatter::isImageUrl($url)) {
             return null; // не картинка — без обращений к кешу/конфигу (pure-гейт)
         }
@@ -74,8 +105,6 @@ class VisionDescriber {
         }
 
         $cache = $cache ?? new FileCache('vision');
-        $frames = 0;
-        $imagePart = null;
         // Determine the actual representation before reading either success or failure caches.
         if (VisionFormatter::isLocalGif($url)) {
             if (RequestDeadline::expired()) return null;
@@ -95,15 +124,18 @@ class VisionDescriber {
         if (RequestDeadline::expired()) return null;
 
         // Non-GIF previews are lazy; injected models keep the original URL for these images.
-        $imagePart = $imagePart ?? (($model !== null) ? $url : VisionFormatter::resolveForModel($url, $frames));
-        if ($imagePart === null) {
+        if ($imagePart === null && $model === null) {
+            $imagePart = VisionFormatter::resolveForModel($url, $frames);
+        }
+        $input = $imagePart ?? ($model !== null ? $url : null);
+        if ($input === null) {
             return null; // не смогли подготовить превью
         }
 
         $model = $model ?? [self::class, 'callModel'];
         try {
             if (RequestDeadline::expired()) return null;
-            $desc = $model($imagePart, null, $frames);
+            $desc = $model($input, null, $frames);
         } catch (\Throwable $e) {
             error_log('VisionDescriber: ' . get_class($e) . ': ' . $e->getMessage());
             if (self::isPermanentFailure($e->getMessage())) {
@@ -123,6 +155,87 @@ class VisionDescriber {
 
         $cache->set($key, ['d' => $desc, 'url' => $url]);
         return $desc;
+    }
+
+    /**
+     * checked=true означает, что получен валидный первый просмотр для выбора рисунка.
+     * gross=true требует двух положительных ответов. Сбой подтверждения допускает повтор.
+     * Готовое превью из того же запроса позволяет повторно использовать ресайз.
+     */
+    public static function checkAnatomy(string $url, ?callable $model = null, ?FileCache $cache = null,
+        ?string $imagePart = null, int $frames = 0): array {
+        if ($frames > 1 || !VisionFormatter::isImageUrl($url)) return self::UNCHECKED;
+        if (str_starts_with($url, '/') && VisionFormatter::localImagePath($url, dirname(__DIR__, 2)) === null) {
+            return self::UNCHECKED;
+        }
+
+        try {
+            if ($imagePart === null && VisionFormatter::isLocalGif($url)) {
+                if (RequestDeadline::expired()) return self::UNCHECKED;
+                $imagePart = VisionFormatter::resolveForModel($url, $frames);
+                if ($frames > 1 || $imagePart === null) return self::UNCHECKED;
+            }
+            // Отдельный ключ в кеше описаний сохраняет их прежний формат и независимый TTL.
+            $cache ??= new FileCache('vision');
+            $config = ConfigManager::getInstance();
+            $providerKey = (string)$config->getOption('ai_vision_provider', 'routerai');
+            $modelName = trim((string)$config->getOption('ai_vision_check_model', '')) ?: self::DEFAULT_CHECK_MODEL;
+            $key = md5($url) . '_anatomy_b3_confirmed_' . md5($providerKey . '|' . $modelName);
+            $cached = $cache->get($key, self::CACHE_TTL);
+            if ($cached !== null && ($cached['checked'] ?? false) === true) return $cached;
+
+            if (RequestDeadline::expired()) return self::UNCHECKED;
+            $imagePart ??= $model !== null ? $url : VisionFormatter::resolveForModel($url, $frames);
+            if ($imagePart === null || $frames > 1 || RequestDeadline::expired()) return self::UNCHECKED;
+            $ask = $model !== null
+                ? static fn() => $model($imagePart, self::ANATOMY_PROMPT)
+                : static fn() => self::callModel($imagePart, self::ANATOMY_PROMPT, anatomyModel: $modelName, providerKey: $providerKey);
+            $result = self::anatomyPass($ask);
+            if ($result['gross']) {
+                // Независимый запрос: тот же снимок и промпт, без подсказки из первого ответа.
+                $result = self::anatomyPass($ask);
+                if (!$result['gross']) {
+                    $reason = $result['checked'] ? 'disagreement' : 'unavailable';
+                    error_log('VisionDescriber anatomy unconfirmed: ' . $reason);
+                    if (!$result['checked']) {
+                        // Первое наблюдение пригодно для выбора. Незавершённую пару не кешируем.
+                        return ['gross' => false, 'issues' => [], 'checked' => true];
+                    }
+                }
+            }
+            if ($result['checked']) $cache->set($key, $result);
+            return $result;
+        } catch (\Throwable $e) {
+            error_log('VisionDescriber anatomy: ' . get_class($e));
+            return self::UNCHECKED;
+        }
+    }
+
+    private static function anatomyPass(callable $ask): array {
+        if (RequestDeadline::expired()) return self::UNCHECKED;
+        try {
+            $reply = RequestDeadline::within(RequestDeadline::now() + self::ANATOMY_CALL_SECONDS, $ask);
+            return self::parseAnatomy($reply);
+        } catch (\Throwable $e) {
+            error_log('VisionDescriber anatomy: ' . get_class($e));
+            return self::UNCHECKED;
+        }
+    }
+
+    private static function parseAnatomy(?string $reply): array {
+        // Сохраняем различие между JSON-массивом [] и объектом {}, включая пустые.
+        $data = json_decode($reply ?? '');
+        if (!$data instanceof \stdClass || count(get_object_vars($data)) !== 2
+            || !is_bool($data->gross ?? null) || !is_array($data->issues ?? null)
+            || $data->gross !== ($data->issues !== [])) return self::UNCHECKED;
+        $issues = [];
+        foreach ($data->issues as $issue) {
+            if (!is_string($issue)) return self::UNCHECKED;
+            $issue = trim(preg_replace('/[\p{Z}\p{C}\s]+/u', ' ', $issue));
+            if ($issue === '') return self::UNCHECKED;
+            if (count($issues) < 4) $issues[] = mb_substr($issue, 0, 200);
+        }
+        return ['gross' => $data->gross, 'issues' => $issues, 'checked' => true];
     }
 
     /** Живой вызов vision-модели через существующие OpenAI-совместимые провайдеры. */
@@ -152,10 +265,12 @@ class VisionDescriber {
         return self::callModel($part, null, $frames, true);
     }
 
-    private static function callModel(string $imagePart, ?string $promptOverride = null, int $storyboardFrames = 0, bool $sticker = false): ?string {
+    private static function callModel(string $imagePart, ?string $promptOverride = null, int $storyboardFrames = 0, bool $sticker = false,
+        ?string $anatomyModel = null, ?string $providerKey = null): ?string {
         $c = ConfigManager::getInstance();
-        $providerKey = (string)$c->getOption('ai_vision_provider', 'routerai');
-        $modelName = (string)$c->getOption('ai_vision_model', 'google/gemma-3-27b-it');
+        $providerKey ??= (string)$c->getOption('ai_vision_provider', 'routerai');
+        $modelName = $anatomyModel ?? (string)$c->getOption('ai_vision_model', 'google/gemma-3-27b-it');
+        $anatomy = $anatomyModel !== null;
         // MLP-275: промпт помощника настраивается из дашборда (пустой = дефолт). MLP-337: явный промпт вызова — приоритетнее.
         $prompt = $promptOverride ?? (trim((string)$c->getOption('ai_vision_prompt', '')) ?: self::PROMPT);
         if ($storyboardFrames > 1) $prompt .= "\n" . VisionFormatter::animationHint($storyboardFrames);
@@ -164,13 +279,17 @@ class VisionDescriber {
         $proxy = (string)$c->getOption('ai_proxy_url', '');
         $proxy = (strpos($proxy, 'socks5') === 0) ? str_replace('socks5://', 'socks5h://', $proxy) : null;
 
+        // В исследовании B3 проверен с потолком 1536 токенов, включая reasoning.
+        $maxTokens = $anatomy ? min(1536, TokenBudget::fromConfig()) : null;
         $provider = null;
         if ($providerKey === 'routerai' && ($k = $c->getOption('ai_routerai_key', ''))) {
-            $provider = (new RouterAIProvider($k, $modelName, null))->withConfiguredReasoning();
+            $router = new RouterAIProvider($k, $modelName, null, $maxTokens);
+            $provider = $anatomyModel === self::DEFAULT_CHECK_MODEL
+                ? $router->withReasoningEffort('low') : $router->withConfiguredReasoning();
         } elseif ($providerKey === 'openrouter' && ($k = $c->getOption('ai_openrouter_key', ''))) {
-            $provider = new OpenRouterProvider($k, $modelName, $proxy);
+            $provider = new OpenRouterProvider($k, $modelName, $proxy, $maxTokens);
         } elseif ($providerKey === 'openai' && ($k = $c->getOption('ai_openai_key', ''))) {
-            $provider = new OpenAIProvider($k, $modelName, $c->getOption('ai_openai_base_url', 'https://api.openai.com/v1/chat/completions'), $proxy);
+            $provider = new OpenAIProvider($k, $modelName, $c->getOption('ai_openai_base_url', 'https://api.openai.com/v1/chat/completions'), $proxy, $maxTokens);
         }
         if ($provider === null) {
             error_log("VisionDescriber: провайдер '{$providerKey}' не настроен (нет ключа)");
@@ -187,20 +306,21 @@ class VisionDescriber {
         ]];
 
         $t0 = microtime(true);
-        $logRequest = $sticker ? ['task' => 'sticker_description'] : ['system' => $prompt, 'messages' => $messages];
+        $singleCall = $sticker || $anatomy;
+        $logRequest = $singleCall ? ['task' => $anatomy ? 'anatomy_check' : 'sticker_description'] : ['system' => $prompt, 'messages' => $messages];
         try {
-            $out = $sticker
+            $out = $singleCall
                 ? UsageMeter::within('vision', fn() => $provider->askChat($messages, $prompt))
                 : UsageMeter::ask('vision',$provider,$messages,$prompt);
         } catch (\Throwable $e) {
             $cut = $e instanceof TruncatedResponseException; // MLP-348: обрыв по потолку токенов
             LlmDebugLog::log('vision', $providerKey, $modelName, $logRequest,
-                $sticker ? null : ($cut ? $e->partial : $e->getMessage()), $cut ? 'truncated' : 'error',
-                (int)round((microtime(true) - $t0) * 1000), $sticker ? $e : null);
+                $singleCall ? null : ($cut ? $e->partial : $e->getMessage()), $cut ? 'truncated' : 'error',
+                (int)round((microtime(true) - $t0) * 1000), $singleCall ? $e : null);
             throw $e; // describe() выше сам решает, что делать со сбоем
         }
         LlmDebugLog::log('vision', $providerKey, $modelName, $logRequest,
-            $sticker ? null : (string)$out, 'ok', (int)round((microtime(true) - $t0) * 1000));
+            $singleCall ? null : (string)$out, 'ok', (int)round((microtime(true) - $t0) * 1000));
         return $out;
     }
 

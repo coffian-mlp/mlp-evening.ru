@@ -109,7 +109,9 @@ final class ChatKnowledge {
         return self::block(
             self::rulesBlock(self::rulesText()),
             self::rolesLine(is_array($users) ? $users : [], $ownerId, $botId),
-            self::drawingLine((new BotCommandManager())->getActive()) // MLP-351
+            self::drawingLine((new BotCommandManager())->getActive()),
+            'Если в описании картинки есть строка «Ошибки:», можешь по-доброму пошутить про эту деталь, особенно в нейроарте. '
+                . 'Например, пони с пятой ногой пригодится запасная подкова. К работам, нарисованным от руки, не придирайся. Не высмеивай автора.'
         );
     }
 

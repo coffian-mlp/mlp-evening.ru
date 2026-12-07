@@ -3,7 +3,7 @@
     function start(){
         var root=document.getElementById('llm-usage');if(!root)return;
         var rates=root.querySelector('#usage-rates'),status=root.querySelector('#usage-status');
-        var labels={chat:'Разговор',mention:'Упоминания',greeting:'Приветствия',cron_spontaneous:'Спонтанные реплики',utility:'Служебные запросы',memory:'Память',vision:'Зрение',image:'Изображения',announcement:'Анонсы',synopsis:'Резюме серий',search:'Поиск',other:'Другие'};
+        var labels={chat:'Разговор',mention:'Упоминания',greeting:'Приветствия',cron_spontaneous:'Спонтанные реплики',utility:'Служебные запросы',memory:'Память',vision:'Зрение',image:'Изображения',image_redraw:'Перерисовка рисунка',announcement:'Анонсы',synopsis:'Резюме серий',search:'Поиск',other:'Другие'};
         var commands={text:'текстовый ответ',schedule:'расписание',poll:'опрос',todo:'беклог',image:'рисунок',image_chat:'рисунок чата',memory_add:'запомнить',memory_show:'показать память',memory_forget:'забыть',reminder:'напоминание',recap:'пересказ',oc_set:'персонаж',ban:'бан',mute:'мут',unban:'разбан',playlist:'плейлист',attendance:'перерыв',command_interaction_reply:'продолжение диалога'};
         function cell(row,text){var td=document.createElement('td');td.textContent=text;row.appendChild(td);return td;}
         function number(value){return value===null?'—':Number(value).toLocaleString('ru-RU');}

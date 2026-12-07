@@ -64,6 +64,16 @@ $out = LyraArtist::applyTechnique($style, fakeConfig('|  |'));
 ok(strpos($out, '{technique}') === false, 'мусорный список не оставляет плейсхолдер в промпте');
 
 echo "\n== Утверждённые запасные значения MLP-462 ==\n";
+foreach ([false, true] as $edit) {
+    $prompt = LyraArtist::drawingPrompt('custom pastel. Subject:', 'a pony wearing a costume', $edit);
+    ok(str_contains($prompt, 'a pony wearing a costume') && ($edit
+        ? str_starts_with($prompt, 'Edit the provided image.')
+        : str_starts_with($prompt, 'custom pastel. Subject: a pony wearing a costume')), 'задание сохраняет сцену и выбранный стиль или режим правки');
+    foreach (['four legs with hooves', 'one head', 'one tail', 'unicorn', 'one horn', 'pegasus', 'two wings', 'alicorn', 'earth pony', 'robot', 'prosthesis', 'costume'] as $word) {
+        ok(str_contains($prompt, $word), 'памятка включает ' . $word);
+    }
+}
+
 $hasStyle = defined(LyraArtist::class . '::DEFAULT_STYLE_PROMPT');
 ok($hasStyle && hash('sha256', LyraArtist::DEFAULT_STYLE_PROMPT) === '35cd422fe6dd740528bc8788484c8f36d04853697f2419dc087da1847f34a97d',
     'запасной стиль дословно совпадает с утверждённым значением');
