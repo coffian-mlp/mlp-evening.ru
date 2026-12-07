@@ -5,7 +5,6 @@ const path=require('path');
 const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8479';
 const artifact=process.env.MLP_STREAM_STATUS_ARTIFACT||path.join(root,'docs/tests/MLP-479');
-const labels={live:'В эфире',degraded:'Сбой эфира',offline:'Эфира сейчас нет'};
 const html=(page,viewer)=>execFileSync('php',[path.join(__dirname,'mlp-479-stream-status-fixture.php'),page,viewer],{encoding:'utf8'});
 async function fixture(page,kind,viewer,state,options={}) {
   let calls=0;const errors=[],pageErrors=[];
@@ -40,11 +39,7 @@ for(const kind of ['main','internal'])for(const viewer of ['guest','user'])for(c
     await expect(badge).toHaveAttribute('href','/');
     const box=await badge.boundingBox();expect(Math.round(box.height)).toBe(32);
     const navFirst=page.locator('.site-nav > :first-child');await expect(navFirst).toHaveAttribute('data-stream-status-header','');
-    if(kind==='main') {
-      const row=page.locator('[data-stream-status-player]');await expect(row)[width<=768?'toBeHidden':'toBeVisible']();
-      await expect(row).toContainText(/поток идёт с \d\d:\d\d МСК/);
-      if(width>768){const bounds=await row.boundingBox();const video=await page.locator('.video-stage').boundingBox();expect(bounds.y+bounds.height).toBeLessThanOrEqual(video.y+1);}
-    }
+    await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
     fs.mkdirSync(artifact,{recursive:true});
     await page.screenshot({path:path.join(artifact,`${info.project.name}-${kind}-${viewer}-${theme}-${width}-live.png`),fullPage:true});
     for(const state of ['degraded','offline','unknown']) {
@@ -56,10 +51,7 @@ for(const kind of ['main','internal'])for(const viewer of ['guest','user'])for(c
       await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
       await expect(badge).toBeVisible();await expect(badge).toHaveAttribute('data-stream-status-state',state);
       if(state==='degraded')await expect(badge).toHaveAttribute('aria-label',/Сбой эфира/);
-      if(kind==='main') {
-        if(state==='unknown'||width<=768)await expect(page.locator('[data-stream-status-player]')).toBeHidden();
-        else await expect(page.locator('[data-stream-status-player]')).toContainText(labels[state]);
-      }
+      await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
       await page.screenshot({path:path.join(artifact,`${info.project.name}-${kind}-${viewer}-${theme}-${width}-${state}.png`),fullPage:true});
       if(width===375 && state==='degraded') {
         const logo=await page.locator(kind==='main'?'.header > a':'.logo-area').boundingBox();
@@ -106,7 +98,7 @@ for(const skew of [-300000,300000]) test(`MLP-479: device clock skew ${skew} pre
   const {errors}=await fixture(page,'main','guest','live',{ttl:2});
   const badge=page.locator('[data-stream-status-header]');
   await expect(badge).toBeVisible();
-  await expect(page.locator('[data-stream-status-player]')).toContainText(/поток идёт с \d\d:\d\d МСК/);
+  await expect(badge).toHaveAttribute('aria-label', /В эфире с \d\d:\d\d МСК/);
   await expect(badge).toHaveAttribute('data-stream-status-state','unknown',{timeout:4000});
   expect(errors).toEqual([]);
 });
@@ -118,7 +110,7 @@ test('MLP-479: real transport failure clears current status',async({page},info)=
   await page.route('**/api.php?action=stream_status',route=>route.abort('failed'));
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(badge).toHaveAttribute('data-stream-status-state','unknown');
-  await expect(page.locator('[data-stream-status-player]')).toBeHidden();
+  await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
   await expect.poll(()=>failures.length).toBe(1);
   const native=errors.filter(message=>/Failed to load resource: net::ERR_FAILED|NS_ERROR_FAILURE|NetworkError when attempting to fetch resource/.test(message));
   expect(errors.filter(message=>!native.includes(message))).toEqual([]);
@@ -138,7 +130,7 @@ test('MLP-479: hung request times out and clears live status',async({page})=>{
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect.poll(()=>pending).toBe(1);
   await page.clock.runFor(5001);
-  await expect(badge).toHaveAttribute('data-stream-status-state','unknown');await expect(page.locator('[data-stream-status-player]')).toBeHidden();
+  await expect(badge).toHaveAttribute('data-stream-status-state','unknown');await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
   await expect.poll(()=>failures.length).toBe(1);
   expect(errors).toEqual([]);
 });

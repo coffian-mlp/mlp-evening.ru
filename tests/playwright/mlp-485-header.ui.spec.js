@@ -46,6 +46,49 @@ async function geometry(page,width,height){
  if(result.panel.height){expect(result.panel.y).toBeGreaterThanOrEqual(result.chat.y);expect(result.panel.bottom).toBeLessThanOrEqual(result.input.y);}
 }
 test.use({serviceWorkers:'block'});
+for (const [width, height, dpr, scale] of [
+ [1920, 1080, 1, 100],
+ [1920, 920, 1, 100],
+ [1920, 830, 1, 150],
+ [1536, 720, 1.25, 150],
+ [2560, 960, 1, 100],
+]) {
+ test(`MLP-489 player fits below the header at ${width}x${height} (${scale}%)`, async ({browser}, info) => {
+  const context = await browser.newContext({viewport: {width, height}, deviceScaleFactor: dpr, serviceWorkers: 'block'});
+  try {
+   const page = await context.newPage();
+   await setup(page, 'offline');
+   await page.evaluate(fontScale => window.applyFontScale(fontScale), scale);
+   await page.evaluate(() => document.fonts.ready);
+   const bounds = await page.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const header = rect('.video-container .header');
+    const stage = rect('.video-stage');
+    const player = rect('.video-stage > .video-content');
+    return {
+     headerBottom: header.bottom,
+     logoBottom: rect('.video-container .header .site-logo').bottom,
+     menuBottom: rect('.video-container .site-nav').bottom,
+     stageTop: stage.top,
+     stageBottom: stage.bottom,
+     playerTop: player.top,
+     playerBottom: player.bottom,
+     videoColumnBottom: rect('.video-container').bottom,
+    };
+   });
+   await page.screenshot({path: info.outputPath('homepage.png'), animations: 'disabled'});
+   expect(bounds.stageTop, JSON.stringify(bounds)).toBeGreaterThanOrEqual(Math.max(bounds.headerBottom, bounds.logoBottom, bounds.menuBottom) - 1);
+   expect(bounds.stageBottom, JSON.stringify(bounds)).toBeLessThanOrEqual(bounds.videoColumnBottom + 1);
+   expect(Math.abs(bounds.playerTop - bounds.stageTop)).toBeLessThan(1);
+   expect(Math.abs(bounds.playerBottom - bounds.stageBottom)).toBeLessThan(1);
+   await geometry(page, width, height);
+   await expect(page.locator('.site-nav [data-stream-status-header]')).toHaveCount(1);
+   await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
+  } finally {
+   await context.close();
+  }
+ });
+}
 for(const state of ['live','degraded','offline','unknown'])for(const kind of ['main','internal'])test(`MLP-485 ${kind}: ${state} accessible indicator`,async({page})=>{
  const errors=await setup(page,state);
  if(kind==='internal')await page.goto(origin+'/privacy.php');
@@ -72,7 +115,7 @@ test('MLP-485 touch tooltip remains until outside tap',async({browser})=>{
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});const page=await context.newPage();
  const errors=await setup(page);const dot=page.locator('[data-stream-status-header]');
  await dot.tap();await expect(page.locator('[data-stream-status-tooltip]')).toBeVisible();await expect(page).toHaveURL(origin+'/');
- await expect(page.locator('[data-stream-status-player]')).toBeHidden();
+ await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
  await page.locator('.video-stage').tap();await expect(page.locator('[data-stream-status-tooltip]')).toBeHidden();
  await page.goto(origin+'/privacy.php');await page.locator('[data-stream-status-header]').tap();
  await expect(page.locator('[data-stream-status-tooltip]')).toBeVisible();await expect(page).toHaveURL(origin+'/privacy.php');
@@ -87,8 +130,7 @@ for(const [index,[width,height,dpr]]of sizes.entries())test(`MLP-485 layout and 
    if(!panel)await page.locator('[data-privacy-necessary]').click();
    await expect(page.locator('#privacy-panel'))[panel?'toBeVisible':'toBeHidden']();
    await geometry(page,width,height);
-   await expect(page.locator('[data-stream-status-player]'))[width<=768?'toBeHidden':'toBeVisible']();
-   if(width>768)await expect(page.locator('[data-stream-status-player]')).toContainText(state==='live'?'В эфире':state==='degraded'?'Сбой эфира':'Эфир закончился');
+   await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);
    const number=101+index*6+stateIndex*2+(panel?0:1);
    fs.mkdirSync(shotDir,{recursive:true});
    await page.screenshot({path:path.join(shotDir,`${info.project.name}-${number}-${width}x${height}-${state}-${panel?'privacy':'clear'}.png`),animations:'disabled'});

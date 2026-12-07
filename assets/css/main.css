@@ -91,7 +91,7 @@ body.dashboard-layout {
 
 /* Header */
 .header {
-    flex: 1; /* Занимает все свободное пространство сверху */
+    flex: 1 0 auto; /* Резервирует место под логотип и все строки меню */
     min-height: 60px;
     display: flex;
     align-items: center; /* Логотип по центру вертикально */
