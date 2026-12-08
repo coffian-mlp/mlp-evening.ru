@@ -943,10 +943,10 @@ body.dashboard-layout {
     .site-nav { display: none; }
     .site-header-burger { display: block; }
 }
-/* MLP-290: пункты «только шапка» в панели бургера живут лишь на мобиле —
-   на десктопе их показывает горизонталь, в сенобургере главной они дубли. */
+/* Пункты «только шапка» уже есть в панели бургера. Показываем их, когда
+   горизонтальное меню скрыто на телефоне или свёрнуто в колонке видео. */
 @media (min-width: 769px) {
-    .menu-only-mobile { display: none !important; }
+    .menu-only-mobile:not([data-menu-folded] *) { display: none !important; }
 }
 
 /* === Шапка страниц: базовые правила (MLP-260) ===

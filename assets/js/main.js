@@ -1369,7 +1369,7 @@ $(document).on('click', '.site-burger-parent, .site-nav-parent', function (e) {
 });
 
 function siteMenuCloseAll() {
-    document.querySelectorAll('.site-burger-panel:not([hidden]), .site-nav-dropdown:not([hidden])')
+    document.querySelectorAll('.site-burger-panel:not([hidden]), .site-nav-dropdown:not([hidden]), .header[data-menu-folded] .site-burger-children:not([hidden])')
         .forEach(function (p) { p.setAttribute('hidden', ''); });
     document.querySelectorAll('.site-burger-btn, .site-nav-parent, .site-burger-parent')
         .forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });

@@ -4,11 +4,33 @@
     const row = document.querySelector('.player-container');
     const column = row.querySelector('.video-container');
     const header = column.querySelector('.header');
+    const menu = header.querySelector('.site-nav-stream');
+    const burger = header.querySelector('.site-burger');
     const slot = column.querySelector('.video-stage-slot');
+
+    function fitMenu(inRow) {
+        // Measure the expanded menu in the original column. Neither the compact
+        // indicator nor the width handed to chat can change this decision.
+        let folded = false;
+        if (inRow) {
+            menu.setAttribute('data-measure-menu', '');
+            const right = header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+            folded = menu.getBoundingClientRect().right > right + 0.02;
+            menu.removeAttribute('data-measure-menu');
+        }
+        if (folded === header.hasAttribute('data-menu-folded')) return;
+        const focus = document.activeElement;
+        header.toggleAttribute('data-menu-folded', folded);
+        if (header.contains(focus) && !focus.getClientRects().length) {
+            header.querySelector('.site-burger-btn')?.focus({preventScroll: true});
+        }
+    }
 
     function measureColumns() {
         row.removeAttribute('data-fit-columns');
-        if (getComputedStyle(row).flexDirection !== 'row') return;
+        const inRow = getComputedStyle(row).flexDirection === 'row';
+        fitMenu(inRow);
+        if (!inRow) return;
 
         const original = slot.getBoundingClientRect();
         const target = original.height * 16 / 9;
@@ -47,6 +69,11 @@
         const atBottom = messages && (firstShow ||
             messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 2);
         measureColumns();
+        if (header.hasAttribute('data-menu-folded') && burger) {
+            // The header can grow or shrink with the stage. Keep even the last
+            // item of an open panel reachable in the remaining viewport.
+            burger.style.setProperty('--burger-bottom', burger.getBoundingClientRect().bottom + 'px');
+        }
         if (atBottom) {
             messages.scrollTop = messages.scrollHeight;
             // Record this programmatic position before another layout change.
@@ -65,7 +92,6 @@
     function prepareHeader() {
         if (getComputedStyle(row).visibility !== 'hidden') return showColumns();
 
-        const menu = header.querySelector('.site-nav');
         const links = header.querySelectorAll('.site-nav-link');
         const text = menu?.textContent || '';
         const fonts = new Set(Array.from(links, link => {
@@ -119,5 +145,9 @@
     for (const item of header.querySelectorAll('.site-logo, .site-burger-btn, .site-nav > *')) {
         observer.observe(item);
     }
+    // A profile scale change also needs a measurement when every link is hidden.
+    new MutationObserver(scheduleFit).observe(document.documentElement, {
+        attributes: true, attributeFilter: ['style', 'class'],
+    });
     document.fonts?.addEventListener('loadingdone', scheduleFit);
 })();

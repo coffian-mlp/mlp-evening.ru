@@ -122,6 +122,21 @@ button, input, textarea, select { accent-color: var(--primary-color); }
 }
 .video-container .header > .theme-picker { order: 4; margin-left: auto; }
 .video-container .header .site-nav-stream { min-width: max-content; flex-wrap: nowrap; flex-shrink: 0; }
+.video-container .header[data-menu-folded] .site-nav-stream:not([data-measure-menu]) {
+    flex-basis: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.header[data-menu-folded] .site-nav-stream:not([data-measure-menu]) > :not([data-stream-status-header]) {
+    display: none;
+}
+.header[data-menu-folded] .site-burger-panel {
+    max-height: calc(100dvh - var(--burger-bottom) - 16px);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+.header[data-menu-folded] .site-burger-children[hidden] { display: none; }
 .header { color: var(--text-main); }
 .site-nav { padding: 6px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bar-surface); flex: 0 1 auto; }
 .site-nav-link, .video-container .header .site-nav-stream .site-nav-link,

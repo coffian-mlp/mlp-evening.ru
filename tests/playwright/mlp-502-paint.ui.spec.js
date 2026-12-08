@@ -31,7 +31,9 @@ function observePaint(scale) {
         }
         return bounds;
     };
-    const observation = window.homePaint = {rects, shifts: [], first: null};
+    const visibleMenuItems = () => Array.from(document.querySelectorAll('.site-nav-stream .site-nav-link'))
+        .filter(item => item.getClientRects().length).map(item => item.textContent.trim());
+    const observation = window.homePaint = {rects, visibleMenuItems, shifts: [], first: null};
     if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
         new PerformanceObserver(list => {
             for (const entry of list.getEntries()) {
@@ -50,6 +52,7 @@ function observePaint(scale) {
         const boxes = rects();
         if (!boxes) return requestAnimationFrame(() => channel.port2.postMessage(0));
         observation.first = boxes;
+        observation.firstMenuItems = visibleMenuItems();
         observation.firstTime = performance.now();
         observation.fontStatus = document.fonts.status;
         channel.port1.close();
@@ -65,6 +68,7 @@ async function coldLoad(browser, [width, height], scale, delay = 0) {
     try {
         const page = await context.newPage();
         await page.addInitScript(observePaint, scale);
+        await page.routeWebSocket('**/*', () => {});
         await page.route('**/*', async route => {
             const url = new URL(route.request().url());
             if (url.origin !== origin) return route.fulfill({status: 204});
@@ -82,11 +86,11 @@ async function coldLoad(browser, [width, height], scale, delay = 0) {
         // Include the first asynchronous chat history, consent panel and CSS transitions.
         await page.waitForTimeout(900);
         return await page.evaluate(() => {
-            const {first, rects, shifts, fontStatus, firstTime} = window.homePaint;
+            const {first, rects, shifts, fontStatus, firstTime, firstMenuItems, visibleMenuItems} = window.homePaint;
             return {
                 viewport: [innerWidth, innerHeight], scale: window.currentUserFontScale,
                 fontSize: parseFloat(getComputedStyle(document.documentElement).fontSize),
-                first, final: rects(), fontStatus, firstTime,
+                first, final: rects(), fontStatus, firstTime, firstMenuItems, finalMenuItems: visibleMenuItems(),
                 firstContentfulPaint: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
                 sum: PerformanceObserver.supportedEntryTypes.includes('layout-shift') ?
                     shifts.reduce((total, entry) => total + entry.value, 0) : null,
@@ -137,6 +141,16 @@ test('MLP-502: cold first-frame geometry and guest layout shifts', async ({brows
 test('MLP-502: late header assets preserve first-frame geometry', async ({browser}) => {
     const sample = await coldLoad(browser, [1536, 760], 150, 500);
     expectStableGeometry(sample, 'delayed header assets');
+});
+
+test('MLP-506: menu and column geometry are final on the first visible frame', async ({browser}) => {
+    test.setTimeout(90000);
+    for (const [viewport, scale, collapsed] of [[[800, 700], 100, true], [[784, 360], 150, true], [[1920, 945], 100, false]]) {
+        const sample = await coldLoad(browser, viewport, scale, 400);
+        expect(sample.firstMenuItems).toEqual(sample.finalMenuItems);
+        expect(sample.finalMenuItems.length === 0).toBe(collapsed);
+        expectStableGeometry(sample, viewport.join('×') + ' at ' + scale + '%');
+    }
 });
 
 test('MLP-502: no-script desktop keeps the original visible player and chat', async ({browser}) => {
