@@ -422,9 +422,62 @@ $(document).ready(function() {
     // Initialize UI immediately
     updateNotificationUI();
     
-    // Auto-scroll helper
+    // Remember the last pinned offset. A layout change can increase the
+    // scroll range without moving the reader, even before 'scroll' fires.
+    let followingLatest = true;
+    let pinnedTop = 0;
+    function followLatest(enabled) {
+        followingLatest = enabled;
+        // Native scroll anchoring can otherwise move the offset when a row
+        // above the viewport grows, just as another row below it expands.
+        chatMessages.style.overflowAnchor = enabled ? 'none' : '';
+    }
     function scrollToBottom() {
+        followLatest(true);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        pinnedTop = chatMessages.scrollTop;
+    }
+
+    function updateFollowing() {
+        const top = chatMessages.scrollTop;
+        const gap = chatMessages.scrollHeight - chatMessages.clientHeight - top;
+        if (gap <= 2) {
+            followLatest(true);
+            pinnedTop = top;
+        } else if (top !== pinnedTop) {
+            followLatest(false);
+        }
+    }
+
+    function keepLatestVisible() {
+        updateFollowing();
+        if (followingLatest) scrollToBottom();
+    }
+
+    if (chatMessages) {
+        chatMessages.addEventListener('chatpinned', updateFollowing);
+        chatMessages.addEventListener('load', keepLatestVisible, true);
+        chatMessages.addEventListener('scroll', updateFollowing, {passive: true});
+    }
+
+    if (chatMessages && window.ResizeObserver) {
+        // Both the viewport and individual rows can change size after layout
+        // (wrapped controls, fonts, images, or an asynchronously mounted poll).
+        const sizes = new ResizeObserver(keepLatestVisible);
+        sizes.observe(chatMessages);
+        for (const row of chatMessages.children) sizes.observe(row, {box: 'border-box'});
+        new MutationObserver(records => {
+            for (const record of records) {
+                if (record.target !== chatMessages) continue;
+                for (const row of record.removedNodes) {
+                    if (row.nodeType === 1) sizes.unobserve(row);
+                }
+                for (const row of record.addedNodes) {
+                    if (row.nodeType === 1) sizes.observe(row, {box: 'border-box'});
+                }
+            }
+            keepLatestVisible();
+        }).observe(chatMessages.parentElement, {childList: true, subtree: true});
     }
 
     // Connection Instances
@@ -777,29 +830,6 @@ $(document).ready(function() {
         // Scroll only if near bottom OR if I sent the message
         if (isNearBottom || isMyMessage) {
             scrollToBottom();
-        }
-        
-        // Wait for images to load then scroll again (if allowed)
-        const images = div.querySelectorAll('img');
-        if (images.length > 0) {
-            let loaded = 0;
-            const total = images.length;
-            const onImgLoad = () => {
-                loaded++;
-                // Scroll on every image load only if we decided to scroll
-                if (isNearBottom || isMyMessage) {
-                    scrollToBottom(); 
-                }
-            };
-            
-            images.forEach(img => {
-                if (img.complete) {
-                    onImgLoad();
-                } else {
-                    img.addEventListener('load', onImgLoad);
-                    img.addEventListener('error', onImgLoad); // Handle error too so we don't hang
-                }
-            });
         }
     }
 

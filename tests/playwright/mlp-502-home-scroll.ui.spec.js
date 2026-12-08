@@ -138,16 +138,13 @@ async function checkHome(browser, origin, fixture, viewport, delay, live) {
             await expect.poll(async () => {
                 await page.mouse.wheel(0, -600);
                 return distance();
-            }).toBeGreaterThan(600);
+            }, {intervals: [100]}).toBeGreaterThan(600);
             result.beforeRefit = await distance();
             await page.evaluate(() => new Promise(resolve => {
-                const row = document.querySelector('.player-container');
-                const observer = new MutationObserver(() => {
-                    observer.disconnect();
-                    resolve();
-                });
-                observer.observe(row, {attributes: true, attributeFilter: ['data-fit-columns']});
+                // A width-limited video keeps the ordinary columns, so a completed
+                // fit need not mutate data-fit-columns. Wait past its animation frame.
                 document.fonts.dispatchEvent(new Event('loadingdone'));
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
             }));
             result.afterRefit = await distance();
             expect(result.afterRefit, 'reader remains in history after refit').toBeGreaterThan(2);

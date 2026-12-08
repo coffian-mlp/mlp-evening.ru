@@ -47,7 +47,11 @@
         const atBottom = messages && (firstShow ||
             messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 2);
         measureColumns();
-        if (atBottom) messages.scrollTop = messages.scrollHeight;
+        if (atBottom) {
+            messages.scrollTop = messages.scrollHeight;
+            // Record this programmatic position before another layout change.
+            messages.dispatchEvent(new Event('chatpinned'));
+        }
     }
 
     // A webfont swap can change the number of menu lines. Prepare just the

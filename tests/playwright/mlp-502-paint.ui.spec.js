@@ -19,7 +19,10 @@ function observePaint(scale) {
     localStorage.setItem('mlp.theme', 'luna');
     const rects = () => {
         const bounds = {};
-        for (const selector of ['.video-container', '.video-stage', '.chat-container']) {
+        for (const selector of [
+            '.video-container', '.video-stage', '.chat-container', '.video-container .header',
+            '.video-container .site-logo', '.video-container .site-nav', '.video-container .site-burger-btn',
+        ]) {
             const element = document.querySelector(selector);
             if (!element || !element.checkVisibility({opacityProperty: true, visibilityProperty: true})) return null;
             const {x, y, width, height} = element.getBoundingClientRect();

@@ -85,6 +85,7 @@ async function measure(page, width, height, scale) {
             stage: box(column.querySelector('.video-stage')), chat: box(chat),
             player: box(column.querySelector('.video-content')), overlay: box(column.querySelector('.stream-emotions')),
             logo: box(header.querySelector('.site-logo')), nav: box(header.querySelector('.site-nav')),
+            headerPaddingRight: parseFloat(getComputedStyle(header).paddingRight),
         });
         const current = bounds();
         const panel = document.querySelector('#privacy-panel');
@@ -139,7 +140,7 @@ function checkGeometry({current: c, before: b, narrower: n}, width, height, stat
     expect(left).toBeGreaterThanOrEqual(-1);
     expect(left).toBeLessThanOrEqual(b.stage[0] - b.column[0] + 1);
     if (left > 1) {
-        const navOutside = right(n.nav) > right(n.column) - 10 + 1;
+        const navOutside = right(n.nav) > right(n.column) - n.headerPaddingRight + 1;
         expect(n.header[3] > b.header[3] + 1 || n.stage[2] < b.stage[2] - 1 || navOutside,
             'remaining side margins must be necessary for the original header or player').toBe(true);
     }

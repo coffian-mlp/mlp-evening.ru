@@ -98,7 +98,9 @@ body.dashboard-layout {
 @media (width > 1024px), (width > 768px) and (orientation: landscape) {
     .player-container[data-await-header] { visibility: hidden; }
     .player-container[data-fit-columns] { justify-content: center; }
-    .player-container[data-fit-columns] .video-container { flex: 0 0 var(--video-column-width); }
+    /* A resize can paint before the next measurement. Let the video yield
+       to the current chat minimum while the stored width is still stale. */
+    .player-container[data-fit-columns] .video-container { flex: 0 1 var(--video-column-width); }
     .player-container[data-fit-columns] .chat-container { max-width: 640px; }
 }
 
@@ -871,7 +873,7 @@ body.dashboard-layout {
 }
 
 /* === Меню сайта (MLP-259): шапка + сенобургер === */
-.site-nav { display: flex; gap: 4px; align-items: center; flex: 1; }
+.site-nav { --nav-gap: 4px; display: flex; gap: var(--nav-gap); align-items: center; flex: 1; }
 .site-nav-link {
     padding: 6px 13px; border-radius: 8px; font-size: 0.93em; color: #b9aecb;
     text-decoration: none; background: none; border: none; cursor: pointer;

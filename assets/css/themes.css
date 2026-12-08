@@ -83,16 +83,24 @@ body { background-image: none; background-color: transparent; }
 a { color: var(--accent-color); }
 button, input, textarea, select { accent-color: var(--primary-color); }
 :focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
-.site-logo { display: block; line-height: 0; }
+/* The first grid item exports its bottom edge as the logo's flex baseline.
+   The stock lettering is centered at y=262 (Luna) or 264 (Celestia) of 462. */
+.site-logo { display: grid; line-height: 0; }
+.site-logo .logo, .site-logo::before { grid-area: 1 / 1; }
+.site-logo::before { content: ""; align-self: start; height: calc(100% * 262 / 462); }
+[data-theme="celestia"] .site-logo::before { height: calc(100% * 264 / 462); }
+[data-theme="luna"] .site-logo:has(.theme-logo-luna[data-custom-logo])::before,
+[data-theme="celestia"] .site-logo:has(.theme-logo-celestia[data-custom-logo])::before { height: 50%; }
 .site-logo .logo { width: 100%; height: auto; object-fit: contain; display: block; }
 .site-logo .theme-logo-celestia { display: none; }
 [data-theme="celestia"] .site-logo .theme-logo-luna { display: none; }
 [data-theme="celestia"] .site-logo .theme-logo-celestia { display: block; }
 .video-container .header > a { width: clamp(180px, 28vw, 430px); }
 .main-header .logo-area { width: clamp(180px, 24vw, 330px); }
+.main-header .logo-area > a { display: block; }
 .main-header .site-logo .logo { max-height: none; height: auto; }
 .theme-switch {
-    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
     width: 36px; height: 36px; padding: 0; border-radius: 10px;
     background: var(--bar-surface); color: var(--text-main); border: 1px solid var(--border-color);
     cursor: pointer; font: inherit; font-size: 19px; line-height: 1;
@@ -260,7 +268,19 @@ select option, .select-items { color: var(--text-main); background: var(--panel-
 }
 
 /* Keep navigation together: the whole panel wraps below the logo when needed. */
-.video-container .header, .main-header .header-content { flex-wrap: wrap; }
+.video-container .header, .main-header .header-content {
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-content: center;
+}
+/* The empty first item gives each control a baseline at its center.
+   Cancel its flex gap so the menu keeps its original wrapping width. */
+.site-nav::before { content: ""; align-self: center; margin-inline-end: calc(-1 * var(--nav-gap)); }
+.theme-switch::before { content: ""; }
+:is(.video-container .header, .main-header) .site-burger { display: grid; }
+.site-burger::before, .site-burger-btn { grid-area: 1 / 1; }
+:is(.video-container .header, .main-header) .site-burger::before { content: ""; align-self: center; }
+.main-header .user-area { align-self: center; }
 .site-nav { flex-wrap: nowrap; flex-shrink: 0; }
 /* Portrait tablets use the same stacked player/chat layout as phones. */
 @media (max-width: 768px), (max-width: 1024px) and (orientation: portrait) {
@@ -288,4 +308,13 @@ select option, .select-items { color: var(--text-main); background: var(--panel-
 @media (min-width: 769px) and (max-width: 1100px) {
     .font-scaled-up .main-header .site-nav { order: 3; flex-basis: 100%; min-width: 0; max-width: 100%; }
     .font-scaled-up .main-header .site-nav-link { padding-left: clamp(0px, calc(13px - (var(--font-scale, 1) - 1) * 24px), 13px); padding-right: clamp(0px, calc(13px - (var(--font-scale, 1) - 1) * 24px), 13px); }
+}
+
+/* Compact only pointer-driven desktops with side-by-side video and chat.
+   The height limit reaches the original 430px logo at a 1000px viewport. */
+@media (pointer: fine) and (width > 1024px), (pointer: fine) and (width > 768px) and (orientation: landscape) {
+    .video-container .header > a {
+        width: min(clamp(180px, 28vw, 430px), clamp(204px, calc(315dvh - 2720px), 430px));
+    }
+    .video-container .header { padding-inline: clamp(4px, calc(8dvh - 70px), 10px); }
 }
