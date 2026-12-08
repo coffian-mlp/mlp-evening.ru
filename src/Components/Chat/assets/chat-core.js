@@ -167,41 +167,36 @@ $(document).ready(function() {
         renderReactionsDOM(container, reactions, myReactions);
     }
 
-    function renderReactionsDOM(container, reactions, myReactions) {
-        container.empty();
-        
-        // Add Reaction Items
+    function reactionItemsHtml(reactions, myReactions) {
+        let html = '';
         for (const [type, data] of Object.entries(reactions)) {
-            let count = 0;
-            let users = '';
-            
-            if (typeof data === 'object' && data !== null) {
-                count = data.count || 0;
-                users = data.users || '';
-            } else {
-                count = parseInt(data);
-                users = '';
-            }
+            const count = typeof data === 'object' && data !== null ? data.count : parseInt(data, 10);
+            if (!(count > 0)) continue;
 
-            if (count > 0) {
-                const isActive = myReactions.includes(type);
-                // Store raw user data in attribute for custom tooltip
-                const usersAttr = users ? `data-users="${escapeHtml(users)}"` : '';
-                
-                // Removed title attribute to prevent default browser tooltip
-                const btn = $(`<div class="reaction-item ${isActive ? 'active' : ''}" data-reaction="${type}" ${usersAttr}>
-                    ${REACTION_ICONS[type] || type} <span class="reaction-count">${count}</span>
-                </div>`);
-                container.append(btn);
-            }
+            const active = myReactions.includes(type);
+            const users = data?.users ? ` data-users="${escapeHtml(data.users)}"` : '';
+            html += `<button type="button" class="reaction-item${active ? ' active' : ''}"
+                data-reaction="${escapeHtml(type)}" aria-pressed="${active}"${users}>
+                ${escapeHtml(REACTION_ICONS[type] || type)} <span class="reaction-count">${escapeHtml(count)}</span>
+            </button>`;
         }
-        
+        return html;
+    }
+
+    function renderReactionsDOM(container, reactions, myReactions) {
+        const focused = container.find('.reaction-item:focus').attr('data-reaction');
+        container.html(reactionItemsHtml(reactions, myReactions));
+
         // Add "Gray Thumb" Button (Trigger)
         // Using a DIV instead of BUTTON to allow valid nesting of the picker
         const addBtn = $('<div class="add-reaction-btn" role="button" tabindex="0" aria-label="Добавить реакцию" aria-expanded="false" title="Нравится (или выбери другое)">' +
             '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.11 7 8.5V21h14c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-1.91l-.01-.01L23 10z"/></svg>' +
             '</div>');
         container.append(addBtn);
+        if (focused) {
+            const next = container.find('.reaction-item').toArray().find(item => item.dataset.reaction === focused);
+            (next || addBtn[0]).focus({preventScroll: true});
+        }
     }
 
     const reactionHover = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -714,33 +709,7 @@ $(document).ready(function() {
 
         // Reactions HTML
         let reactionsHtml = '<div class="message-reactions">';
-        const reactions = data.reactions || {};
-        const myReactions = data.my_reactions || [];
-        
-        for (const [type, data] of Object.entries(reactions)) {
-            let count = 0;
-            let users = '';
-            
-            if (typeof data === 'object' && data !== null) {
-                count = data.count || 0;
-                users = data.users || '';
-            } else {
-                count = parseInt(data);
-                users = '';
-            }
-
-            if (count > 0) {
-                const isActive = myReactions.includes(type);
-                // Store raw user data in attribute for custom tooltip
-                const usersAttr = users ? `data-users="${escapeHtml(users)}"` : '';
-                const icon = REACTION_ICONS[type] || type;
-                
-                // Removed title attribute completely
-                reactionsHtml += `<div class="reaction-item ${isActive ? 'active' : ''}" data-reaction="${type}" ${usersAttr}>
-                    ${icon} <span class="reaction-count">${count}</span>
-                </div>`;
-            }
-        }
+        reactionsHtml += reactionItemsHtml(data.reactions || {}, data.my_reactions || []);
         reactionsHtml += `<div class="add-reaction-btn" role="button" tabindex="0" aria-label="Добавить реакцию" aria-expanded="false" title="Нравится (или выбери другое)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.11 7 8.5V21h14c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-1.91l-.01-.01L23 10z"/></svg>
         </div></div>`;

@@ -31,6 +31,13 @@ test.describe('touch',()=>{
   await button.tap();await page.locator('.chat-welcome').click();await expect(message.locator('.reaction-picker')).toHaveCount(0);await expect(button).toHaveAttribute('aria-expanded','false');expect(sent).toBe(1);
   await message.locator('.reaction-item[data-reaction=poop]').tap();await expect(message.locator('.reaction-item[data-reaction=poop]')).toHaveCount(0);expect(sent).toBe(2);
   await page.reload({waitUntil:'domcontentloaded'});await button.tap();await expect(message.locator('.reaction-picker')).toBeVisible();expect(sent).toBe(2);
+  await message.getByRole('button', {name:'Какашка', exact:true}).tap();
+  const selected = message.getByRole('button', {name:'💩 1', pressed:true});
+  await expect(selected).toBeVisible();
+  expect(sent).toBe(3);
+  await selected.tap();
+  await expect(message.locator('.reaction-item[data-reaction=poop]')).toHaveCount(0);
+  expect(sent).toBe(4);
  });
 });
 test.describe('mouse and hybrid input',()=>{
@@ -44,6 +51,36 @@ test.describe('mouse and hybrid input',()=>{
   await page.keyboard.press('Escape');await expect(message.locator('.reaction-picker')).toHaveCount(0);await expect(button).toBeFocused();
   await button.press('Space');await message.getByRole('button',{name:'Клоун',exact:true}).press('Enter');await expect(message.locator('.reaction-item[data-reaction=clown]')).toHaveClass(/active/);expect(sent).toBe(2);
  });
+ for (const route of ['/', '/chat_popup.php']) {
+  test('MLP-505 ' + route + ' toggles a reaction once per click or key press', async ({page}) => {
+    const {message, button} = await open(page, route);
+    const badge = message.getByRole('button', {name:'👍 1', pressed:true});
+    let sent = 0;
+    page.on('request', request => {
+      if (request.postData()?.includes('action=toggle_reaction')) sent++;
+    });
+    for (const [index, key] of [null, 'Enter', 'Space'].entries()) {
+      await button.click();
+      await expect(badge).toHaveAttribute('type', 'button');
+      expect(sent).toBe(index * 2 + 1);
+
+      if (key) {
+        await page.mouse.move(0, 0);
+        await badge.focus();
+        await page.keyboard.press(key);
+      } else {
+        await badge.click();
+      }
+      await expect(message.locator('.reaction-item[data-reaction=like]')).toHaveCount(0);
+      if (key) {
+        await expect(button).toBeFocused();
+        await expect(button).toHaveCSS('opacity', '1');
+        await expect(button).toHaveCSS('outline-style', 'solid');
+      }
+      expect(sent).toBe(index * 2 + 2);
+    }
+  });
+ }
  test('MLP-424 a touch pointer on a mouse-capable device does not trigger the default like',async({page})=>{
   const {message,button}=await open(page,'/');let sent=0;page.on('request',r=>{if(r.postData()?.includes('action=toggle_reaction'))sent++;});
   await button.evaluate(el=>{el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));});

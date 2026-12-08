@@ -10,6 +10,7 @@ if(($argv[1]??'')==='setup'){
  foreach(['ai_bot_user_id','ai_reactions','ai_enabled','ai_reply_min_gap'] as $key)$s['options'][$key]=$config->getOption($key,null);
  $save($s);
  $s['userId']=$users->createUser($s['login'],$s['password'],'user','Batch Requester');$s['users'][]=$s['userId'];$save($s);
+ Domain\Privacy::setAccountConsent($s['userId'], true);
  $s['botId']=$users->createUser('it_mlp391_bot_'.bin2hex(random_bytes(6)),bin2hex(random_bytes(24)),'user','Batch Bot');$s['users'][]=$s['botId'];$save($s);
  $config->setOption('ai_bot_user_id',(string)$s['botId']);$config->setOption('ai_reactions','1');$config->setOption('ai_enabled','0');$config->setOption('ai_reply_min_gap','0');
  for($i=0;$i<10;$i++){
@@ -44,7 +45,15 @@ if(($argv[1]??'')==='setup'){
  echo "Worker fixture: ten real targets, clean reply, replay and disabled switch PASS\n";
 }elseif(($argv[1]??'')==='cleanup'){
  $s=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
- foreach($s['users'] as $id){$user=$users->getUserById($id);if(!$user||!str_starts_with($user['login'],'it_mlp391_'))throw new RuntimeException('Unexpected fixture owner');$stmt=$db->prepare('DELETE FROM chat_messages WHERE user_id=?');$stmt->bind_param('i',$id);$stmt->execute();$users->deleteUser($id);}
+ foreach ($s['users'] as $id) {
+  $user = $users->getUserById($id);
+  if (!$user || !str_starts_with($user['login'], 'it_mlp391_')) throw new RuntimeException('Unexpected fixture owner');
+  $stmt = $db->prepare('DELETE FROM chat_messages WHERE user_id=?');
+  $stmt->bind_param('i', $id);
+  $stmt->execute();
+  Domain\Privacy::stageErasure($id, []);
+  $users->deleteUser($id);
+ }
  if($s['job'])$db->query('DELETE FROM llm_jobs WHERE id='.(int)$s['job']);
  foreach($s['options'] as $key=>$value){if($value!==null)$config->setOption($key,(string)$value);else{$stmt=$db->prepare('DELETE FROM site_options WHERE key_name=?');$stmt->bind_param('s',$key);$stmt->execute();}}
  unlink($path);echo "Owned fixture removed and options restored\n";

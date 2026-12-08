@@ -294,6 +294,7 @@
     border: 1px solid rgba(255,255,255,0.1);
     box-shadow: 0 4px 15px rgba(0,0,0,0.5);
     border-radius: 6px;
+    margin: 0;
     padding: 5px 0;
     min-width: 150px;
     color: var(--text-main);
@@ -1093,6 +1094,9 @@
 }
 
 .reaction-item {
+    appearance: none;
+    margin: 0;
+    font: inherit;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1142,6 +1146,12 @@
     margin-left: 4px;
 }
 
+.add-reaction-btn:focus {
+    outline: 2px solid var(--focus-color);
+    outline-offset: 3px;
+}
+
+.add-reaction-btn:focus,
 .chat-message:hover .add-reaction-btn,
 .message-reactions:hover .add-reaction-btn,
 .add-reaction-btn.active,
