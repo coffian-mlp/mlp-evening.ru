@@ -859,28 +859,11 @@ $(document).ready(function() {
         document.documentElement.style.setProperty('--main-font', fontStack);
     };
 
-    // --- 7.5 Font Scale Logic ---
-    window.applyFontScale = function(scale) {
-        // Ensure scale is within bounds
-        scale = Math.min(Math.max((parseInt(scale, 10) || 100), 50), 150);
-        
-        // We set font-size on html. Assuming base is 100% (browser default).
-        // Using percentage allows user agent stylesheets to work normally.
-        document.documentElement.style.fontSize = scale + '%';
-        // Fluid headings use the same presentation scale as rem-based text.
-        document.documentElement.style.setProperty('--font-scale', scale / 100);
-        document.documentElement.classList.toggle('font-scaled-up', scale > 100);
-    };
-
     // Apply font on load if set globally (from PHP)
     if (window.currentUserFont) {
         applyUserFont(window.currentUserFont);
     }
     
-    // Apply font scale
-    if (window.currentUserFontScale) {
-        applyFontScale(window.currentUserFontScale);
-    }
     // Helper to soft-reload chat interface
     function reloadChatInterface() {
         $.post('/api.php', { 

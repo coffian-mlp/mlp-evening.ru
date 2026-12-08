@@ -76,13 +76,16 @@ for (const [width, height, dpr, scale] of [
      stageTop: stage.top,
      stageBottom: stage.bottom,
      stageWidth: stage.width,
-     stageCenter: stage.left + stage.width / 2,
+     stageLeft: stage.left,
+     stageRight: stage.right,
+     chat: rect('.chat-container').toJSON(),
      playerTop: player.top,
      playerBottom: player.bottom,
      playerWidth: player.width,
      columnBottom: column.bottom,
      columnWidth: column.width,
-     columnCenter: column.left + column.width / 2,
+     columnLeft: column.left,
+     columnRight: column.right,
     };
    });
    await page.screenshot({path: info.outputPath('homepage.png'), animations: 'disabled'});
@@ -94,7 +97,12 @@ for (const [width, height, dpr, scale] of [
    const availableHeight = bounds.columnBottom - bounds.headerBottom - bounds.headerMargin;
    expect(Math.abs(bounds.playerWidth - playerHeight * 16 / 9), JSON.stringify(bounds)).toBeLessThan(1);
    expect(Math.abs(bounds.stageWidth - Math.min(bounds.columnWidth, availableHeight * 16 / 9))).toBeLessThan(1);
-   expect(Math.abs(bounds.stageCenter - bounds.columnCenter)).toBeLessThan(1);
+   const leftField = bounds.stageLeft - bounds.columnLeft;
+   const rightField = bounds.columnRight - bounds.stageRight;
+   expect(Math.abs(leftField - rightField)).toBeLessThan(1);
+   expect(Math.abs(bounds.chat.left - bounds.columnRight - 12)).toBeLessThan(1);
+   expect(bounds.chat.width).toBeLessThanOrEqual(641);
+   if (width === 1920 && scale === 100) expect(leftField).toBeLessThan(1);
    await geometry(page, width, height);
    await expect(page.locator('.site-nav [data-stream-status-header]')).toHaveCount(1);
    await expect(page.locator('[data-stream-status-player]')).toHaveCount(0);

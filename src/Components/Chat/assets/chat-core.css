@@ -781,6 +781,11 @@
     font-family: 'Philosopher', sans-serif;
 }
 
+/* Keep the timestamp and jump link reachable beside an unbroken display name. */
+.player-container[data-fit-columns] .quote-author {
+    overflow-wrap: anywhere;
+}
+
 .quote-link-btn { 
     background: none; 
     border: none; 

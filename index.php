@@ -8,6 +8,12 @@ require_once __DIR__ . '/src/templates/header.php';
 ?>
 
 <div class="player-container">
+    <script>
+        // Set before parsing the columns. With scripting disabled the CSS layout is immediately available.
+        if (document.fonts && window.ResizeObserver) {
+            document.currentScript.parentElement.setAttribute('data-await-header', '');
+        }
+    </script>
     <div class="video-container">
         <div class="header">
             <?php $app->includeComponent('SiteMenu', 'stream'); // MLP-259/260: сенобургер + header-пункты справа от лого ?>
@@ -29,6 +35,7 @@ require_once __DIR__ . '/src/templates/header.php';
     ]);
     ?>
 </div>
+<script><?php readfile(__DIR__ . '/assets/js/player-columns.js'); ?></script>
 
 <?php 
 // Подключаем модальные окна (Auth & Profile)

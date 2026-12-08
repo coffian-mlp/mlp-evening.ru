@@ -74,6 +74,15 @@ $themeAssets = \Domain\SiteAppearance::assets();
             echo "window.currentUserFontScale = " . json_encode($uOpts['font_scale'] ?? 100) . ";\n";
         }
         ?>
+        // Match the profile before the header and the player enter layout.
+        window.applyFontScale = function (scale) {
+            scale = Math.min(Math.max(parseInt(scale, 10) || 100, 50), 150);
+            const root = document.documentElement;
+            root.style.fontSize = scale + '%';
+            root.style.setProperty('--font-scale', scale / 100);
+            root.classList.toggle('font-scaled-up', scale > 100);
+        };
+        if (window.currentUserFontScale) window.applyFontScale(window.currentUserFontScale);
     </script>
 </head>
 <body class="<?= $bodyClass ?? '' ?>">

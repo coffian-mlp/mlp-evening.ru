@@ -94,6 +94,14 @@ body.dashboard-layout {
     max-width: 450px;
 }
 
+/* The solver only activates when the legacy row leaves room beside the stage. */
+@media (width > 1024px), (width > 768px) and (orientation: landscape) {
+    .player-container[data-await-header] { visibility: hidden; }
+    .player-container[data-fit-columns] { justify-content: center; }
+    .player-container[data-fit-columns] .video-container { flex: 0 0 var(--video-column-width); }
+    .player-container[data-fit-columns] .chat-container { max-width: 640px; }
+}
+
 /* Header */
 .header {
     flex: 1 0 auto; /* Резервирует место под логотип и все строки меню */
