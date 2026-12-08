@@ -9,16 +9,27 @@ for (const mode of ['popup','embedded']) test(`MLP-380 full identity highlightin
   const u=f.users[0];
   const r=await page.request.post(BASE+'/api.php',{form:{action:'login',username:u.login,password:u.password}});expect((await r.json()).success).toBe(true);
   await page.goto(BASE+(mode==='popup'?'/chat_popup.php':'/'),{waitUntil:'domcontentloaded'});
+  // Фикстура создаёт аккаунт без согласия. Черновик доступен в режиме чтения.
+  const consent=page.locator('#account-consent-dialog');
+  await consent.getByRole('button',{name:'Пока только читать'}).click();
+  await expect(consent).toBeHidden();
   if (mode==='embedded') {const toggle=page.locator('#chat-toggle');if(await toggle.count()) await toggle.click();}
   await page.waitForFunction(()=>typeof window.reloadChatMessages==='function');
   await page.evaluate(()=>window.reloadChatMessages());
   const row=id=>page.locator(`.chat-message[data-id="${id}"]`);
   const mine=row(f.messages[0]);await expect(mine).toHaveClass(/message-mentioned/);
   await expect(mine.locator('.md-mention')).toHaveText('@Твайлайт Спаркл');
-  await mine.locator('.md-mention').click({force:true});await expect(page.locator('#chat-input')).toHaveValue(/@Твайлайт Спаркл/);
+  const input=page.locator('#chat-input');
+  await mine.locator('.md-mention').click();
+  await expect(input).toHaveValue('@Твайлайт Спаркл ');
   const other=row(f.messages[1]);await expect(other).not.toHaveClass(/message-mentioned/);
   await expect(other.locator('.md-mention')).toHaveText('@Hord-Tyan');
-  await page.locator('#chat-input').fill('');await other.locator('.md-mention').click({force:true});await expect(page.locator('#chat-input')).toHaveValue(/@Hord-Tyan/);
+  await input.fill('');
+  await other.locator('.md-mention').click();
+  await expect(input).toHaveValue('@Hord-Tyan ');
   await expect(row(f.messages[2]).locator('.md-mention')).toHaveCount(0);
-  await page.setViewportSize({width:390,height:844});await mine.locator('.md-mention').click({force:true});await expect(page.locator('#chat-input')).toHaveValue(/@Твайлайт Спаркл/);
+  await page.setViewportSize({width:390,height:844});
+  await input.fill('Черновик');
+  await mine.locator('.md-mention').click();
+  await expect(input).toHaveValue('Черновик @Твайлайт Спаркл ');
 });

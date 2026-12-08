@@ -13,7 +13,7 @@ async function prepare(page, admin = false, scale = 100) {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>'});
         if (url.pathname.startsWith('/live/')) return route.fulfill({body: 'synthetic idle media'});
-        if (url.pathname === '/chat_stream.php') return route.fulfill({contentType: 'text/event-stream', body: ': synthetic idle\n\n'});
+        if (url.pathname === '/chat_stream.php') return route.fulfill({contentType: 'text/event-stream', body: 'retry: 60000\n: synthetic idle\n\n'});
         if (url.pathname === '/api.php' && url.searchParams.get('action') === 'stream_status') {
             const now = Math.floor(Date.now() / 1000);
             return route.fulfill({json: {success: true, data: {source: 'self_hosted', state: 'live', observed_at: now, expires_at: now + 35, revision: now, live_since: now - 600, ended_at: null}}});
@@ -24,7 +24,9 @@ async function prepare(page, admin = false, scale = 100) {
     const csrf = (await login.text()).match(/meta name="csrf-token" content="([^"]+)"/)[1];
     const response = await page.request.post(origin + '/api.php', {form: {action: 'login', username: admin ? 'synthetic487admin' : 'synthetic487', password: 'Synthetic487!OnlyLocal', csrf_token: csrf}});
     expect((await response.json()).success).toBe(true);
-    expect((await (await page.request.post(origin + '/api.php', {form: {action: 'privacy_choices', analytics: '0', external_media: '0', csrf_token: csrf}})).json()).success).toBe(true);
+    const choices = await page.request.post(origin + '/api.php', {form: {action: 'privacy_choices', analytics: '0', external_media: '0', csrf_token: csrf}});
+    const consent = await choices.json();
+    expect(consent.success, consent.message).toBe(true);
     await setScale(page, scale, csrf);
     return {errors, csrf};
 }
@@ -42,7 +44,17 @@ async function settleAnimations(page) {
 }
 
 async function visit(page, url) {
-    await page.goto(origin + url);
+    if (url === '/profile.php') {
+        // Navigating away during profile initialization aborts get_user_socials.
+        const socials = page.waitForResponse(response =>
+            new URL(response.url()).pathname === '/api.php'
+            && new URLSearchParams(response.request().postData()).get('action') === 'get_user_socials');
+        const [response] = await Promise.all([socials, page.goto(origin + url)]);
+        expect(response.ok()).toBe(true);
+        expect((await response.json()).success).toBe(true);
+    } else {
+        await page.goto(origin + url);
+    }
     await page.evaluate(() => document.fonts.ready);
     // Controls animate font-size through transition:all after applyFontScale().
     await settleAnimations(page);

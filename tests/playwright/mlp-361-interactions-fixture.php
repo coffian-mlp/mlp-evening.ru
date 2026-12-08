@@ -47,12 +47,14 @@ if ($mode === 'setup') {
     $key = $argv[2] ?? '';
     if (!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D', $key)) throw new RuntimeException('Invalid fixture case');
     $login = 'it_user_mlp361_ui_' . bin2hex(random_bytes(6)); $password = bin2hex(random_bytes(24));
-    $owner = $users->createUser($login, $password, 'user', 'Refinement Fixture');
+    $nickname = 'Refinement ' . bin2hex(random_bytes(6));
+    $owner = $users->createUser($login, $password, 'user', $nickname);
+    Domain\Privacy::setAccountConsent($owner, true, false);
     $fixture['users'][] = $owner;
     $title = 'MLP364 isolated dragon Rarity ' . $key . '_' . bin2hex(random_bytes(4));
     $stmt = $db->prepare('INSERT INTO episode_list(TITLE,LENGTH) VALUES (?,1)'); $stmt->bind_param('s', $title); $stmt->execute();
     $target = (int)$db->insert_id; $fixture['episodes'][] = $target;
-    $fixture['cases'][$key] = ['login' => $login, 'password' => $password, 'userId' => $owner, 'targetId' => $target];
+    $fixture['cases'][$key] = ['login' => $login, 'password' => $password, 'userId' => $owner, 'nickname' => $nickname, 'targetId' => $target];
     $save($fixture); echo "Continuation user ready\n";
 } elseif ($mode === 'rating-targets') {
     $fixture=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
@@ -271,7 +273,8 @@ if ($mode === 'setup') {
     foreach ($fixture['users'] as $id) {
         $user = $users->getUserById($id);
         if (!$user || !str_starts_with($user['login'], 'it_user_mlp361_ui_')) throw new RuntimeException('Fixture owner mismatch');
-        foreach (['command_interactions' => 'owner_id', 'episode_wishes' => 'user_id', 'episode_wish_events' => 'user_id', 'episode_wish_locks' => 'user_id'] as $table => $column) {
+        $db->query('DELETE FROM privacy_choices WHERE token_hash IN (SELECT token_hash FROM privacy_browser_owners WHERE user_id=' . (int)$id . ')');
+        foreach (['privacy_browser_owners' => 'user_id', 'privacy_sessions' => 'user_id', 'privacy_account_choices' => 'user_id', 'command_interactions' => 'owner_id', 'episode_wishes' => 'user_id', 'episode_wish_events' => 'user_id', 'episode_wish_locks' => 'user_id', 'account_privacy' => 'user_id', 'privacy_consent_events' => 'user_id'] as $table => $column) {
             $db->query("DELETE FROM $table WHERE $column=" . (int)$id);
         }
         // Exact fixture authors only; no unrelated chat tail cleanup.

@@ -22,7 +22,7 @@ async function post(page, data) {
 }
 async function send(page, message, quotes = []) {
   const result = await post(page, { action: 'send_message', message, ...(quotes.length ? { quoted_msg_ids: quotes.join(',') } : {}) });
-  expect(result.success).toBeTruthy(); return result;
+  expect(result.success, result.message).toBeTruthy(); return result;
 }
 async function sendQuotedUI(page, message, messageId) {
   const bubble = page.locator(`.chat-message[data-id="${messageId}"]`);
@@ -37,6 +37,7 @@ async function actor(page, key, route = '/') {
   const user = JSON.parse(fs.readFileSync(path.join(repo, 'docs/private/mlp361-interactions-local.json'), 'utf8')).cases[key];
   const login = await (await page.request.post(BASE + '/api.php', { form: { action: 'login', username: user.login, password: user.password } })).json();
   expect(login.success).toBeTruthy(); await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
+  if (await page.locator('#privacy-panel').isVisible()) await page.locator('[data-privacy-necessary]').click();
   return { ...user, key };
 }
 async function proposal(page, f, query = 'самую первую серию') {
@@ -279,9 +280,12 @@ test('MLP-364 first appearance: plain quoted refinement reaches verified alterna
   expect(verifiedInput.candidates[0].reported_title).toBe('Mare in the Moon');
   expect(verifiedInput.candidates[0].canonical_title).toContain('Friendship Is Magic');
   const live=state.trace.findLast(r=>r.stage==='live'); const actionData=live.messages.find(m=>m.content.startsWith('[Контекст действия'));
-  expect(actionData.content).toContain(f.login);expect(actionData.content).toContain('Lyra first appears');
+  const action = JSON.parse(actionData.content.slice(actionData.content.indexOf('{')));
+  expect(action.recipient).toMatchObject({id:f.userId, login:f.login, nickname:f.nickname, allowed_mention:'@'+f.nickname});
+  expect(actionData.content).toContain('Lyra first appears');
   const bubble=page.locator(`.chat-message[data-id="${child.messageId}"]`);
-  await expect(bubble).toContainText('@'+f.login);await expect(bubble).toContainText('Я появляюсь уже в первой серии, но фоном.');
+  await expect(bubble.locator(`.md-mention[data-mention-user-id="${f.userId}"]`)).toHaveText('@'+f.nickname);
+  await expect(bubble).toContainText('Я появляюсь уже в первой серии, но фоном.');
   await expect(bubble).not.toContainText('@собеседник');await expect(bubble).not.toContainText('@друг');
   await refresh(page,child); await expect(choice(page,child).locator('[data-option-key^="episode_"]')).toHaveCount(1);
   fs.mkdirSync(path.join(repo,'docs/tests/MLP-364-followup/screenshots'),{recursive:true});

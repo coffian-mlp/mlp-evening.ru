@@ -137,11 +137,19 @@ test('guest choice survives real registration and is available after login on a 
         await expect(second.locator('#privacy-panel')).toBeHidden();await dialog(second);await expect(second.locator('#privacy-analytics')).not.toBeChecked();await expect(second.locator('#privacy-external')).not.toBeChecked();
     }finally{if(other)await other.close();if(fs.existsSync(state))fixture('cleanup');}
 });
-test('details page keeps the guest panel at the top of the window',async({page},info)=>{
-    await page.goto(base+'/privacy.php',{waitUntil:'load'});await expect(page.locator('#privacy-panel')).toBeVisible();
-    await expect.poll(async()=>Math.round((await page.locator('#privacy-panel').boundingBox()).y)).toBe(12);
-    await page.setViewportSize({width:390,height:844});await expect(page.locator('#privacy-panel')).toBeVisible();await page.waitForTimeout(100);
-    expect((await page.locator('#privacy-panel').boundingBox()).y).toBe(12);await page.screenshot({path:path.join(shots,info.project.name+'-details-top.png')});
+test('details page keeps the guest panel below the header on desktop and phone',async({page},info)=>{
+    await page.goto(base+'/privacy.php',{waitUntil:'load'});
+    const panel=page.locator('#privacy-panel');
+    for(const size of [{width:1920,height:1080},{width:390,height:844}]){
+        await page.setViewportSize(size);
+        await expect(panel).toBeVisible();
+        await expect(panel).toHaveCSS('position','fixed');
+        await expect.poll(()=>panel.evaluate(el=>{
+            const header=document.querySelector('.main-header').getBoundingClientRect();
+            return Math.abs(el.getBoundingClientRect().top-(header.bottom+12));
+        })).toBeLessThanOrEqual(1);
+    }
+    await page.screenshot({path:path.join(shots,info.project.name+'-details-top.png')});
 });
 test('SSE remains readable before consent and after withdrawal',async({page})=>{
     try{

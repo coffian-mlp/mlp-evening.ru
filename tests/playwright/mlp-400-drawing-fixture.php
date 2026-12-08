@@ -36,6 +36,16 @@ if($action==='setup'){
  $s=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
  $r=$db->query('SELECT id,payload FROM llm_jobs WHERE id>'.(int)$s['beforeJob']." AND status='pending'");
  while($row=$r->fetch_assoc()){$data=json_decode($row['payload'],true);if((int)($data['user_id']??0)!==$s['owner']||!isset($data['drawing_chat_window']))continue;$data['drawing_chat_window']['until']=time();$json=json_encode($data,JSON_THROW_ON_ERROR);$q=$db->prepare('UPDATE llm_jobs SET payload=?,run_after=UTC_TIMESTAMP() WHERE id=?');$q->bind_param('si',$json,$row['id']);$q->execute();}
+}elseif($action==='conversation-after-drawing'){
+ $s=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
+ // The fixture supplied the greeting in setup. A login also enqueues its delivery.
+ $stmt=$db->prepare("SELECT id FROM llm_jobs WHERE id>? AND type='greeting' AND status='pending' AND JSON_EXTRACT(payload,'$.user_id')=?");
+ $stmt->bind_param('ii',$s['beforeJob'],$s['owner']);$stmt->execute();
+ (new LLM\JobQueue())->complete(array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC),'id'));
+ $chat=new Domain\ChatManager();
+ for($i=1;$i<=12;$i++){
+  $chat->addMessage($s['other'],'Drawing Other','Обсуждение рисунка, сообщение '.$i);
+ }
 }elseif($action==='auto'){
  $s=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);$cfg->setOption('bot_last_manual_draw','0');
  $command=null;foreach((new Domain\BotCommandManager())->getActive() as $row)if($row['handler_type']==='image_chat'){$command=$row;break;}

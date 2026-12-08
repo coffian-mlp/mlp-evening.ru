@@ -15,6 +15,19 @@ async function noOverflow(page, width) {
     expect(geometry.viewport).toBe(width);
 }
 
+async function scrollRightWithKeyboard(page, region) {
+    await region.focus();
+    await expect(region).toBeFocused();
+    const start = await region.evaluate(e => e.scrollLeft);
+    // Keep the key down until the browser processes a keyboard scroll frame.
+    await page.keyboard.down('ArrowRight');
+    try {
+        await expect.poll(() => region.evaluate(e => e.scrollLeft)).toBeGreaterThan(start);
+    } finally {
+        await page.keyboard.up('ArrowRight');
+    }
+}
+
 const fontSelectors = {
     '/': ['#chat-form button[type=submit]', '#chat-input', '.chat-toolbar button', '.chat-header .username', '.timestamp', '.chat-text', '.chat-theme-label', '.privacy-settings-link', '.stream-status-tooltip'],
     '/profile.php': ['.form-input[name=nickname]', '.select-selected', '.profile-tab-btn', '#ajax-profile-form button[type=submit]', '.btn-logout'],
@@ -25,7 +38,7 @@ const fontSelectors = {
     '/dashboard/': ['.form-input', '.select-selected', '.btn-primary', '.nav-tile .label', '.btn-logout'],
 };
 
-for (const width of [1440, 800, 360]) test(`MLP-487 typography baseline and 150% at ${width}`, async ({page}, info) => {
+for (const width of [1440, 800, 360]) test(`MLP-487 typography baseline and 150% at ${width}`, async ({page, browserName}, info) => {
     test.setTimeout(90000);
     await page.setViewportSize({width, height: 900});
     const {csrf, errors} = await prepare(page, true);
@@ -59,15 +72,20 @@ for (const width of [1440, 800, 360]) test(`MLP-487 typography baseline and 150%
     const beforeFile = file.replace('-fonts.json', '-before-fonts.json');
     if (baseline) fs.copyFileSync(file, beforeFile);
     else {
-        const before = fs.existsSync(beforeFile) ? JSON.parse(fs.readFileSync(beforeFile)) : {100: require('../fixtures/font_scale_100.json')[`${info.project.name}-${width}`]};
+        // The WebKit fixture comes from bd75892. For the submit, profile tab and
+        // logout buttons it records 12c84b0, which set 5rem/6 instead of
+        // WebKit's 11px default and changed the resulting button dimensions.
+        const expected = browserName !== 'webkit' && fs.existsSync(beforeFile)
+            ? JSON.parse(fs.readFileSync(beforeFile))[100]
+            : require('../fixtures/font_scale_100.json')[`${browserName}-ui-${width}`];
         for (const [url, rows] of Object.entries(measurements[100])) for (const [selector, normal] of Object.entries(rows)) {
             const label = `${url} ${selector}`;
-            expect(normal.font, label + ' unchanged at 100%').toBeCloseTo(before[100][url][selector].font, 2);
-            expect(normal.family, label).toBe(before[100][url][selector].family);
-            expect(normal.weight, label).toBe(before[100][url][selector].weight);
+            expect(normal.font, label + ' font at 100%').toBeCloseTo(expected[url][selector].font, 2);
+            expect(normal.family, label).toBe(expected[url][selector].family);
+            expect(normal.weight, label).toBe(expected[url][selector].weight);
             if (width === 1440 && ['/profile.php', 'system'].includes(url)) {
-                expect(normal.width, label + ' width at 100%').toBeCloseTo(before[100][url][selector].width, 1);
-                expect(normal.height, label + ' height at 100%').toBeCloseTo(before[100][url][selector].height, 1);
+                expect(normal.width, label + ' width at 100%').toBeCloseTo(expected[url][selector].width, 1);
+                expect(normal.height, label + ' height at 100%').toBeCloseTo(expected[url][selector].height, 1);
             }
             expect(measurements[150][url][selector].font, label + ' 150%').toBeCloseTo(normal.font * 1.5, 1);
         }
@@ -97,9 +115,7 @@ for (const width of [700, 760, 800]) for (const scale of [100, 150]) test(`MLP-4
             expect(metrics.tabindex).toBe(0);
             expect(metrics.label).toBeTruthy();
             if (metrics.scroll > metrics.client + 1) {
-                await region.focus();
-                await page.keyboard.press('ArrowRight');
-                await expect.poll(() => region.evaluate(e => e.scrollLeft)).toBeGreaterThan(0);
+                await scrollRightWithKeyboard(page, region);
             }
             evidence.push({target, ...metrics});
         }
@@ -112,9 +128,7 @@ for (const width of [700, 760, 800]) for (const scale of [100, 150]) test(`MLP-4
     await page.locator('.nav-tile[data-target="#tab-database"]').click();
     await noOverflow(page, width);
     const data = page.getByRole('region', {name: 'Данные таблицы', exact: true});
-    await data.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => data.evaluate(e => e.scrollLeft)).toBeGreaterThan(0);
+    await scrollRightWithKeyboard(page, data);
     fs.writeFileSync(path.join(output, `${info.project.name}-${width}-${scale}-dashboard.json`), JSON.stringify(evidence, null, 2));
     expect(errors).toEqual([]);
 });
@@ -199,10 +213,10 @@ test('MLP-487 desktop toolbar stays single row and header menu stays together', 
     expect(errors).toEqual([]);
 });
 
-test('MLP-487 numbered before and after screenshots', async ({browser}, info) => {
+test('MLP-487 numbered before and after screenshots', async ({browser, browserName}) => {
     test.setTimeout(240000);
-    const engine = info.project.name.replace('-ui', '');
-    const cases = require('../fixtures/font_scale_cases.json').filter(c => c.engine === engine);
+    const cases = require('../fixtures/font_scale_cases.json').filter(c => c.engine === browserName);
+    expect(cases.length, `Screenshot cases for ${browserName}`).toBeGreaterThan(0);
     for (const c of cases) {
         const context = await browser.newContext({viewport: {width: c.w, height: c.h}, deviceScaleFactor: c.dpr, isMobile: c.mobile, hasTouch: c.mobile, serviceWorkers: 'block'});
         const page = await context.newPage();

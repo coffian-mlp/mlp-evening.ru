@@ -37,8 +37,11 @@ test('chat drawing collects wishes for a minute, starts itself, and automatic dr
  fixture('advance');fixture('tick');await page.reload({waitUntil:'domcontentloaded'});
  expect(inspect().drawings).toHaveLength(1);await expect(page.locator('.command-interaction')).toHaveCount(0);
  await expect(page.locator(`.chat-message[data-id="${inspect().drawings[0]}"] .chat-img`)).toBeVisible();
+ fixture('conversation-after-drawing');
  fixture('auto');await page.reload({waitUntil:'domcontentloaded'});
- expect(inspect().drawings).toHaveLength(2);await expect(page.locator('.command-interaction')).toHaveCount(0);
+ const drawings=inspect().drawings;expect(drawings).toHaveLength(2);
+ await expect(page.locator(`.chat-message[data-id="${drawings[0]}"] .chat-img`)).toBeVisible();
+ await expect(page.locator('.command-interaction')).toHaveCount(0);
 });
 test('mention, reply and quote-jump highlights stay subtle in both themes',async({page},info)=>{
  const s=JSON.parse(fs.readFileSync(state,'utf8'));

@@ -394,5 +394,16 @@
     "kind": "dashboard-header-detail",
     "file": "screens/288-firefox-800x900-dpr1-font150-dashboard-header-detail.png",
     "mobile": false
+  },
+  {
+    "n": 289,
+    "engine": "webkit",
+    "w": 760,
+    "h": 900,
+    "dpr": 1,
+    "scale": 150,
+    "kind": "dashboard-stickers",
+    "file": "screens/289-webkit-760x900-dpr1-font150-dashboard-stickers.png",
+    "mobile": false
   }
 ]
