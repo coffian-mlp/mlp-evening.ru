@@ -1,38 +1,92 @@
-const { test, expect } = require('@playwright/test');
+const { test: base, expect } = require('@playwright/test');
+const http = require('node:http');
 const BASE = process.env.MLP_BASE_URL;
+
+// В WebKit setOffline прерывает fetch даже у страницы под управлением Service Worker.
+// Отдельный loopback-шлюз позволяет отключить источник после заполнения кеша.
+const test = base.extend({
+    site: async ({ browserName, context }, use) => {
+        base.skip(!BASE, 'MLP_BASE_URL required');
+        if (browserName !== 'webkit') {
+            try {
+                await use({ origin: BASE, disconnect: () => context.setOffline(true) });
+            } finally {
+                await context.setOffline(false);
+            }
+            return;
+        }
+
+        const upstream = new URL(BASE).origin;
+        const server = http.createServer();
+        await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+        const host = '127.0.0.1:' + server.address().port;
+        const pages = new Set(['/episodes.php', '/sw.js', '/manifest.json', '/favicon.png']);
+        const assetPath = /^\/(?:assets|src\/Components)\/[\w./-]+\.(?:css|js|png|webp|svg|woff2?)$/;
+        server.on('request', async (req, res) => {
+            try {
+                const url = new URL(req.url, upstream);
+                if (req.method !== 'GET' || req.headers.host !== host || url.origin !== upstream ||
+                    !(pages.has(url.pathname) || assetPath.test(url.pathname))) {
+                    res.writeHead(404).end();
+                    return;
+                }
+                const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+                const body = Buffer.from(await response.arrayBuffer());
+                res.writeHead(response.status, {
+                    'Content-Type': response.headers.get('content-type') || 'application/octet-stream',
+                    'Cache-Control': 'no-store',
+                }).end(body);
+            } catch {
+                res.writeHead(502).end();
+            }
+        });
+        const disconnect = async () => {
+            if (!server.listening) return;
+            const closed = new Promise(resolve => server.close(resolve));
+            server.closeAllConnections();
+            await closed;
+        };
+        try {
+            await use({ origin: 'http://' + host, disconnect });
+        } finally {
+            await disconnect();
+        }
+    },
+});
+
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-507 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, context }) => {
-    test.skip(!BASE, 'MLP_BASE_URL required');
-    await page.goto(BASE + '/manifest.json');
+test('MLP-507 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+    await page.goto(site.origin + '/manifest.json');
     await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0'); });
-    await page.goto(BASE + '/episodes.php');
+    await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp507');
     await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
-    await context.setOffline(true);
-    try {
-        const asset = await page.evaluate(async () => {
-            const response = await fetch('/assets/css/main.css');
-            return { status: response.status, length: (await response.text()).length };
-        });
-        expect(asset.status).toBe(200);
-        expect(asset.length).toBeGreaterThan(100);
-        const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());
-        expect(keywords).toContain('function wordForms(word)');
-        const reactions = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/script.js')).text());
-        expect(reactions).toContain('data-stream-reactions');
-        const reactionStyles = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/style.css')).text());
-        expect(reactionStyles).toContain('.stream-reaction-panel');
-        const themes = await page.evaluate(async () => {
-            const results = [];
-            for (const url of ['/assets/css/themes.css', '/assets/js/theme.js', '/assets/img/themes/luna-background.webp?v=20261209', '/assets/img/themes/celestia-background.webp?v=20261209', '/assets/img/themes/luna-logo.webp', '/assets/img/themes/celestia-logo.webp']) {
-                const response = await fetch(url);
-                results.push({url, status:response.status, length:(await response.arrayBuffer()).byteLength});
-            }
-            return results;
-        });
-        for (const asset of themes) { expect(asset.status, asset.url).toBe(200); expect(asset.length, asset.url).toBeGreaterThan(100); }
-    } finally { await context.setOffline(false); }
+    const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
+    expect(await probe()).toBe(200);
+    await site.disconnect();
+    expect(await probe()).toBeNull();
+    const asset = await page.evaluate(async () => {
+        const response = await fetch('/assets/css/main.css');
+        return { status: response.status, length: (await response.text()).length };
+    });
+    expect(asset.status).toBe(200);
+    expect(asset.length).toBeGreaterThan(100);
+    const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());
+    expect(keywords).toContain('function wordForms(word)');
+    const reactions = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/script.js')).text());
+    expect(reactions).toContain('data-stream-reactions');
+    const reactionStyles = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/style.css')).text());
+    expect(reactionStyles).toContain('.stream-reaction-panel');
+    const themes = await page.evaluate(async () => {
+        const results = [];
+        for (const url of ['/assets/css/themes.css', '/assets/js/theme.js', '/assets/img/themes/luna-background.webp?v=20261209', '/assets/img/themes/celestia-background.webp?v=20261209', '/assets/img/themes/luna-logo.webp', '/assets/img/themes/celestia-logo.webp']) {
+            const response = await fetch(url);
+            results.push({url, status:response.status, length:(await response.arrayBuffer()).byteLength});
+        }
+        return results;
+    });
+    for (const asset of themes) { expect(asset.status, asset.url).toBe(200); expect(asset.length, asset.url).toBeGreaterThan(100); }
 });

@@ -142,7 +142,17 @@ for(const theme of ['luna','celestia'])test('MLP-451 offline transparency follow
     };
     await idle();const previous=probes;await page.clock.fastForward(10500);await expect.poll(()=>probes).toBeGreaterThan(previous);await idle();await expect(player.locator('[data-stream-buffering]')).toBeHidden();
     const dir=path.join(root,'docs/tests/MLP-451');fs.mkdirSync(dir,{recursive:true});await page.screenshot({path:path.join(dir,info.project.name+'-'+theme+'-offline.png')});
-    await player.locator('[data-stream-volume]').focus();await player.locator('.stream-fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);await expect(player).toHaveCSS('background-color','rgb(0, 0, 0)');await expect(state).toHaveCSS('color','rgb(255, 255, 255)');await page.screenshot({path:path.join(dir,info.project.name+'-'+theme+'-fullscreen-offline.png')});await player.locator('.stream-fullscreen').click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await idle();
+    // Наведение на видео возвращает скрытую после ожидания панель в область плеера.
+    await player.hover();
+    const fullscreen = player.locator('.stream-fullscreen');
+    await fullscreen.click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('video-stage'))).toBe(true);
+    await expect(player).toHaveCSS('background-color','rgb(0, 0, 0)');
+    await expect(state).toHaveCSS('color','rgb(255, 255, 255)');
+    await page.screenshot({path:path.join(dir,info.project.name+'-'+theme+'-fullscreen-offline.png')});
+    await fullscreen.click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await idle();
     await page.unroute('**/live/evening/**');const release=await holdVideo(page);
     try{
         await player.locator('[data-stream-retry]').click();await expect(player.locator('[data-stream-buffering]')).toBeVisible();await expect(player).not.toHaveClass(/self-hosted-offline/);await expect(player).toHaveCSS('background-color','rgb(0, 0, 0)');await expect(video).toHaveCSS('visibility','visible');
