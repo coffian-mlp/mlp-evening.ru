@@ -2,7 +2,6 @@
 require_once __DIR__ . '/init.php';
 
 $app->setTitle('404 - Страница не найдена');
-$app->addCss('/assets/css/error.css');
 
 $bodyClass = 'error-page';
 require_once __DIR__ . '/src/templates/header.php';
