@@ -39,10 +39,21 @@
                 window.addEventListener('storage',function(event){if(event.key===key){checkbox.checked=event.newValue!=='off';if(!checkbox.checked)clear();}});
             }
             document.addEventListener('visibilitychange',function(){if(document.hidden)clear();});
-            window.addEventListener('privacychange',function(){if(!mediaAllowed()){clear();panel.hidden=true;toggle.setAttribute('aria-expanded','false');}});
-            toggle.onclick=function(){panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));};
-            document.addEventListener('click',function(event){if(!tools.contains(event.target)){panel.hidden=true;toggle.setAttribute('aria-expanded','false');}});
-            tools.addEventListener('keydown',function(event){if(event.key==='Escape'){panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();}});
+            function onEscape(event){
+                if(event.key!=='Escape')return;
+                var returnFocus=panel.contains(document.activeElement);
+                setPanelOpen(false);
+                if(returnFocus)toggle.focus();
+            }
+            function setPanelOpen(open){
+                panel.hidden=!open;
+                toggle.setAttribute('aria-expanded',String(open));
+                if(open)document.addEventListener('keydown',onEscape);
+                else document.removeEventListener('keydown',onEscape);
+            }
+            window.addEventListener('privacychange',function(){if(!mediaAllowed()){clear();setPanelOpen(false);}});
+            toggle.onclick=function(){setPanelOpen(panel.hidden);};
+            document.addEventListener('click',function(event){if(!panel.hidden&&!tools.contains(event.target))setPanelOpen(false);});
             function notice(text){if(window.showFlashMessage)window.showFlashMessage(text,'error');else hint.textContent=text;}
             function update(){var seconds=Math.max(0,Math.ceil((cooldown-Date.now())/1000));buttons.forEach(function(button){button.disabled=pending||seconds>0;});hint.textContent=seconds?'Следующая эмоция через '+seconds+' с':'Одна эмоция раз в 3 секунды';}
             buttons.forEach(function(button){button.onclick=async function(){

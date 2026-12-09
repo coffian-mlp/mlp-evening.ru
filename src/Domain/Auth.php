@@ -118,8 +118,7 @@ class Auth {
     public static function requireAdmin() {
         self::requireLogin();
         if (!self::isAdmin()) {
-            http_response_code(403);
-            require __DIR__ . '/../../403.php'; 
+            require __DIR__ . '/../../403.php';
             exit();
         }
     }
@@ -133,8 +132,9 @@ class Auth {
     }
 
     /** Гейт админского API-действия (AR-1, MLP-226). Заменяет копипаст isAdmin-проверок. */
-    public static function requireApiAdmin() {
+    public static function requireApiAdmin(?int $denialStatus = null) {
         if (!self::isAdmin()) {
+            if ($denialStatus !== null) http_response_code($denialStatus);
             header('Content-Type: application/json');
             echo json_encode(['success' => false, 'message' => 'Access Denied', 'type' => 'error']);
             exit();

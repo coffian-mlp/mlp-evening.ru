@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__ . '/init.php';
 
+http_response_code(403);
+$app = \Core\Application::getInstance();
 $app->setTitle('403 Forbidden - Доступ запрещен');
-$app->addCss('/assets/css/error.css');
+$showPageHeader = true;
 
 $bodyClass = 'error-page';
 

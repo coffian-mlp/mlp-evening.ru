@@ -55,8 +55,21 @@ test('MLP-437 dashboard saves sources without clearing settings and reveals cred
     const bad=await post(page.request,csrf,{action:'save_stream_settings',stream_source:'self_hosted',stream_url:'https://player.twitch.tv/?channel=fixture',self_hosted_hls_url:'https://evil.test/a.m3u8'});expect(bad.success).toBe(false);
 });
 test('MLP-437 preview is admin-only and does not change the public external source',async({page})=>{
-    cli('mlp-437-stream','external');const csrf=await login(page.request,auth().user);await open(page,'/stream-preview.php');await expect(page.locator('[data-self-hosted-url]')).toHaveCount(0);
-    expect((await post(page.request,csrf,{action:'self_hosted_stream_credentials'})).success).toBe(false);
+    cli('mlp-437-stream','external');
+    const guest = await page.request.get(BASE+'/stream-preview.php', {maxRedirects:0});
+    expect(guest.status()).toBe(302);
+    expect(guest.headers().location).toBe('/login.php?redirect=%2Fstream-preview.php');
+    const csrf=await login(page.request,auth().user);
+    const denied=await open(page,'/stream-preview.php');
+    expect(denied.status()).toBe(403);
+    await expect(page.locator('.main-header')).toBeVisible();
+    await expect(page.locator('.error-content h1')).toContainText('403');
+    await expect(page.locator('#privacy-panel')).toHaveCount(1);
+    await expect(page.locator('[data-self-hosted-url]')).toHaveCount(0);
+    const api = await page.request.post(BASE+'/api.php', {form:{action:'self_hosted_stream_credentials',csrf_token:csrf}});
+    expect(api.status()).toBe(403);
+    expect(api.headers()['content-type']).toContain('application/json');
+    expect(await api.json()).toMatchObject({success:false,type:'error'});
     await page.context().clearCookies();await login(page.request,auth().admin);await clip(page);await open(page,'/stream-preview.php');await expect(page.locator('[data-self-hosted-url]')).toBeVisible();
     await open(page,'/?self_hosted_preview=1');await expect(page.locator('[data-twitch-options]')).toBeVisible();await expect(page.locator('[data-self-hosted-url]')).toHaveCount(0);
 });
@@ -224,12 +237,56 @@ test('MLP-441 player tools share the bottom toolbar and fullscreen toggles its e
     const player=page.locator('[data-self-hosted-url]'),controls=player.locator('.self-hosted-controls'),tools=controls.locator('[data-stream-reactions="player"]'),toggle=tools.getByRole('button',{name:'Эмоции к эфиру',exact:true}),fullscreen=tools.locator('.stream-fullscreen');
     await expect.poll(()=>player.locator('video').evaluate(v=>v.currentTime)).toBeGreaterThan(.2);await expect(page.locator('.stream-fullscreen')).toHaveCount(1);await expect(toggle).toContainText('Эмоции');await expect(toggle.locator('.stream-reaction-label')).toBeVisible();
     const frame=await player.boundingBox(),button=await fullscreen.boundingBox();expect(frame.x+frame.width-button.x-button.width).toBeLessThanOrEqual(16);expect(frame.y+frame.height-button.y-button.height).toBeLessThanOrEqual(8);
-    await controls.locator('[data-stream-volume]').focus();await page.keyboard.press('Tab');await expect(toggle).toBeFocused();await page.keyboard.press('Tab');await expect(fullscreen).toBeFocused();
+    const volume = controls.locator('[data-stream-volume]');
+    await volume.focus();
+    let nextControl = 'Tab';
+    await page.keyboard.press(nextControl);
+    if (info.project.use.browserName === 'webkit' && process.platform === 'darwin' && !await toggle.evaluate(el=>el===document.activeElement)) {
+        // macOS WebKit with limited keyboard navigation includes buttons with Option+Tab.
+        nextControl = 'Alt+Tab';
+        await volume.focus();
+        await page.keyboard.press(nextControl);
+    }
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press(nextControl);
+    await expect(fullscreen).toBeFocused();
     await toggle.click();const panel=tools.locator('.stream-reaction-panel');await expect(panel).toBeVisible();expect((await panel.boundingBox()).y+(await panel.boundingBox()).height).toBeLessThan((await controls.boundingBox()).y);
-    await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(toggle).toBeFocused();
+    // Safari can leave focus outside the toggle after a pointer click.
+    const focusAfterClick = await page.evaluateHandle(()=>document.activeElement);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-expanded','false');
+    expect(await focusAfterClick.evaluate(el=>el===document.activeElement)).toBe(true);
+    await toggle.click();
+    await panel.locator('[data-stream-reaction]').first().focus();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    await volume.focus();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(volume).toBeFocused();
+    // An open native dialog must still receive Escape when the player menu is open.
+    await toggle.click();
+    await expect(panel).toBeVisible();
+    const dialog = page.locator('#privacy-dialog');
+    await dialog.evaluate(el=>el.showModal());
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(panel).toBeHidden();
     const dir=path.join(root,'docs/tests/MLP-441');fs.mkdirSync(dir,{recursive:true});await player.screenshot({path:path.join(dir,info.project.name+'-desktop-controls.png')});
     await fullscreen.click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement?.classList.contains('video-stage'))).toBe(true);await expect(fullscreen).toHaveAccessibleName('Выйти из полноэкранного режима');
-    await toggle.click();await expect(panel).toBeVisible();await page.screenshot({path:path.join(dir,info.project.name+'-fullscreen.png')});await fullscreen.click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await expect(fullscreen).toHaveAccessibleName('На весь экран с эмоциями');
+    await toggle.click();await expect(panel).toBeVisible();await page.screenshot({path:path.join(dir,info.project.name+'-fullscreen.png')});
+    await page.keyboard.press('Escape');
+    // The browser may reserve Escape for native fullscreen exit.
+    if (await page.evaluate(()=>document.fullscreenElement!==null)) {
+        await expect(panel).toBeHidden();
+    } else {
+        await fullscreen.click();
+        await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
+    }
+    await fullscreen.click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await expect(fullscreen).toHaveAccessibleName('На весь экран с эмоциями');
 });
 test('MLP-441 mobile tools and upward picker stay usable without clipping the reactions',async({page},info)=>{
     await clip(page);await open(page);const player=page.locator('[data-self-hosted-url]'),tools=player.locator('[data-stream-reactions="player"]'),toggle=tools.locator('.stream-reaction-toggle'),panel=tools.locator('.stream-reaction-panel');
