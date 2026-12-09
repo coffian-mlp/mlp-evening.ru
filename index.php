@@ -1,4 +1,10 @@
 <?php
+$requestPath = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
+if ($requestPath !== '/' && $requestPath !== '/index.php') {
+    require __DIR__ . '/404.php';
+    return;
+}
+
 require_once __DIR__ . '/init.php';
 
 $app->setTitle('MLP-evening.ru - Поняшный вечерок');

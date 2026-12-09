@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/init.php';
 
+http_response_code(404);
+$app = \Core\Application::getInstance();
 $app->setTitle('404 - Страница не найдена');
 
 $bodyClass = 'error-page';
