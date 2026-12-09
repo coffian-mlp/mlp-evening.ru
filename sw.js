@@ -1,6 +1,6 @@
 // Версия кеша включает релиз и ревизию статических ассетов. Обновлять при их замене:
 // смена имени заставляет activate-обработчик выбросить старый кеш ассетов на проде.
-const CACHE_VERSION = 'v4.17.0';
+const CACHE_VERSION = 'v4.17.0-mlp507';
 const CACHE_NAME = 'mlp-evening-' + CACHE_VERSION;
 const ASSETS_TO_CACHE = [
     '/assets/css/main.css',
@@ -25,8 +25,8 @@ const ASSETS_TO_CACHE = [
     '/assets/js/dashboard.js',
     '/assets/js/jquery.min.js',
     '/assets/img/logo.png',
-    '/assets/img/themes/luna-background.webp',
-    '/assets/img/themes/celestia-background.webp',
+    '/assets/img/themes/luna-background.webp?v=20261209',
+    '/assets/img/themes/celestia-background.webp?v=20261209',
     '/assets/img/themes/luna-logo.webp',
     '/assets/img/themes/celestia-logo.webp',
     '/assets/img/default-avatar.png',

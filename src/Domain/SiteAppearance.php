@@ -6,9 +6,9 @@ use Infra\ConfigManager;
 /** Shared theme asset defaults and validation for administration and rendering. */
 class SiteAppearance {
     public const DEFAULTS = [
-        'theme_luna_background' => '/assets/img/themes/luna-background.webp',
+        'theme_luna_background' => '/assets/img/themes/luna-background.webp?v=20261209',
         'theme_luna_logo' => '/assets/img/themes/luna-logo.webp',
-        'theme_celestia_background' => '/assets/img/themes/celestia-background.webp',
+        'theme_celestia_background' => '/assets/img/themes/celestia-background.webp?v=20261209',
         'theme_celestia_logo' => '/assets/img/themes/celestia-logo.webp',
     ];
 
