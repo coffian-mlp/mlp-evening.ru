@@ -101,7 +101,10 @@ try {
     check(LLM\VisionDescriber::describe($privateUrl,null,$cache)===null,'closed image cannot reuse an old description cache');
     $remote='https://example.invalid/'.$tag.'.gif';
     $cache->set(md5($remote),['d'=>'EXTERNAL LEGACY']);
-    check(LLM\VisionDescriber::describe($remote,null,$cache)==='EXTERNAL LEGACY','external GIF keeps legacy cache key without fetching');
+    $remoteDescription = LLM\RequestDeadline::within(microtime(true) - 1,
+        fn() => LLM\VisionDescriber::describe($remote, null, $cache));
+    check($remoteDescription === null && count(LLM\RouterAIProvider::$calls) === $before,
+        'failed remote GIF uses neither legacy first-frame description nor provider');
 } finally {
     if (isset($lengthUrl)) (new Core\FileCache('vision'))->delete(md5($lengthUrl.'|gif-storyboard-v1'));
     foreach ($saved as $k=>$v) {

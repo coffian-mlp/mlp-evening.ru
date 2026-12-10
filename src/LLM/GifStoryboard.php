@@ -7,13 +7,17 @@ final class GifStoryboard {
     public const MAX_BYTES = StoryboardSheet::MAX_BYTES;
 
     /** @return ?array{jpeg: string, frames: int} null means keep the legacy first-frame path. */
-    public static function render(string $bytes): ?array {
+    public static function render(string $bytes, ?bool &$singleFrame = null): ?array {
+        $singleFrame = false;
         $deadline = hrtime(true) + StoryboardSheet::TIME_NS;
         try {
             if (strlen($bytes) > self::MAX_BYTES || !function_exists('imagecreatefromstring')) return null;
             [$w, $h, $global, $background, $frames] = self::parse($bytes, $deadline);
             $count = count($frames);
-            if ($count < 2) return null;
+            if ($count < 2) {
+                $singleFrame = $count === 1;
+                return null;
+            }
             $maxFrame = max(array_map(fn($f) => $f['w'] * $f['h'], $frames));
             $maxEncoded = max(array_map(fn($f) => $f['end'] - $f['start'], $frames));
             // Canvas, restore-previous snapshot, decoded frame and final sheet, with GD headroom.

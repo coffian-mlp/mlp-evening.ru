@@ -10,6 +10,30 @@ final class WebpStoryboard {
             && unpack('V', $bytes, 16)[1] === 10 && (ord($bytes[20]) & 2) !== 0;
     }
 
+    /** Validate still-image bitstream dimensions before GD allocates a remote thumbnail. */
+    public static function isStill(string $bytes, int $width, int $height): bool {
+        if (strlen($bytes) < 20 || unpack('V', $bytes, 4)[1] !== strlen($bytes) - 8
+            || substr($bytes, 0, 4) !== 'RIFF' || substr($bytes, 8, 4) !== 'WEBP') return false;
+        try {
+            $end = strlen($bytes);
+            $pos = 12;
+            if (substr($bytes, $pos, 4) === 'VP8X') {
+                if (unpack('V', $bytes, 16)[1] !== 10 || strlen($bytes) < 30 || (ord($bytes[20]) & 2)
+                    || self::u24($bytes, 24) + 1 !== $width || self::u24($bytes, 27) + 1 !== $height) return false;
+                $pos = 30;
+                if (substr($bytes, $pos, 4) === 'ICCP') [, , $pos] = self::chunk($bytes, $pos, $end);
+            }
+            [$length] = self::frameChunks($bytes, $pos, $end, $width, $height);
+            $pos += $length;
+            foreach (['EXIF', 'XMP '] as $meta) {
+                if (substr($bytes, $pos, 4) === $meta) [, , $pos] = self::chunk($bytes, $pos, $end);
+            }
+            return $pos === $end;
+        } catch (\RuntimeException) {
+            return false;
+        }
+    }
+
     /** @return ?array{jpeg: string, frames: int} */
     public static function render(string $bytes): ?array {
         try {

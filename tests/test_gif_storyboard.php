@@ -151,8 +151,11 @@ try {
     $result=stream_get_contents($pipes[1]);$errors=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
     $exit=proc_close($process);
     gif_check($exit===0 && $result==='BOUNDED' && $errors==='', 'encoded frame copies bounded in 64 MiB subprocess (no fatal OOM)');
-    $external=VisionFormatter::expand([['role'=>'user','content'=>'![](https://example.invalid/x.gif)']],'https://unused.invalid',$root)[0]['content'];
-    gif_check(count($external)===1 && $external[0]['image_url']['url']==='https://example.invalid/x.gif', 'external GIF untouched');
+    $external = '![](https://example.invalid/x.gif)';
+    $message = [['role' => 'user', 'content' => $external]];
+    $out = LLM\RequestDeadline::within(microtime(true) - 1,
+        fn() => VisionFormatter::expand($message, 'https://unused.invalid', $root));
+    gif_check($out === $message, 'external GIF stays text when download budget is exhausted');
 } finally {
     foreach (glob($root.'/upload/chat/*') as $f) unlink($f);
     rmdir($root.'/upload/chat');rmdir($root.'/upload');rmdir($root);

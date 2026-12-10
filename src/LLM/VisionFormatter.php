@@ -149,10 +149,12 @@ class VisionFormatter {
             $msg, $base, $webroot, &$budget, $checkAnatomy, &$parts
         ) {
             // При наличии превью прежний формат удаляет из текста все Markdown-вложения.
-            $unexpanded = str_starts_with($original, '![') ? '' : $original;
+            $sticker = mb_stripos($alt, 'стикер') === 0;
+            $remote = !$sticker && self::remoteAnimationLink($url);
+            $unexpanded = !$remote && str_starts_with($original, '![') ? '' : $original;
             if ($budget <= 0) return $unexpanded;
             $frames = 0;
-            $sticker = mb_stripos($alt, 'стикер') === 0;
+            if ($remote) $budget--;
             $img = self::resolveImage($url, $base, $webroot, $frames, !$sticker);
             if ($img === null) return $unexpanded;
             if ($frames > 1) $parts[] = ['type' => 'text', 'text' => self::animationHint($frames, $url)];
@@ -161,7 +163,7 @@ class VisionFormatter {
                 if ($note !== null) $parts[] = ['type' => 'text', 'text' => $note];
             }
             $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $img]];
-            $budget--;
+            if (!$remote) $budget--;
             return '';
         }));
         if (!$parts) return $msg;
@@ -195,6 +197,27 @@ class VisionFormatter {
     /** data-URI уменьшенного превью (локальный файл) или абсолютный URL (внешний), либо null. */
     private static function resolveImage(string $url, string $base, ?string $webroot, ?int &$storyboardFrames, bool $newAnimations): ?string {
         $storyboardFrames = 0;
+        if ($newAnimations && self::remoteAnimationLink($url)) {
+            if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return null;
+            $bytes = RemoteAnimation::fetch($url);
+            if ($bytes === null) return null;
+            $singleGif = false;
+            $gif = str_starts_with($bytes, 'GIF');
+            $board = $gif ? GifStoryboard::render($bytes, $singleGif) : WebpStoryboard::render($bytes);
+            if ($board !== null) {
+                $storyboardFrames = $board['frames'];
+                return 'data:image/jpeg;base64,' . base64_encode($board['jpeg']);
+            }
+            // Only a verified still image may take the single-frame preview path.
+            if ($gif && !$singleGif) return null;
+            $size = @getimagesizefromstring($bytes);
+            if (!$size) return null;
+            [$w, $h] = $size;
+            if ($w < 1 || $h < 1 || $w * $h > self::MAX_PIXELS
+                || $w * $h * 24 + $h * 64 > StoryboardSheet::inputBudget(PHP_INT_MAX)
+                || (!$gif && !WebpStoryboard::isStill($bytes, $w, $h))) return null;
+            return self::stillThumbnail($bytes, $w, $h);
+        }
         if (self::imageMime($url) === null) {
             return null; // не картинка
         }
@@ -214,16 +237,6 @@ class VisionFormatter {
             return $base . $url; // не смогли обработать локально — запасной абсолютный URL
         }
         if (preg_match('#^https?://#i', $url)) {
-            if ($newAnimations && RemoteAnimation::accepts($url)) {
-                $bytes = RemoteAnimation::fetch($url);
-                if ($bytes !== null) {
-                    $board = str_starts_with($bytes, 'GIF') ? GifStoryboard::render($bytes) : WebpStoryboard::render($bytes);
-                    if ($board !== null) {
-                        $storyboardFrames = $board['frames'];
-                        return 'data:image/jpeg;base64,' . base64_encode($board['jpeg']);
-                    }
-                }
-            }
             return $url;
         }
         if ($url !== '' && $url[0] === '/') {
@@ -266,6 +279,10 @@ class VisionFormatter {
             $storyboardFrames = $storyboard['frames'];
             return 'data:image/jpeg;base64,' . base64_encode($storyboard['jpeg']);
         }
+        return self::stillThumbnail($bytes, $w, $h);
+    }
+
+    private static function stillThumbnail(string $bytes, int $w, int $h): ?string {
         $src = @imagecreatefromstring($bytes);
         if (!$src) {
             return null;
@@ -289,6 +306,12 @@ class VisionFormatter {
             return null;
         }
         return 'data:image/jpeg;base64,' . base64_encode($jpeg);
+    }
+
+    /** Includes ineligible absolute GIF/WebP links so a rejection keeps them in the text. */
+    public static function remoteAnimationLink(string $url): bool {
+        return preg_match('~^https?://~i', $url) && (RemoteAnimation::accepts($url)
+            || preg_match('~\.(gif|webp)\z~i', (string)parse_url($url, PHP_URL_PATH)));
     }
 
     /** Pure: похоже ли на URL картинки (по расширению). Используется и VisionDescriber (MLP-268). */

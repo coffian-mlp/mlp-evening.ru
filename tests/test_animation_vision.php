@@ -12,7 +12,7 @@ namespace LLM {
         public static int $requests = 0;
         public static string $lastUrl = '';
         public static function accepts(string $url): bool {
-            return str_starts_with($url, 'https://media.tenor.com/') && preg_match('~\.(gif|webp)$~', (string)parse_url($url, PHP_URL_PATH));
+            return $url === 'https://tenor.com/view/test-123' || str_starts_with($url, 'https://media.tenor.com/') && preg_match('~\.(gif|webp)$~', (string)parse_url($url, PHP_URL_PATH));
         }
         public static function fetch(string $url): ?string {
             self::$requests++;
@@ -48,12 +48,15 @@ $model = static function ($image, $prompt, $frames) use (&$modelCalls) {
 };
 try {
     RemoteAnimation::$body = gif_fixture([['color'=>1], ['color'=>2]]);
-    foreach (["Смотри $url", "Смотри ![анимация]($url)"] as $content) {
+    foreach (["Смотри $url", "Смотри ![анимация]($url)", "Смотри https://tenor.com/view/test-123"] as $content) {
         $parts = $expand($content);
         verify(is_array($parts) && count($parts) === 3 && $parts[0]['text'] === 'Смотри'
             && str_contains($parts[1]['text'], '2 кадр') && str_starts_with($parts[2]['image_url']['url'], 'data:image/jpeg;base64,'),
             'Ссылка в чате даёт JPEG и указание порядка кадров');
     }
+    $page = 'https://tenor.com/view/test-123';
+    verify(VisionDescriber::maybeDescribe($message($page), $model, $cache)[0]['content'] === '[Картинка: Два кадра]', 'Текстовая модель получает описание по ссылке на страницу');
+    $modelCalls = 0;
     $stickerNote = "[Стикер :demo: смотри $url]";
     $before = RemoteAnimation::$requests;
     $parts = $expand("$stickerNote $url");
@@ -95,9 +98,21 @@ try {
     $before = RemoteAnimation::$requests;
     $parts = $expand("![стикер :demo:]($url)");
     verify($parts[0]['image_url']['url'] === $url && RemoteAnimation::$requests === $before, 'Прямой fallback стикера сохраняет старый URL');
+    foreach ([webp_still(), webp_still(rgba: 0x400000ff), gif_fixture([['color' => 1]])] as $still) {
+        RemoteAnimation::$body = $still;
+        $parts = $expand("![]($url)");
+        verify(is_array($parts) && count($parts) === 1 && str_starts_with($parts[0]['image_url']['url'], 'data:image/jpeg;base64,'),
+            'Статический файл сохраняет одиночное превью');
+    }
     RemoteAnimation::$body = null;
     $parts = $expand("![]($url)");
-    verify(count($parts) === 1 && $parts[0]['image_url']['url'] === $url, 'Ошибка загрузки сохраняет ссылку без пометки');
+    verify($parts === "![]($url)", 'При отказе Markdown-ссылка остаётся текстом');
+    $before = RemoteAnimation::$requests;
+    $many = implode(' ', array_fill(0, 5, $page));
+    verify($expand($many) === $many && RemoteAnimation::$requests === $before + 3, 'Отказы учитываются в бюджете трёх вложений');
+    $mixed = $expand("![]($url) ![](https://example.org/x.jpg)");
+    verify($mixed[0]['text'] === "![]($url)", 'Отклонённая ссылка сохраняется рядом с принятой картинкой');
+    verify(VisionDescriber::describe($url . '?failed', $model, $cache) === null, 'Отклонённая страница не передаётся модели');
     $outside = 'https://example.invalid/x.gif';
     verify($expand("Смотри $outside") === "Смотри $outside", 'Посторонняя обычная ссылка остаётся текстом');
 } finally {

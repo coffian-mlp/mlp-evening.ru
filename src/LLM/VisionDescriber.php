@@ -61,7 +61,7 @@ PROMPT;
                     }
                     $sticker = mb_stripos($alt, 'стикер') === 0;
                     // Даже неудачная внешняя загрузка расходует одну попытку из бюджета сообщения.
-                    $remote = !$sticker && RemoteAnimation::accepts($url);
+                    $remote = !$sticker && VisionFormatter::remoteAnimationLink($url);
                     if ($remote) $budget--;
                     $imagePart = null;
                     $frames = 0;
@@ -98,7 +98,8 @@ PROMPT;
         ?string &$imagePart = null, int &$frames = 0, bool $newAnimations = true): ?string {
         $imagePart = null;
         $frames = 0;
-        if (!VisionFormatter::isImageUrl($url)) {
+        $remote = $newAnimations && VisionFormatter::remoteAnimationLink($url);
+        if (!$remote && !VisionFormatter::isImageUrl($url)) {
             return null; // не картинка — без обращений к кешу/конфигу (pure-гейт)
         }
         if (str_starts_with($url, '/') && VisionFormatter::localImagePath($url, dirname(__DIR__, 2)) === null) {
@@ -106,7 +107,6 @@ PROMPT;
         }
 
         $cache = $cache ?? new FileCache('vision');
-        $remote = $newAnimations && RemoteAnimation::accepts($url);
         $boardKey = md5($url . '|animation-storyboard-v1');
         if ($remote) {
             // Запись раскадровки хранит число кадров, чтобы на попадании пропустить загрузку и анатомию.
@@ -120,6 +120,7 @@ PROMPT;
         if ($remote || $localType === IMAGETYPE_GIF || ($newAnimations && $localType === IMAGETYPE_WEBP)) {
             if (RequestDeadline::expired()) return null;
             $imagePart = VisionFormatter::resolveForModel($url, $frames, $newAnimations);
+            if ($remote && $imagePart === null) return null;
         }
         $key = md5($url);
         if ($frames > 1) {
