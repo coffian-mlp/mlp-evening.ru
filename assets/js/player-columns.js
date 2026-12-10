@@ -1,5 +1,5 @@
 // Measure the original row first: the browser resolves the 3:1 split, chat limits
-// and wrapping for this menu, viewport and font. Only give unused width to chat.
+// and wrapping for this menu, viewport and font before applying a saved width.
 (() => {
     const row = document.querySelector('.player-container');
     const column = row.querySelector('.video-container');
@@ -7,6 +7,28 @@
     const menu = header.querySelector('.site-nav-stream');
     const burger = header.querySelector('.site-burger');
     const slot = column.querySelector('.video-stage-slot');
+
+    const chat = row.querySelector('.chat-container');
+    const handle = document.createElement('div');
+    handle.className = 'chat-width-handle';
+    handle.tabIndex = 0;
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-label', 'Ширина чата');
+    handle.setAttribute('aria-controls', chat.id);
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.title = 'Потяните, чтобы изменить ширину чата. Двойной клик — ширина по умолчанию';
+    chat.prepend(handle);
+
+    const storageKey = 'mlp.home.chatWidth';
+    const keyStep = 16;
+    let preferred = null;
+    try {
+        const saved = Number(localStorage.getItem(storageKey));
+        if (Number.isFinite(saved) && saved > 0) preferred = saved;
+    } catch { /* Storage can be disabled. Keep the setting for this page. */ }
+
+    let limits;
+    let drag;
 
     function fitMenu(inRow) {
         // Measure the expanded menu in the original column. Neither the compact
@@ -26,12 +48,7 @@
         }
     }
 
-    function measureColumns() {
-        row.removeAttribute('data-fit-columns');
-        const inRow = getComputedStyle(row).flexDirection === 'row';
-        fitMenu(inRow);
-        if (!inRow) return;
-
+    function fitDefaultColumns() {
         const original = slot.getBoundingClientRect();
         const target = original.height * 16 / 9;
         if (original.width - target < 0.5) return;
@@ -61,17 +78,79 @@
         row.setAttribute('data-fit-columns', '');
     }
 
-    function fitColumns(firstShow = false) {
-        if (row.hasAttribute('data-await-header')) return;
+    function applyWidth() {
+        let width = limits.initial;
+        if (preferred !== null) {
+            width = Math.min(limits.max, Math.max(limits.min, preferred));
+            row.style.setProperty('--chat-column-width', width + 'px');
+            row.style.setProperty('--video-column-width', (limits.total - width) + 'px');
+            row.setAttribute('data-user-columns', width > limits.initial ? 'wide-chat' : '');
+        }
+        handle.setAttribute('aria-valuenow', Math.round(width));
+    }
+
+    function measureColumns() {
+        row.removeAttribute('data-user-columns');
+        row.removeAttribute('data-fit-columns');
+        const inRow = getComputedStyle(row).flexDirection === 'row';
+        fitMenu(inRow);
+        if (!inRow) {
+            limits = null;
+            if (drag) cancelDrag();
+            return;
+        }
+
+        fitDefaultColumns();
+        const initial = chat.getBoundingClientRect().width;
+        const columnBox = column.getBoundingClientRect();
+        // Keep both outer edges of the default pair fixed, including the
+        // centered pair on ultrawide displays.
+        const total = columnBox.width + initial;
+        // Preserve the default header including any space it already takes
+        // above a width-limited player. Recompute on each viewport or font fit.
+        row.style.setProperty('--default-header-height', header.getBoundingClientRect().height + 'px');
+        const headerStyle = getComputedStyle(header);
+        const gap = parseFloat(getComputedStyle(row).columnGap);
+        const menuBox = menu.getBoundingClientRect();
+        let menuRight = menuBox.right;
+        if (getComputedStyle(menu).flexBasis === '100%') {
+            // At intermediate widths the menu fills a separate line. Only
+            // its contents and the logo above it need to fit after a drag.
+            menu.style.flexBasis = 'max-content';
+            menuRight = Math.max(menuBox.left + menu.getBoundingClientRect().width,
+                header.querySelector('.site-logo').getBoundingClientRect().right);
+            menu.style.removeProperty('flex-basis');
+        }
+        const headerWidth = menuRight - columnBox.left + Math.max(parseFloat(headerStyle.paddingRight), 16 - gap);
+
+        // The header normally consumes spare vertical space. Its natural
+        // height gives the largest 16:9 video that the viewport can hold.
+        header.style.flexGrow = '0';
+        const availableHeight = columnBox.height - header.getBoundingClientRect().height
+            - parseFloat(headerStyle.marginBottom);
+        header.style.removeProperty('flex-grow');
+        const heightMinimum = Math.ceil(total - availableHeight * 16 / 9);
+        // When height leaves less than one step of travel (e.g. 1920×945),
+        // keep the default boundary as the stop instead of a few-pixel nudge.
+        const min = heightMinimum > 320 && initial - heightMinimum < keyStep
+            ? initial : Math.max(320, heightMinimum);
+        limits = {
+            initial, total, min,
+            max: Math.max(initial, Math.floor(total - headerWidth)),
+        };
+        handle.setAttribute('aria-valuemin', Math.round(limits.min));
+        handle.setAttribute('aria-valuemax', Math.round(limits.max));
+        applyWidth();
+    }
+
+    function keepChatPosition(update, firstShow = false) {
         const messages = row.querySelector('#chat-messages');
         // Measuring the legacy split temporarily changes the scroll range.
         // Keep the latest message in view across this synchronous layout pass.
         const atBottom = messages && (firstShow ||
             messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 2);
-        measureColumns();
+        update();
         if (header.hasAttribute('data-menu-folded') && burger) {
-            // The header can grow or shrink with the stage. Keep even the last
-            // item of an open panel reachable in the remaining viewport.
             burger.style.setProperty('--burger-bottom', burger.getBoundingClientRect().bottom + 'px');
         }
         if (atBottom) {
@@ -80,6 +159,86 @@
             messages.dispatchEvent(new Event('chatpinned'));
         }
     }
+
+    function fitColumns(firstShow = false) {
+        if (!row.hasAttribute('data-await-header')) keepChatPosition(measureColumns, firstShow);
+    }
+
+    function setWidth(value) {
+        const width = Math.min(limits.max, Math.max(limits.min, value));
+        if (Math.abs(width - chat.getBoundingClientRect().width) < 0.02) return;
+        preferred = width;
+        keepChatPosition(applyWidth);
+    }
+
+    function saveWidth() {
+        try {
+            if (preferred === null) localStorage.removeItem(storageKey);
+            else localStorage.setItem(storageKey, String(preferred));
+        } catch { /* Keep resizing available without storage. */ }
+    }
+
+    function resetWidth() {
+        preferred = null;
+        saveWidth();
+        fitColumns();
+    }
+
+    function moveDrag(x) {
+        setWidth(drag.width + drag.x - x);
+    }
+
+    function endDrag() {
+        cancelAnimationFrame(drag.frame);
+        const id = drag.id;
+        drag = null;
+        row.removeAttribute('data-resizing-chat');
+        if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+    }
+
+    function cancelDrag() {
+        preferred = drag.previous;
+        endDrag();
+        if (limits) fitColumns();
+    }
+
+    handle.addEventListener('pointerdown', event => {
+        if (!limits || drag || !event.isPrimary || event.button !== 0) return;
+        drag = {id: event.pointerId, x: event.clientX, width: chat.getBoundingClientRect().width,
+            previous: preferred, frame: 0};
+        handle.setPointerCapture(event.pointerId);
+        row.setAttribute('data-resizing-chat', '');
+    });
+    handle.addEventListener('pointermove', event => {
+        if (drag?.id !== event.pointerId) return;
+        drag.latestX = event.clientX;
+        if (drag.frame) return;
+        drag.frame = requestAnimationFrame(() => {
+            drag.frame = 0;
+            moveDrag(drag.latestX);
+        });
+    });
+    handle.addEventListener('pointerup', event => {
+        if (drag?.id !== event.pointerId) return;
+        if (event.clientX !== drag.x || drag.latestX !== undefined) {
+            moveDrag(event.clientX);
+            saveWidth();
+        }
+        endDrag();
+    });
+    handle.addEventListener('lostpointercapture', event => {
+        if (drag?.id === event.pointerId) cancelDrag();
+    });
+    handle.addEventListener('dblclick', resetWidth);
+    handle.addEventListener('keydown', event => {
+        if (!limits) return;
+        if (event.key === 'Enter') resetWidth();
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            setWidth(chat.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? keyStep : -keyStep));
+            saveWidth();
+        } else return;
+        event.preventDefault();
+    });
 
     // A webfont swap can change the number of menu lines. Prepare just the
     // visible menu faces and the active logo before presenting the desktop row.

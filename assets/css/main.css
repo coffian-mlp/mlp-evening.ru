@@ -94,6 +94,8 @@ body.dashboard-layout {
     max-width: 450px;
 }
 
+.chat-width-handle { display: none; }
+
 /* The solver only activates when the legacy row leaves room beside the stage. */
 @media (width > 1024px), (width > 768px) and (orientation: landscape) {
     .player-container[data-await-header] { visibility: hidden; }
@@ -102,6 +104,45 @@ body.dashboard-layout {
        to the current chat minimum while the stored width is still stale. */
     .player-container[data-fit-columns] .video-container { flex: 0 1 var(--video-column-width); }
     .player-container[data-fit-columns] .chat-container { max-width: 640px; }
+    .player-container[data-user-columns] { justify-content: center; }
+    .player-container[data-user-columns] .video-container { flex: 0 1 var(--video-column-width); }
+    .player-container[data-user-columns] .chat-container { flex: 0 1 var(--chat-column-width); max-width: none; }
+
+    .player-container[data-user-columns="wide-chat"] .video-container .header {
+        flex: 0 0 var(--default-header-height);
+    }
+
+    .chat-width-handle {
+        display: grid;
+        place-items: center start;
+        position: absolute;
+        z-index: 2;
+        top: 50%;
+        left: 0;
+        transform: translateY(-50%);
+        width: 14px;
+        height: 48px;
+        cursor: col-resize;
+        touch-action: none;
+        user-select: none;
+    }
+    .chat-width-handle::after {
+        content: "";
+        width: 4px;
+        height: 32px;
+        border-radius: 4px;
+        background: var(--text-muted);
+    }
+    .chat-width-handle:is(:hover, :focus-visible)::after,
+    [data-resizing-chat] .chat-width-handle::after { background: var(--focus-color); width: 6px; }
+    .chat-width-handle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+    .player-container[data-resizing-chat], .player-container[data-resizing-chat] * {
+        cursor: col-resize;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    .player-container[data-resizing-chat] .video-stage-slot { pointer-events: none; }
+
 }
 
 /* Header */
