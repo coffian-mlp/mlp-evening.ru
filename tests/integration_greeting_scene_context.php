@@ -58,7 +58,9 @@ try{
   $ok(str_contains(json_encode($ordinarySummary,JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'ordinary replies retain the valid event-extended summary');
   $llm->processTrigger('greeting',['user_id'=>$human,'username'=>'Synthetic']);$request=end($provider->requests);
   $ok(!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'idle greeting excludes an event-extended summary of the past conversation');
+  $ok(str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),LLM\GreetingContext::RECENT_MARKER)&&str_contains(end($request[0])['content'],LLM\GreetingContext::RECENT_INSTRUCTION),'ordinary consented greeting uses the available own history and its instruction');
   $set('ai_return_memory_enabled',1);$store->arrival($human,30*86400);$llm->processTrigger('greeting',['user_id'=>$human,'username'=>'Synthetic']);$request=end($provider->requests);
+  $ok(!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),LLM\GreetingContext::RECENT_MARKER),'return focus wins when recent own history is available');
   $ok($request[0][0]===['role'=>'system','content'=>LLM\MemoryReplyPrompt::RULE]&&str_starts_with($request[0][1]['content'],LLM\ConversationMemoryPolicy::RETURN_MARKER)&&str_contains($request[0][1]['content'],'синий чайник')&&!str_contains(json_encode($request[0],JSON_UNESCAPED_UNICODE),'Синтетический старый конспект.'),'composite summary+return preserves the selected return anchor after idle');
  }finally{$db->query("SELECT RELEASE_LOCK('bot_worker')");}
  (new ReflectionProperty(LLM\LLMManager::class,'chatManager'))->setValue($llm,$chat);

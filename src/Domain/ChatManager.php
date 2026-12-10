@@ -1023,6 +1023,25 @@ class ChatManager {
         return array_reverse($rows);
     }
 
+    /** Visible bot messages containing a possible address, newest first, read in bounded pages. */
+    public function recentAddressCandidates(int $botId, int $hours): \Generator {
+        $before = PHP_INT_MAX;
+        $stmt = $this->db->prepare(
+            "SELECT id, message, created_at FROM chat_messages
+             WHERE user_id = ? AND is_deleted = 0 AND id < ?
+               AND created_at > UTC_TIMESTAMP() - INTERVAL ? HOUR AND message LIKE '%@%'
+             ORDER BY id DESC LIMIT 64"
+        );
+        do {
+            $stmt->execute([$botId, $before, $hours]);
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            foreach ($rows as $row) {
+                $before = (int)$row['id'];
+                yield $row;
+            }
+        } while (count($rows) === 64);
+    }
+
     /**
      * Первая и последняя реплика каждого пользователя за $hours часов (MLP-331, строка присутствия):
      * [user_id => ['first' => ts, 'last' => ts]] (UTC timestamp). Кого нет в ответе — реплик не было.

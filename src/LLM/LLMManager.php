@@ -379,6 +379,18 @@ class LLMManager {
             $instruction = "Пользователь $userLogin только что зашел на сайт. Поздоровайся с ним, обязательно упомянув его по имени (например, '@$userLogin'). Будь краткой и приветливой.";
             $returnInstruction = ConversationMemory::enabled('ai_return_memory_enabled') ? ReturnMemory::instruction($context, true, $this->conversationSegments) : '';
             if ($returnInstruction !== '') $instruction = "Обязательно обратись к @$userLogin. " . $returnInstruction;
+            $recent = null;
+            if ($returnInstruction === '') {
+                try {
+                    $recent = GreetingContext::recentBlock($this->chatManager, $uid, (int)$this->botUserId, $userLogin, $context);
+                    if ($recent !== null) {
+                        array_unshift($context, ['role' => 'user', 'content' => $recent]);
+                        $instruction .= GreetingContext::RECENT_INSTRUCTION;
+                    }
+                } catch (\Throwable $e) {
+                    error_log('Greeting history unavailable: ' . get_class($e));
+                }
+            }
             $instruction .= GreetingContext::TIME_INSTRUCTION;
             // Инструкция как обычная реплика без префикса "[Система]" — префикс модель иногда выдавала эхом.
             $context[] = [
@@ -387,6 +399,7 @@ class LLMManager {
             ];
 
             $response = $this->askWithFallback($context, $this->personaPrompt());
+            if ($recent !== null && $response !== null) $response = GreetingContext::withoutBlockEcho($response);
             
             $isSilence = preg_match('/^[^a-zа-яё0-9]*silence[^a-zа-яё0-9]*$/iu', trim($response ?? ''));
             
