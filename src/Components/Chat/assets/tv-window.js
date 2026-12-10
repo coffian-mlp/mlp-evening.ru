@@ -148,6 +148,7 @@
             </header>
             <section class="tv-settings" id="tv-chat-settings" aria-label="Настройки чата" hidden>
                 <h3>Настройки чата</h3>
+                <label><input type="checkbox" name="largeText"> Крупный текст</label>
                 <label><input type="checkbox" name="ticker" checked> Бегущие сообщения</label>
                 <fieldset><legend>Угол экрана</legend>
                     <label><input type="radio" name="side" value="left" checked> Слева</label>

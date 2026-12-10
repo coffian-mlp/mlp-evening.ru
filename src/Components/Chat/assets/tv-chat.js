@@ -35,9 +35,10 @@
 
     let pageSlot, inputSlot, noticeSlot;
     const notice = chat.querySelector('#chat-notification-area');
-    const settings = {ticker: true, side: 'left', quick: true};
+    const settings = {ticker: true, side: 'left', quick: true, largeText: false};
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey));
+        settings.largeText = saved?.largeText === true;
         settings.ticker = saved?.ticker !== false;
         settings.quick = saved?.quick !== false;
         settings.side = saved?.side === 'right' ? 'right' : 'left';
@@ -172,15 +173,20 @@
         ui.close.addEventListener('click', closeDrawer);
 
         const ticker = ui.settings.querySelector('[name=ticker]');
+        const largeText = ui.settings.querySelector('[name=largeText]');
         const quick = ui.settings.querySelector('[name=quick]');
         const right = ui.settings.querySelector('[value=right]');
         ticker.checked = settings.ticker;
         quick.checked = settings.quick;
+        largeText.checked = settings.largeText;
+        stage.classList.toggle('tv-large-text', settings.largeText);
         ui.settings.querySelector('[value=' + settings.side + ']').checked = true;
         ui.corner.classList.toggle('tv-corner-right', right.checked);
         ui.settings.addEventListener('change', () => {
             settings.ticker = ticker.checked;
             settings.quick = quick.checked;
+            settings.largeText = largeText.checked;
+            stage.classList.toggle('tv-large-text', settings.largeText);
             settings.side = right.checked ? 'right' : 'left';
             ui.corner.classList.toggle('tv-corner-right', right.checked);
             try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* Запрет хранения. */ }

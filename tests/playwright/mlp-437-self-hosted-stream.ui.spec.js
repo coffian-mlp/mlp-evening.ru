@@ -148,9 +148,17 @@ for(const theme of ['luna','celestia'])test('MLP-451 offline transparency follow
     await page.route('**/live/evening/**',route=>{probes++;return route.fulfill({status:404});});await open(page);
     await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
     const player=page.locator('[data-self-hosted-url]'),video=player.locator('video'),state=player.locator('.self-hosted-state');
-    const idle=async()=>{
-        await expect(player).toHaveClass(/self-hosted-offline/);await expect(video).toHaveCSS('visibility','hidden');await expect(state).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
-        const style=await player.evaluate(el=>({background:getComputedStyle(el).backgroundColor,opacity:getComputedStyle(el).opacity}));expect(style.background).toBe(theme==='luna'?'rgba(15, 19, 43, 0.46)':'rgba(255, 250, 246, 0.46)');expect(style.opacity).toBe('1');
+    const stage = page.locator('.video-stage');
+    const tint = theme === 'luna' ? 'rgba(15, 19, 43, 0.46)' : 'rgba(255, 250, 246, 0.46)';
+    const idle = async (inFullscreen = false) => {
+        await expect(player).toHaveClass(/self-hosted-offline/);
+        await expect(video).toHaveCSS('visibility', 'hidden');
+        await expect(state).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(player).toHaveCSS('background-color', inFullscreen ? 'rgba(0, 0, 0, 0)' : tint);
+        if (inFullscreen) {
+            expect(await stage.evaluate(el => getComputedStyle(el, '::before').backgroundColor)).toBe(tint);
+        }
+        await expect(player).toHaveCSS('opacity', '1');
         await expect(state).toHaveCSS('color',theme==='luna'?'rgb(240, 237, 248)':'rgb(53, 35, 63)');await expect(player.locator('[data-stream-retry]')).toHaveCSS('opacity','1');
     };
     await idle();const previous=probes;await page.clock.fastForward(10500);await expect.poll(()=>probes).toBeGreaterThan(previous);await idle();await expect(player.locator('[data-stream-buffering]')).toBeHidden();
@@ -160,8 +168,10 @@ for(const theme of ['luna','celestia'])test('MLP-451 offline transparency follow
     const fullscreen = player.locator('.stream-fullscreen');
     await fullscreen.click();
     await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('video-stage'))).toBe(true);
-    await expect(player).toHaveCSS('background-color','rgb(0, 0, 0)');
-    await expect(state).toHaveCSS('color','rgb(255, 255, 255)');
+    await idle(true);
+    const pageBackground = await page.locator('html').evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(pageBackground).toContain(theme + '-background.webp?v=');
+    await expect(stage).toHaveCSS('background-image', pageBackground);
     await page.screenshot({path:path.join(dir,info.project.name+'-'+theme+'-fullscreen-offline.png')});
     await fullscreen.click();
     await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);

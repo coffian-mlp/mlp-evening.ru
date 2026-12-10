@@ -81,7 +81,13 @@
     backdrop-filter: none;
 }
 .tv-host #chat-messages { min-height: 0; padding-inline: clamp(12px, 1.3vw, 24px); }
-.tv-host .chat-text, .tv-host .quote-card, .tv-host #chat-input, .tv-host .username { font-size: 1.25rem; }
+.tv-large-text .tv-host :is(.chat-text, .quote-card, .username),
+.tv-large-text :is(.tv-host, .tv-quick) #chat-input,
+.tv-large-text .tv-message { font-size: 1.25rem; }
+@media (pointer: coarse) {
+    /* Основной стиль поля на сенсорном экране задаёт минимум 16 px через !important. */
+    .tv-large-text :is(.tv-host, .tv-quick) #chat-input { font-size: max(1.25rem, 20px) !important; }
+}
 .tv-host .chat-avatar-wrapper { margin-right: 8px; }
 .tv-host .chat-content { overflow-wrap: anywhere; }
 .tv-host .chat-input-area { padding: 12px; }
@@ -101,7 +107,7 @@
     opacity: 1;
     transform: none;
 }
-.tv-host .chat-login-prompt { font-size: 1rem; }
+.tv-large-text .tv-host .chat-login-prompt { font-size: 1.125em; }
 
 .tv-settings {
     position: absolute;
@@ -162,6 +168,7 @@
     background: var(--panel);
     box-shadow: var(--theme-shadow);
     overflow-wrap: anywhere;
+    font-size: 1rem;
     transition: opacity .5s;
 }
 .tv-author { display: block; color: var(--accent-color); font-weight: 600; }
@@ -170,7 +177,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
-    font-size: 1.25rem;
     line-height: 1.4;
 }
 .tv-message.tv-leaving { opacity: 0; }
@@ -186,7 +192,6 @@
     pointer-events: auto;
 }
 .tv-quick .chat-input-area { padding: 0; border: 0; background: transparent; }
-.tv-quick #chat-input { font-size: 1rem; }
 .stream-reaction-tools[data-stream-reactions="player"] > .tv-toggle {
     width: auto;
     gap: 8px;

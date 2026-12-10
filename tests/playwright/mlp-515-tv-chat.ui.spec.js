@@ -44,7 +44,7 @@ const feed = page => page.locator('#chat-messages');
 test.use({serviceWorkers: 'block', launchOptions: {firefoxUserPrefs: {'network.proxy.type': 0}}});
 test.setTimeout(70000);
 
-async function prepare(page, width, height, signedIn = true) {
+async function prepare(page, width, height, signedIn = true, offline = false) {
     await page.setViewportSize({width, height});
     if (signedIn && !rendered.has(signedIn)) {
         const login = await page.request.get(origin + '/login.php');
@@ -96,6 +96,7 @@ async function prepare(page, width, height, signedIn = true) {
             if (fs.existsSync(file)) return route.fulfill({path: file});
         }
         if (url.pathname.startsWith('/live/')) {
+            if (offline) return route.fulfill({status: 404});
             const file = path.basename(url.pathname);
             if (!/^(?:(?:index|video_stream|audio_stream)\.m3u8|(?:video|audio)(?:_init\.mp4|\d+\.m4s))$/.test(file)) {
                 return route.fulfill({status: 404});
@@ -119,7 +120,7 @@ async function prepare(page, width, height, signedIn = true) {
                 return success({});
             case 'stream_status': {
                 const now = Math.floor(Date.now() / 1000);
-                return success({source: 'self_hosted', state: 'live', revision: now, observed_at: now,
+                return success({source: 'self_hosted', state: offline ? 'offline' : 'live', revision: now, observed_at: now,
                     expires_at: now + 35, live_since: now - 120});
             }
             }
@@ -142,9 +143,10 @@ async function prepare(page, width, height, signedIn = true) {
 
 async function enter(page) {
     const button = controls(page);
-    await page.locator('.video-stage video').hover();
-    await button.focus();
-    await button.click({timeout: 5000});
+    await page.locator('.self-hosted-media').hover();
+    // Панель выезжает поверх видео. Активируем кнопку с клавиатуры, чтобы
+    // смещение между pointerdown и pointerup не меняло цель в WebKit.
+    await button.press('Space');
     await expect.poll(() => page.evaluate(() => !!document.fullscreenElement?.classList.contains('video-stage'))).toBe(true);
     await expect(page.locator('.tv-toggle')).toBeVisible();
     const size = page.viewportSize();
@@ -272,7 +274,7 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         await keyC(page);
         const panel = drawer(page);
         await expect(panel).toBeVisible();
-        expect(await font()).toBeCloseTo(pageFont * 1.25, 1);
+        expect(await font()).toBeCloseTo(pageFont, 1);
         const initial = await panel.boundingBox();
         const stage = await page.locator('.video-stage').boundingBox();
         expect(initial.width).toBeCloseTo(Math.min(560, Math.max(320, stage.width * .28)), -1);
@@ -289,6 +291,10 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         expect(moved.height).toBeLessThan(initial.height - 180);
         await screenshot(page, info, '03-moved.png');
         await openSettings.click();
+        const largeText = panel.getByLabel('Крупный текст');
+        await expect(largeText).not.toBeChecked();
+        await largeText.check();
+        await expect.poll(font).toBeCloseTo(pageFont * 1.25, 1);
         await expect(panel.locator('[name=ticker]')).toBeChecked();
         await expect(panel.locator('[name=quick]')).toBeChecked();
         await right.check();
@@ -304,9 +310,7 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         // Escape is intercepted by the window manager in headed browsers. Some headless
         // engines keep the stage fullscreen for key events injected by Playwright.
         await page.keyboard.press('Escape');
-        if (await page.evaluate(() => !!document.fullscreenElement)) {
-            await page.evaluate(() => document.exitFullscreen());
-        }
+        await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
         await expect(page.locator('.tv-toggle')).toBeHidden();
         expect(await page.locator('.chat-container').evaluate(e => e.offsetWidth)).toBe(selectedWidth);
         await page.reload({waitUntil: 'domcontentloaded'});
@@ -318,6 +322,8 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         for (const k of ['x', 'y', 'width', 'height']) expect(restored[k]).toBeCloseTo(moved[k], 0);
         await openSettings.click();
         await expect(right).toBeChecked();
+        await expect(largeText).toBeChecked();
+        await expect.poll(font).toBeCloseTo(pageFont * 1.25, 1);
         await expect(panel.locator('[name=ticker]')).not.toBeChecked();
         await expect(panel.locator('[name=quick]')).not.toBeChecked();
         await panel.locator('[name=ticker]').check();
@@ -349,6 +355,9 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
 
     test('MLP-515 guest ' + width, async ({page}) => {
         await prepare(page, width, height, false);
+        const prompt = page.locator('#chat .chat-login-prompt');
+        const promptSize = () => prompt.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        const pageSize = await promptSize();
         await enter(page);
         await publish(page, message(50, 'Сообщение видно гостю'));
         await expect(rows(page)).toContainText('видно гостю');
@@ -359,6 +368,12 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         await keyC(page);
         await expect(drawer(page)).toContainText(/вой(ти|ди)/i);
         await expect(drawer(page).locator('textarea:visible')).toHaveCount(0);
+        await expect.poll(promptSize).toBeCloseTo(pageSize, 1);
+        const gear = drawer(page).getByRole('button', {name: 'Настройки чата'});
+        await gear.click();
+        await drawer(page).getByLabel('Крупный текст').check();
+        await expect.poll(promptSize).toBeCloseTo(pageSize * 1.25, 1);
+        await gear.click();
         await drawer(page).locator('#login-link').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
         await expect(page.locator('#login-modal')).toBeVisible();
@@ -435,6 +450,8 @@ test.describe('1920×1080 HLS', () => {
         await expect(drawer(page)).toBeVisible();
         const video = page.locator('.video-stage video');
         await expect.poll(() => video.evaluate(v => v.currentTime), {timeout: 12000}).toBeGreaterThan(.1);
+        await expect(page.locator('.video-stage')).toHaveCSS('background-image', 'none');
+        await expect(page.locator('.video-stage')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
         const samples = [];
         for (const effect of ['none', 'blur(8px)', 'blur(8px)', 'none']) {
             samples.push(await page.evaluate(async filter => {
@@ -468,5 +485,79 @@ test.describe('1920×1080 HLS', () => {
         }
         console.log(browserName + ' HLS 1920×1080 ' + JSON.stringify(samples));
         for (const sample of samples) expect(sample.frames, 'video advances during measurement').toBeGreaterThan(0);
+    });
+});
+
+for (const [width, height] of [[1512, 982], [1920, 1080]]) test.describe('Офлайн ' + width, () => {
+    test.use({monitor: {width, height}});
+    test('MLP-518 размер текста и фон при смене темы', async ({page, browserName}) => {
+        if (width === 1512) await page.addInitScript(() => {
+            localStorage.setItem('mlp.tv-chat.settings', JSON.stringify({ticker: true, quick: true, side: 'right'}));
+        });
+        await prepare(page, width, height, true, true);
+        const stage = page.locator('.video-stage');
+        const player = stage.locator('.self-hosted-player');
+        await expect(player).toHaveClass(/self-hosted-offline/);
+        await expect(player.locator('.self-hosted-state')).toContainText('Ожидаем эфир');
+        const text = feed(page).locator('.chat-text').first();
+        const author = feed(page).locator('.username').first();
+        const input = page.locator('#chat-input');
+        const size = locator => locator.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        const normal = {text: await size(text), author: await size(author), input: await size(input)};
+        const photo = async name => {
+            if (browserName === 'chromium' && process.env.MLP518_SCREENSHOTS) {
+                await page.screenshot({path: path.join(process.env.MLP518_SCREENSHOTS, width + 'x' + height + '-' + name + '.png')});
+            }
+        };
+        async function checkTheme(theme) {
+            const image = await page.locator('html').evaluate(el => getComputedStyle(el).backgroundImage);
+            expect(image).toContain(theme + '-background.webp?v=');
+            await expect(stage).toHaveCSS('background-image', image);
+            await expect(stage).toHaveCSS('background-size', 'cover');
+            await expect(player).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            const tint = await stage.evaluate(el => getComputedStyle(el, '::before').backgroundColor);
+            expect(tint).toBe(theme === 'luna' ? 'rgba(15, 19, 43, 0.46)' : 'rgba(255, 250, 246, 0.46)');
+        }
+        async function checkCorner(scale, id) {
+            await publish(page, message(id, 'Сообщение поверх сцены'));
+            const card = rows(page).last();
+            await expect(card).toBeVisible();
+            await expect.poll(() => size(card.locator('.tv-body'))).toBeCloseTo(normal.text * scale, 1);
+            await expect.poll(() => size(card.locator('.tv-author'))).toBeCloseTo(normal.author * scale, 1);
+            await page.mouse.move(100, 80);
+            await expect(quick(page)).toBeVisible();
+            await expect.poll(() => size(input)).toBeCloseTo(normal.input * scale, 1);
+        }
+        async function checkDrawer(scale) {
+            await expect(drawer(page)).toBeVisible();
+            await expect.poll(() => size(text)).toBeCloseTo(normal.text * scale, 1);
+            await expect.poll(() => size(author)).toBeCloseTo(normal.author * scale, 1);
+            await expect.poll(() => size(input)).toBeCloseTo(normal.input * scale, 1);
+        }
+        await enter(page);
+        await checkTheme('luna');
+        await checkCorner(1, 47);
+        await keyC(page);
+        await checkDrawer(1);
+        await photo('luna');
+        const gear = drawer(page).getByRole('button', {name: 'Настройки чата'});
+        const large = drawer(page).getByLabel('Крупный текст');
+        await gear.click();
+        await expect(large).not.toBeChecked();
+        if (width === 1512) await expect(drawer(page).locator('[value=right]')).toBeChecked();
+        await large.check();
+        await gear.click();
+        await checkDrawer(1.25);
+        await photo('luna-large');
+        await page.locator('.tv-close').click();
+        await checkCorner(1.25, 48);
+        await keyC(page);
+        await gear.click();
+        await large.uncheck();
+        await gear.click();
+        await page.evaluate(() => document.querySelector('[data-theme-choice=celestia]').click());
+        await checkTheme('celestia');
+        await checkDrawer(1);
+        await photo('celestia');
     });
 });
