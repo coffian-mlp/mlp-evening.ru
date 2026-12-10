@@ -55,13 +55,13 @@ const test = base.extend({
 });
 
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-515 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+test('MLP-517 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp514'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp515'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp515');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp514');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp517');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp515');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
@@ -73,7 +73,9 @@ test('MLP-515 service worker activates, retires the previous cache and serves ca
         return { status: response.status, css: await response.text() };
     });
     expect(asset.status).toBe(200);
-    expect(asset.css).toContain('.chat-width-handle');
+    expect(asset.css).toContain('flex: 0 0 var(--chat-column-width)');
+    const pinned = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.css')).text());
+    expect(pinned).toContain('@container pinned-poll');
     const chat = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.js')).text());
     expect(chat).toContain('mlp:chat-message');
     const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());

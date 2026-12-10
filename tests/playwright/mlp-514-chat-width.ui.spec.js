@@ -225,3 +225,142 @@ test.describe('MLP-514 native touch and pen', () => {
         }
     });
 });
+
+test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
+    test.use({deviceScaleFactor: 1.5});
+
+    const normal = {width: 1707, height: 830};
+    const fullscreen = {width: 1707, height: 960};
+    const pinned = '#chat-pinned-banner';
+
+    test.beforeEach(async ({page}) => {
+        const login = await page.request.get(origin + '/login.php');
+        const csrf = (await login.text()).match(/name="csrf-token" content="([^"]+)"/)[1];
+        const response = await page.request.post(origin + '/api.php', {form: {
+            action: 'login', username: 'synthetic487admin', password: 'Synthetic487!OnlyLocal', csrf_token: csrf,
+        }});
+        expect((await response.json()).success).toBe(true);
+        const options = [{id: 1, text: '30 декабря вечером', image_url: '/assets/img/default-avatar.png', percent: 100, votes: 12},
+            {id: 2, text: 'После новогодних праздников', percent: 0, votes: 0}];
+        await page.route(origin + '/api.php', route => {
+            const form = new URLSearchParams(route.request().postData());
+            if (form.get('action') === 'get_pinned') return route.fulfill({json: {success: true, data: {
+                pinned: {id: 517, username: 'Северный Ветер', message: '[[poll:517]]'},
+            }}});
+            if (form.get('action') === 'get_poll' && form.get('poll_id') === '517') {
+                return route.fulfill({json: {success: true, data: {
+                    poll: {id: 517, status: 'open', question: 'Когда проведём праздничный вечер?', options},
+                    results: {total_voters: 12, options},
+                }}});
+            }
+            return route.fallback();
+        });
+        await openHome(page, normal.width, normal.height);
+        await expect(page.locator(pinned + ' .poll-option')).toHaveCount(2);
+        await expect(page.locator(pinned + ' .pinned-unpin')).toBeVisible();
+        await expect(page.locator('.site-nav-stream')).toContainText('Админка');
+    });
+
+    test('drag, reload and return from a taller browser window', async ({page}) => {
+        const initial = await sample(page);
+        const checkStop = async () => {
+            const state = await sample(page);
+            expect(state.min).toBeGreaterThanOrEqual(320);
+            expect(state.width).toBeGreaterThanOrEqual(320);
+            near(state.width, state.min, 'rendered minimum');
+            near(state.width, state.now, 'announced width');
+            return state;
+        };
+        expect(await page.evaluate(() => devicePixelRatio)).toBe(1.5);
+        await drag(page, 1600);
+        const short = await checkStop();
+        await page.setViewportSize(fullscreen);
+        await drag(page, 1600);
+        const tall = await checkStop();
+        expect(tall.min).toBe(320);
+        expect(await page.evaluate(k => Number(localStorage.getItem(k)), key)).toBe(320);
+        await page.reload();
+        await expect(page.locator(pinned + ' .poll-card')).toBeVisible();
+        await checkStop();
+        await page.setViewportSize(normal);
+        await expect.poll(async () => (await sample(page)).min).toBe(short.min);
+        await checkStop();
+        await page.setViewportSize(fullscreen);
+        await expect.poll(async () => (await sample(page)).width).toBe(320);
+        await page.evaluate(() => window.applyFontScale(150));
+        await checkStop();
+        console.log('MLP-517 CSS px', {initial: initial.width, normal: short.width, fullscreen: tall.width,
+            video: tall.column});
+    });
+
+    test.describe('2560 CSS pixel viewport', () => {
+        test.use({deviceScaleFactor: 1});
+        test('clamps an old saved width at both browser heights', async ({page}) => {
+            await page.evaluate(k => localStorage.setItem(k, '212'), key);
+            await page.setViewportSize({width: 2560, height: 1356});
+            await page.reload();
+            await expect(page.locator(pinned + ' .poll-card')).toBeVisible();
+            const short = await sample(page);
+            near(short.width, short.min, 'restored at normal height');
+            expect(short.min).toBeGreaterThan(320);
+            await page.setViewportSize({width: 2560, height: 1440});
+            await expect.poll(async () => (await sample(page)).width).toBe(320);
+            await page.setViewportSize({width: 2560, height: 1356});
+            await expect.poll(async () => (await sample(page)).width).toBe(short.width);
+        });
+    });
+
+    test('assigned width survives row shrink before the next measurement', async ({page}) => {
+        await drag(page, -100);
+        await sample(page);
+        // Read layout during resize, before the pending ResizeObserver fit.
+        await page.evaluate(() => {
+            window.addEventListener('resize', () => {
+                const chat = document.getElementById('chat');
+                window.firstChatResize = {width: chat.getBoundingClientRect().width,
+                    selected: parseFloat(getComputedStyle(chat).getPropertyValue('--chat-column-width'))};
+            }, {once: true});
+        });
+        await page.setViewportSize({width: 1600, height: 830});
+        await page.waitForFunction(() => window.firstChatResize);
+        const {width, selected} = await page.evaluate(() => window.firstChatResize);
+        near(width, selected, 'before ResizeObserver');
+        const fitted = await sample(page);
+        near(fitted.width, fitted.now, 'after ResizeObserver');
+    });
+
+    test('pinned poll wraps words and contains unbroken text at 320 px', async ({page, browserName}) => {
+        await page.setViewportSize(fullscreen);
+        await drag(page, 1600);
+        await expect.poll(async () => (await sample(page)).width).toBe(320);
+        const banner = page.locator(pinned);
+        // Measure each word with a Range. A split word occupies multiple lines.
+        const split = await banner.evaluate(el => {
+            const broken = [];
+            for (const field of el.querySelectorAll('.pinned-author, .poll-question, .poll-option-text')) {
+                const node = field.firstChild;
+                for (const match of node.textContent.matchAll(/\S+/g)) {
+                    const range = document.createRange();
+                    range.setStart(node, match.index);
+                    range.setEnd(node, match.index + match[0].length);
+                    if (range.getClientRects().length > 1) broken.push(match[0]);
+                }
+            }
+            return broken;
+        });
+        expect(split).toEqual([]);
+        if (process.env.MLP517_SCREENSHOTS) {
+            await page.locator('#chat').screenshot({path: path.join(process.env.MLP517_SCREENSHOTS, browserName + '-320.png')});
+        }
+        for (const selector of ['.pinned-author', '.poll-question', '.poll-option-text']) {
+            const overflow = await banner.locator(selector).first().evaluate(el => {
+                el.textContent = 'Неразрывноеслово'.repeat(10);
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const bounds = el.getBoundingClientRect();
+                return [...range.getClientRects()].some(rect => rect.right > bounds.right + 1 || rect.left < bounds.left - 1);
+            });
+            expect(overflow, selector).toBe(false);
+        }
+    });
+});

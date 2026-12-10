@@ -1302,6 +1302,21 @@
 }
 .chat-pinned-banner .pinned-unpin:hover { color: #f0c0cc; }
 
+/* В узкой колонке отводим опросу всю строку под именем и кнопками. */
+@container pinned-poll (max-width: 22rem) {
+    .chat-pinned-banner .pinned-inner {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: start;
+    }
+    .chat-pinned-banner .pinned-body { display: contents; }
+    .chat-pinned-banner .pinned-author { grid-area: 1 / 2; }
+    .chat-pinned-banner .pinned-actions { grid-area: 1 / 3; flex-direction: row; }
+    .chat-pinned-banner .pinned-text { grid-column: 1 / -1; min-width: 0; }
+    .chat-pinned-banner .poll-option-content { flex-wrap: wrap; }
+    .chat-pinned-banner .poll-option-text { flex: 1 1 10ch; min-width: 0; }
+}
+
 /* === Tooltip (бывший tooltip.css обоих шаблонов, MLP-267) === */
 /* Reaction User Tooltip */
 .reaction-user-tooltip {

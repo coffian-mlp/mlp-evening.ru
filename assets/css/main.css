@@ -106,7 +106,15 @@ body.dashboard-layout {
     .player-container[data-fit-columns] .chat-container { max-width: 640px; }
     .player-container[data-user-columns] { justify-content: center; }
     .player-container[data-user-columns] .video-container { flex: 0 1 var(--video-column-width); }
-    .player-container[data-user-columns] .chat-container { flex: 0 1 var(--chat-column-width); max-width: none; }
+    /* Keep the selected width until the solver measures the resized row. */
+    .player-container[data-user-columns] > .chat-container {
+        flex: 0 0 var(--chat-column-width);
+        max-width: calc(100% - 12px); /* Leave the inter-column gap inside the row. */
+    }
+
+    .player-container[data-user-columns] > .chat-container .chat-pinned-banner:has(.poll-widget) {
+        container: pinned-poll / inline-size;
+    }
 
     .player-container[data-user-columns="wide-chat"] .video-container .header {
         flex: 0 0 var(--default-header-height);
