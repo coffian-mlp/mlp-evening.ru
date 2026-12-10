@@ -59,14 +59,16 @@ $(document).ready(function() {
         });
 
         tooltip.append(list);
-        $('body').append(tooltip); // Append to body to avoid clipping
+        const stage = element.closest('.video-stage');
+        $(stage || document.body).append(tooltip);
 
         // Position
         const rect = element.getBoundingClientRect();
         
         tooltip.css({
-            top: (rect.top + window.scrollY - tooltip.outerHeight() - 8) + 'px',
-            left: (rect.left + window.scrollX + (rect.width / 2)) + 'px'
+            position: stage ? 'fixed' : 'absolute',
+            top: (rect.top + (stage ? 0 : window.scrollY) - tooltip.outerHeight() - 8) + 'px',
+            left: (rect.left + (stage ? 0 : window.scrollX) + rect.width / 2) + 'px'
         });
 
         // Animate
@@ -421,11 +423,21 @@ $(document).ready(function() {
     // scroll range without moving the reader, even before 'scroll' fires.
     let followingLatest = true;
     let pinnedTop = 0;
+    let readingAnchor = null;
+
+    function projectedTop(state) {
+        const row = state.id && chatMessages.querySelector('.chat-message[data-id="' + CSS.escape(state.id) + '"]');
+        const edge = chatMessages.getBoundingClientRect().top + chatMessages.clientTop;
+        const target = row ? chatMessages.scrollTop + row.getBoundingClientRect().top - edge - state.offset : state.top;
+        return Math.max(0, Math.min(target, chatMessages.scrollHeight - chatMessages.clientHeight));
+    }
+
     function followLatest(enabled) {
         followingLatest = enabled;
+        if (enabled) readingAnchor = null;
         // Native scroll anchoring can otherwise move the offset when a row
         // above the viewport grows, just as another row below it expands.
-        chatMessages.style.overflowAnchor = enabled ? 'none' : '';
+        chatMessages.style.overflowAnchor = enabled || readingAnchor ? 'none' : '';
     }
     function scrollToBottom() {
         followLatest(true);
@@ -435,7 +447,20 @@ $(document).ready(function() {
 
     function updateFollowing() {
         const top = chatMessages.scrollTop;
-        const gap = chatMessages.scrollHeight - chatMessages.clientHeight - top;
+        const max = chatMessages.scrollHeight - chatMessages.clientHeight;
+        if (readingAnchor) {
+            // Removing the composer or resizing the drawer can physically clamp a
+            // reader to the bottom. Keep the logical row until the reader scrolls.
+            const target = projectedTop(readingAnchor.state);
+            if (Math.abs(top - Math.min(readingAnchor.top, max)) <= 1 || Math.abs(top - target) <= 1) {
+                if (Math.abs(top - target) > 1) chatMessages.scrollTop = target;
+                readingAnchor.top = chatMessages.scrollTop;
+                return;
+            }
+            readingAnchor = null;
+            followLatest(false);
+        }
+        const gap = max - top;
         if (gap <= 2) {
             followLatest(true);
             pinnedTop = top;
@@ -453,6 +478,40 @@ $(document).ready(function() {
         chatMessages.addEventListener('chatpinned', updateFollowing);
         chatMessages.addEventListener('load', keepLatestVisible, true);
         chatMessages.addEventListener('scroll', updateFollowing, {passive: true});
+    }
+
+    // Reflow in the floating window can change the height of every row.
+    // Preserve the first visible message and its offset across both layouts.
+    if (chatMessages?.closest('#chat')) {
+        window.MlpChatViewport = {
+            capture(previous) {
+                if (!chatMessages.clientHeight && previous) return previous;
+                updateFollowing();
+                if (readingAnchor) return readingAnchor.state;
+                if (followingLatest) return {following: true};
+                const top = chatMessages.scrollTop;
+                if (previous && !previous.following && Math.abs(projectedTop(previous) - top) <= 1) return previous;
+                const edge = chatMessages.getBoundingClientRect().top + chatMessages.clientTop;
+                const row = Array.from(chatMessages.children).find(child =>
+                    child.matches('.chat-message') && child.getBoundingClientRect().bottom > edge);
+                return {following: false, top, id: row?.dataset.id,
+                    offset: row ? row.getBoundingClientRect().top - edge : 0};
+            },
+            restore(state) {
+                if (!state) return;
+                contextMenu.hide();
+                clearTimeout(tooltipTimeout);
+                $('.reaction-user-tooltip').remove();
+                if (state.following) {
+                    scrollToBottom();
+                    return;
+                }
+                readingAnchor = document.querySelector('.video-stage.tv-active') ? {state, top: 0} : null;
+                followLatest(false);
+                chatMessages.scrollTop = projectedTop(state);
+                if (readingAnchor) readingAnchor.top = chatMessages.scrollTop;
+            }
+        };
     }
 
     if (chatMessages && window.ResizeObserver) {
@@ -785,7 +844,8 @@ $(document).ready(function() {
         // Smart Scroll Logic 🧠
         // Check if user is near bottom (within 150px)
         const threshold = 150; 
-        const isNearBottom = (chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight) <= threshold;
+        if (readingAnchor) updateFollowing();
+        const isNearBottom = !readingAnchor && (chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight) <= threshold;
         const isMyMessage = (window.currentUserId && parseInt(data.user_id) === parseInt(window.currentUserId));
 
         const div = createMessageElement(data);
@@ -800,6 +860,7 @@ $(document).ready(function() {
         if (isNearBottom || isMyMessage) {
             scrollToBottom();
         }
+        return div;
     }
 
 
@@ -892,6 +953,9 @@ $(document).ready(function() {
         function showContextMenu(e, targetMsgEl) {
             e.preventDefault();
             e.stopPropagation(); // Prevent propagation
+            // Fixed menus must belong to the fullscreen scene to be visible.
+            const host = targetMsgEl[0].closest('.video-stage') || document.body;
+            if (contextMenu[0].parentElement !== host) contextMenu.appendTo(host);
 
             contextTargetId = targetMsgEl.data('id');
             contextTargetUsername = targetMsgEl.find('.username').text();
@@ -1203,6 +1267,28 @@ $(document).ready(function() {
         }, 'json');
     });
 
+    // Extract a text-only preview from the rendered message without cloning
+    // images, embeds, reactions or interactive widgets into a second feed.
+    function previewText(node) {
+        if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+        if (node.nodeType !== Node.ELEMENT_NODE) return '';
+        if (node.matches('.message-reactions, .edited-mark')) return '';
+        if (node.matches('.md-spoiler')) return 'Спойлер';
+        if (node.matches('.chat-sticker')) return 'Стикер';
+        if (node.matches('img')) return 'Изображение';
+        if (node.matches('.video-embed, video, iframe')) return 'Видео';
+        if (node.matches('.poll-widget')) return 'Опрос';
+        if (node.matches('.command-interaction')) return 'Команда';
+        if (node.matches('br')) return ' ';
+        return Array.from(node.childNodes, previewText).join('');
+    }
+
+    let notificationAfterId = Number(window.chatConfig?.notification_after_id || 0);
+    let latestMessageId = notificationAfterId;
+    function notifyDeleted(ids) {
+        chatMessages.dispatchEvent(new CustomEvent('mlp:chat-delete', {detail: {ids}}));
+    }
+
     // Unified Message Handler
     function processIncomingData(data, live = true) {
         if(data.type === 'stream_reaction') {
@@ -1234,6 +1320,7 @@ $(document).ready(function() {
         }
 
         if (data.type === 'delete') {
+             notifyDeleted([data.id]);
              const existingMsg = document.querySelector(`.chat-message[data-id="${data.id}"]`);
              if (existingMsg) {
                  existingMsg.classList.add('deleted');
@@ -1245,6 +1332,7 @@ $(document).ready(function() {
         
         if (data.type === 'purge') {
             if (data.ids && Array.isArray(data.ids)) {
+                notifyDeleted(data.ids);
                 data.ids.forEach(id => {
                     const el = document.querySelector(`.chat-message[data-id="${id}"]`);
                     if (el) {
@@ -1258,7 +1346,10 @@ $(document).ready(function() {
         }
 
         // Standard Message Object (New or Update)
+        latestMessageId = Math.max(latestMessageId, Number(data.id) || 0);
         const existingMsg = document.querySelector(`.chat-message[data-id="${data.id}"]`);
+        // The SSE fallback sends a full tombstone rather than a delete event.
+        if (live && data.deleted) notifyDeleted([data.id]);
         
         if (existingMsg) {
             const newMsg = createMessageElement(data);
@@ -1276,7 +1367,17 @@ $(document).ready(function() {
                 newMsg.querySelectorAll('.poll-widget[data-poll-id]').forEach(el => window.PollWidget.mount(el));
             }
         } else {
-            appendMessage(data);
+            const row = appendMessage(data);
+            // The initial SSE batch is the same history returned by get_messages.
+            if (live && !data.deleted && !data.edited_at && data.type !== 'update' && Number(data.id) > notificationAfterId) {
+                const detail = {
+                    id: data.id,
+                    author: data.username,
+                    own: !!window.currentUserId && Number(data.user_id) === Number(window.currentUserId),
+                    get text() { return previewText(row.querySelector('.chat-text')).trim(); }
+                };
+                chatMessages.dispatchEvent(new CustomEvent('mlp:chat-message', {detail}));
+            }
             if (live && window.ChatKeywordAlerts) window.ChatKeywordAlerts.notify(data);
 
             // Notification Logic
@@ -1485,7 +1586,11 @@ $(document).ready(function() {
     // Expose for updates
     window.reloadChatMessages = function() {
         const chatMessages = document.getElementById('chat-messages');
-        if (chatMessages) chatMessages.innerHTML = '';
+        if (chatMessages) {
+            notificationAfterId = latestMessageId;
+            chatMessages.dispatchEvent(new Event('mlp:chat-reset'));
+            chatMessages.innerHTML = '';
+        }
         oldestMessageId = null;
         fetchHistory();
     };

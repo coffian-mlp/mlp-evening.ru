@@ -1,0 +1,202 @@
+/* Поверхности и текст наследуют тему и масштаб шрифта профиля. */
+.tv-drawer, .tv-corner {
+    box-sizing: border-box;
+    position: absolute;
+    z-index: 7;
+    color: var(--text-main);
+}
+.tv-drawer[hidden], .tv-corner[hidden], .tv-quick[hidden], .tv-settings[hidden],
+.tv-badge[hidden], .stream-reaction-tools[data-stream-reactions] > .tv-toggle[hidden] { display: none; }
+.tv-drawer {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    background: var(--chat-surface);
+    box-shadow: var(--theme-shadow);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+}
+.tv-header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 16px clamp(14px, 1.4vw, 24px);
+    border-bottom: 1px solid var(--soft-border);
+    background: var(--bar-surface);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+.tv-header:active { cursor: grabbing; }
+.tv-header h2 {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    min-width: 0;
+    color: var(--text-main);
+    font: 700 1.75rem/1.1 Philosopher, serif;
+}
+.tv-header h2::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent-color);
+}
+.tv-header button {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--soft-border);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text-main);
+    font: 24px/1 system-ui, sans-serif;
+    cursor: pointer;
+}
+.tv-drawer :focus-visible, .tv-quick :focus-visible {
+    outline: 3px solid var(--focus-color);
+    outline-offset: 2px;
+}
+.tv-drawer #chat-messages:focus-visible { outline-offset: -3px; }
+.tv-host { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.tv-host #chat {
+    flex: 1 1 0;
+    width: 100%;
+    height: 100% !important;
+    min-height: 0;
+    min-width: 0;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.tv-host #chat-messages { min-height: 0; padding-inline: clamp(12px, 1.3vw, 24px); }
+.tv-host .chat-text, .tv-host .quote-card, .tv-host #chat-input, .tv-host .username { font-size: 1.25rem; }
+.tv-host .chat-avatar-wrapper { margin-right: 8px; }
+.tv-host .chat-content { overflow-wrap: anywhere; }
+.tv-host .chat-input-area { padding: 12px; }
+.tv-host .chat-top-bar, .tv-host .chat-width-handle, .tv-host #chat-mobile-fab,
+.tv-host #chat-search-overlay,
+:is(.tv-host, .tv-quick) :is(.chat-toolbar, #sticker-picker) { display: none !important; }
+:is(.tv-host, .tv-quick) .chat-input-area { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:is(.tv-host, .tv-quick) .chat-input-wrapper { display: flex; align-items: end; gap: 6px; }
+:is(.tv-host, .tv-quick) #chat-input { flex: 1; min-width: 0; padding: 9px 12px; line-height: 1.4; }
+:is(.tv-host, .tv-quick) #chat-form button[type="submit"] {
+    position: static;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--primary-color);
+    opacity: 1;
+    transform: none;
+}
+.tv-host .chat-login-prompt { font-size: 1rem; }
+
+.tv-settings {
+    position: absolute;
+    z-index: 3;
+    top: 62px;
+    right: 10px;
+    display: grid;
+    gap: 10px;
+    box-sizing: border-box;
+    max-height: calc(100% - 72px);
+    max-width: calc(100% - 20px);
+    overflow: auto;
+    padding: 16px 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--panel-solid);
+    box-shadow: var(--theme-shadow);
+    font-size: 0.9375rem;
+}
+.tv-settings h3 { margin: 0; font: 700 1.375rem/1.2 Philosopher, serif; }
+.tv-settings fieldset { min-width: 0; margin: 0; padding: 5px 0 0; border: 0; }
+.tv-settings legend { color: var(--text-muted); }
+.tv-settings label { cursor: pointer; }
+.tv-settings input { margin: 0 4px 0 0; accent-color: var(--primary-color); }
+.tv-settings fieldset label + label { margin-left: 10px; }
+
+.tv-edge { position: absolute; z-index: 2; touch-action: none; }
+.tv-edge[data-edge="n"], .tv-edge[data-edge="s"] { left: 13px; right: 13px; height: 8px; cursor: ns-resize; }
+.tv-edge[data-edge="e"], .tv-edge[data-edge="w"] { top: 13px; bottom: 13px; width: 8px; cursor: ew-resize; }
+.tv-edge[data-edge^="n"] { top: 0; }
+.tv-edge[data-edge^="s"] { bottom: 0; }
+.tv-edge[data-edge$="w"] { left: 0; }
+.tv-edge[data-edge$="e"] { right: 0; }
+.tv-edge:is([data-edge="nw"], [data-edge="se"]) { width: 18px; height: 18px; cursor: nwse-resize; }
+.tv-edge:is([data-edge="ne"], [data-edge="sw"]) { width: 18px; height: 18px; cursor: nesw-resize; }
+.tv-dragging { user-select: none; }
+.tv-dragging :is(video, iframe) { pointer-events: none; }
+
+.tv-corner {
+    inset: auto auto var(--tv-bottom, 70px) clamp(16px, 2vw, 38px);
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    pointer-events: none;
+}
+.tv-corner-right { left: auto; right: clamp(16px, 2vw, 38px); justify-items: end; }
+.tv-ticker { display: grid; gap: 8px; justify-items: inherit; }
+.tv-ticker:empty { display: none; }
+.tv-message {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(520px, 85vw);
+    padding: 9px 16px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-inline-start: 3px solid var(--focus-color);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--theme-shadow);
+    overflow-wrap: anywhere;
+    transition: opacity .5s;
+}
+.tv-author { display: block; color: var(--accent-color); font-weight: 600; }
+.tv-body {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: 1.25rem;
+    line-height: 1.4;
+}
+.tv-message.tv-leaving { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tv-message { transition: none; } }
+.tv-quick {
+    box-sizing: border-box;
+    width: min(390px, 85vw);
+    padding: 6px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--theme-shadow);
+    pointer-events: auto;
+}
+.tv-quick .chat-input-area { padding: 0; border: 0; background: transparent; }
+.tv-quick #chat-input { font-size: 1rem; }
+.stream-reaction-tools[data-stream-reactions="player"] > .tv-toggle {
+    width: auto;
+    gap: 8px;
+    padding: 0 12px;
+    background: #27263d;
+    font: 600 0.9375rem/1.2 system-ui, sans-serif;
+}
+.tv-toggle[aria-expanded="true"] { border-color: #d1b5f1; }
+.tv-badge { padding: 2px 6px; border-radius: 12px; background: #dfc6ff; color: #36234b; font-size: .875rem; }
+.tv-toggle kbd { padding: 1px 4px; border: 1px solid #ffffff55; border-radius: 4px; font: .75rem monospace; }
+/* Внешний плеер выводит инструменты непосредственно в сцене. */
+.tv-active > .stream-reaction-tools[data-stream-reactions="player"] { top: auto; bottom: 10px; }
+.tv-active > .stream-reaction-tools .stream-reaction-panel { top: auto; bottom: calc(100% + 8px); }

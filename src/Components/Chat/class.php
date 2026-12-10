@@ -66,6 +66,12 @@ class ChatComponent extends Component {
         $app->addJs('/src/Components/Chat/assets/command-interactions.js');
         $app->addJs('/src/Components/Chat/assets/chat-core.js');
 
+        if ($this->templateName === 'embedded') {
+            $app->addCss('/src/Components/Chat/assets/tv-chat.css');
+            $app->addJs('/src/Components/Chat/assets/tv-window.js');
+            $app->addJs('/src/Components/Chat/assets/tv-chat.js');
+        }
+
         // Виджет опросов монтируется внутри DOM чата — подключаем его ассеты вместе с чатом (MLP-239).
         $app->addCss('/src/Components/Poll/templates/default/style.css');
         $app->addJs('/src/Components/Poll/templates/default/script.js');

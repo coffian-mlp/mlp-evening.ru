@@ -49,7 +49,14 @@ $(document).ready(function() {
         zoomLevelEl.text(Math.round(scale * 100) + '%');
     }
     
-    function openLightbox(src) {
+    let lightboxSlot;
+    function openLightbox(src, trigger) {
+        const scene = trigger.closest('.video-stage.tv-active');
+        if (scene && lightbox[0].parentNode !== scene) {
+            lightboxSlot = document.createComment('lightbox');
+            lightbox[0].before(lightboxSlot);
+            scene.append(lightbox[0]);
+        }
         scale = 1;
         pointX = 0;
         pointY = 0;
@@ -59,10 +66,14 @@ $(document).ready(function() {
         $('body').css('overflow', 'hidden'); // Lock scroll
     }
     
-    function closeLightbox() {
-        lightbox.fadeOut(200, function() {
+    function closeLightbox(immediate = false) {
+        lightbox.stop(true, true).fadeOut(immediate === true ? 0 : 200, function() {
             lightboxImg.attr('src', '');
             $('body').css('overflow', ''); // Unlock scroll
+            if (lightboxSlot) {
+                lightboxSlot.replaceWith(lightbox[0]);
+                lightboxSlot = null;
+            }
         });
     }
 
@@ -86,7 +97,11 @@ $(document).ready(function() {
             }
         }
         
-        openLightbox(src);
+        openLightbox(src, this);
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+        if (lightboxSlot && lightbox[0].parentNode !== document.fullscreenElement) closeLightbox(true);
     });
 
     // Close events

@@ -1,0 +1,472 @@
+const {test: base, expect} = require('@playwright/test');
+const path = require('node:path');
+const fs = require('node:fs');
+
+// Fullscreen in headless Gecko uses its virtual monitor, independently of setViewportSize.
+// Launch Gecko at the requested resolution so the scene uses the real native top layer.
+const test = base.extend({
+    monitor: [{width: 1366, height: 768}, {option: true}],
+    page: async ({page, playwright, browserName, monitor}, use) => {
+        if (browserName !== 'firefox') return use(page);
+        const firefox = await playwright.firefox.launch({
+            firefoxUserPrefs: {'network.proxy.type': 0},
+            env: {...process.env, MOZ_HEADLESS_WIDTH: String(monitor.width), MOZ_HEADLESS_HEIGHT: String(monitor.height)},
+        });
+        try {
+            await use(await firefox.newPage({viewport: monitor, screen: monitor, serviceWorkers: 'block'}));
+        } finally {
+            await firefox.close();
+        }
+    },
+});
+
+const origin = process.env.MLP515_URL;
+if (origin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error('Synthetic loopback site required');
+test.skip(!origin, 'Для MLP-515 задай MLP515_URL синтетического локального стенда.');
+const media = path.resolve(__dirname, '../fixtures/self-hosted-hls');
+const site = path.resolve(__dirname, '../..');
+const rendered = new Map();
+const sizes = [[1920, 1080], [1366, 768]];
+const scenes = ['Кто узнал эту мелодию?', 'Это тема вечернего эфира.', 'Люблю эту сцену.', 'Смотрю с большого экрана.'];
+const names = ['Медный Лист', 'Тихий Компас', 'Бумажный Луч', 'Шёлковый Ветер'];
+const message = (id, html, user = 9876) => ({type: 'message', id, user_id: user, username: names[id % 4],
+    message: html, created_at: new Date(Date.UTC(2026, 11, 10, 17, id % 60)).toISOString()});
+const history = Array.from({length: 45}, (_, i) => message(i + 1, scenes[i % 4]));
+history.push(message(46, '[[poll:515]]'));
+const options = [{id: 1, text: 'Дневной эфир'}, {id: 2, text: 'Вечерний эфир'}];
+const controls = page => page.locator('.video-stage .stream-fullscreen');
+const drawer = page => page.locator('.tv-drawer');
+const quick = page => page.locator('.tv-quick #chat-input');
+const badge = page => page.locator('.tv-badge');
+const rows = page => page.locator('.tv-ticker .tv-message');
+const feed = page => page.locator('#chat-messages');
+
+test.use({serviceWorkers: 'block', launchOptions: {firefoxUserPrefs: {'network.proxy.type': 0}}});
+test.setTimeout(70000);
+
+async function prepare(page, width, height, signedIn = true) {
+    await page.setViewportSize({width, height});
+    if (signedIn && !rendered.has(signedIn)) {
+        const login = await page.request.get(origin + '/login.php');
+        const csrf = (await login.text()).match(/name="csrf-token" content="([^"]+)"/)[1];
+        const response = await page.request.post(origin + '/api.php', {form: {action: 'login',
+            username: 'synthetic487', password: 'Synthetic487!OnlyLocal', csrf_token: csrf}});
+        expect((await response.json()).success).toBe(true);
+    }
+    if (!rendered.has(signedIn)) {
+        const home = await page.request.get(origin);
+        expect(home.ok()).toBe(true);
+        const html = (await home.text()).replace(/(window\.chatConfig\s*=\s*\{[^}]*?driver:\s*)"[\w]+"/, '$1"centrifugo"');
+        rendered.set(signedIn, {html, cookies: await page.context().cookies()});
+    }
+    const fixture = rendered.get(signedIn);
+    await page.context().addCookies(fixture.cookies);
+    // The production chat owns its client and installs its normal subscription handler.
+    // This synthetic transport counts connects/subscriptions and can deliver deterministic events.
+    await page.addInitScript(() => {
+        localStorage.setItem('mlp.theme', 'luna');
+        window.tvTransport = {connects: 0, channels: []};
+        class Transport {
+            connect() { window.tvTransport.connects++; }
+            disconnect() {}
+            on() {}
+            newSubscription(channel) {
+                return {
+                    subscribe() { window.tvTransport.channels.push(channel); },
+                    on(event, callback) {
+                        if (event === 'publication') window.publishTV = data => callback({data});
+                    },
+                };
+            }
+        }
+        window.Centrifuge = Transport;
+    });
+    const requests = {sent: [], votes: []};
+    await page.routeWebSocket('**/*', socket => socket.close());
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.fulfill({status: 204});
+        if (url.pathname === '/') {
+            return route.fulfill({contentType: 'text/html; charset=utf-8', body: fixture.html});
+        }
+        // Consume the checked-out static assets, including the candidate JS/CSS, while
+        // the PHP server is also running the regression suite. Generated fixtures use HTTP.
+        if (/^\/(assets|src\/Components)\/[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|svg|png|webp|jpg|gif)$/.test(url.pathname)) {
+            const file = path.join(site, url.pathname);
+            if (fs.existsSync(file)) return route.fulfill({path: file});
+        }
+        if (url.pathname.startsWith('/live/')) {
+            const file = path.basename(url.pathname);
+            if (!/^(?:(?:index|video_stream|audio_stream)\.m3u8|(?:video|audio)(?:_init\.mp4|\d+\.m4s))$/.test(file)) {
+                return route.fulfill({status: 404});
+            }
+            return route.fulfill({path: path.join(media, file),
+                contentType: file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4'});
+        }
+        if (url.pathname === '/api.php') {
+            const form = new URLSearchParams(route.request().postData() || url.search);
+            const success = data => route.fulfill({json: {success: true, data}});
+            switch (form.get('action')) {
+            case 'get_messages': return success({messages: form.has('before_id') ? [] : history});
+            case 'get_pinned': return success({pinned: null});
+            case 'get_poll': return success({poll: {id: 515, question: 'Когда удобнее смотреть?', options, status: 'open'},
+                results: {total_voters: 0, options}, my_votes: []});
+            case 'vote_poll':
+                requests.votes.push([form.get('poll_id'), form.get('option_ids[]')]);
+                return success({results: {total_voters: 1, options}, my_votes: [2]});
+            case 'send_message':
+                requests.sent.push(form.get('message'));
+                return success({});
+            case 'stream_status': {
+                const now = Math.floor(Date.now() / 1000);
+                return success({source: 'self_hosted', state: 'live', revision: now, observed_at: now,
+                    expires_at: now + 35, live_since: now - 120});
+            }
+            }
+        }
+        return route.continue();
+    });
+    await page.goto(origin, {waitUntil: 'domcontentloaded'});
+    const consent = page.locator('[data-privacy-necessary]').first();
+    if (await consent.isVisible()) await consent.click();
+    await expect(feed(page).locator('.poll-question')).toHaveText('Когда удобнее смотреть?', {timeout: 12000});
+    await expect(page.locator('.video-stage')).toBeVisible({timeout: 12000});
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => {
+        window.originalFeed = document.querySelector('#chat-messages');
+        window.originalInput = document.querySelector('#chat-input');
+        document.querySelector('video').loop = true;
+    });
+    return requests;
+}
+
+async function enter(page) {
+    const button = controls(page);
+    await page.locator('.video-stage video').hover();
+    await button.focus();
+    await button.click({timeout: 5000});
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement?.classList.contains('video-stage'))).toBe(true);
+    await expect(page.locator('.tv-toggle')).toBeVisible();
+    const size = page.viewportSize();
+    // Gecko uses the physical headless display for Fullscreen API; match the display
+    // to the requested viewport using MOZ_HEADLESS_WIDTH and MOZ_HEADLESS_HEIGHT.
+    await expect.poll(() => page.locator('.video-stage').evaluate(e => [e.clientWidth, e.clientHeight]))
+        .toEqual([size.width, size.height]);
+}
+
+async function publish(page, data) {
+    await page.evaluate(m => window.publishTV(m), data);
+}
+
+async function keyC(page) {
+    await page.evaluate(() => document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'с', code: 'KeyC', bubbles: true, cancelable: true})));
+}
+
+async function screenshot(page, info, filename) {
+    if (process.env.MLP515_SCREENSHOTS && info.project.name.includes('chromium') && page.viewportSize().width === 1920) {
+        await page.screenshot({path: path.join(process.env.MLP515_SCREENSHOTS, filename)});
+    }
+}
+
+async function drag(page, handle, dx, dy) {
+    const box = await handle.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const size = page.viewportSize();
+    await page.mouse.move(Math.max(0, Math.min(x + dx, size.width - 1)),
+        Math.max(0, Math.min(y + dy, size.height - 1)), {steps: 5});
+    await page.mouse.up();
+}
+
+for (const [width, height] of sizes) test.describe(width + '×' + height, () => {
+    test.use({monitor: {width, height}});
+    test('MLP-515 ticker, quick composer and shared state ' + width, async ({page}, info) => {
+        const requests = await prepare(page, width, height);
+        const chatWidth = await page.locator('.chat-container').evaluate(e => e.offsetWidth);
+        await enter(page);
+        await expect(drawer(page)).toBeHidden();
+        await expect(rows(page)).toHaveCount(0);
+        for (let id = 47; id <= 50; id++) await publish(page, message(id, scenes[id % 4]));
+        await expect(rows(page)).toHaveCount(3);
+        await expect(badge(page)).toHaveText('4');
+        await publish(page, {type: 'delete', id: 49});
+        await expect(rows(page)).toHaveCount(2);
+        await publish(page, message(51, '<img class="chat-img" src="/assets/img/default-avatar.png">'));
+        await expect(rows(page).last()).toContainText(/изображение|картинка/i);
+        await publish(page, message(52, '<img class="chat-sticker" src="/assets/img/default-avatar.png" alt=":звезда:">'));
+        await expect(rows(page).last()).toContainText(/стикер/i);
+        await page.mouse.move(140, 150);
+        await expect(quick(page)).toBeVisible();
+        const corner = await page.locator('.tv-corner').boundingBox();
+        expect(corner.x).toBeLessThan(60);
+        await expect.poll(() => page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThan(.1);
+        await screenshot(page, info, '01-ticker-input.png');
+        await expect(quick(page)).toBeHidden({timeout: 6000});
+        await expect(rows(page)).toHaveCount(0, {timeout: 5500});
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press('Enter');
+        await expect(quick(page)).toBeFocused();
+        await page.keyboard.type('c');
+        await expect(quick(page)).toHaveValue('c');
+        await expect(drawer(page)).toBeHidden();
+        await quick(page).fill('Смотрю с большого экрана');
+        await quick(page).press('Enter');
+        await expect.poll(() => requests.sent).toEqual(['Смотрю с большого экрана']);
+        const user = await page.evaluate(() => window.currentUserId);
+        await publish(page, message(53, requests.sent[0], user));
+        await expect(rows(page).last()).toContainText(requests.sent[0]);
+        await expect(quick(page)).toHaveValue('');
+        await expect(quick(page)).toBeFocused();
+        await quick(page).fill('Общий черновик');
+        // Pointer movement over the video wakes the player's auto-hiding toolbar.
+        await page.locator('.self-hosted-media').hover({position: {x: 30, y: 30}});
+        const toolbar = page.locator('.self-hosted-controls');
+        await expect.poll(() => toolbar.evaluate(e => new DOMMatrixReadOnly(getComputedStyle(e).transform).m42)).toBe(0);
+        const hits = () => page.locator('.tv-toggle').evaluate(e => {
+            const b = e.getBoundingClientRect();
+            return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+        });
+        await expect.poll(hits).toBe(true);
+        await page.locator('.tv-toggle').click({timeout: 5000});
+        await expect(drawer(page)).toBeVisible();
+        await expect(drawer(page).locator('#chat-input')).toHaveValue('Общий черновик');
+        await expect(rows(page)).toHaveCount(0);
+        await expect(badge(page)).toBeHidden();
+        expect(await drawer(page).locator('#chat-messages').evaluate(e => e === window.originalFeed)).toBe(true);
+        const option = drawer(page).locator('.poll-option[data-option-id="2"]');
+        await option.click();
+        await expect(option).toHaveClass(/poll-option-mine/);
+        expect(requests.votes).toEqual([['515', '2']]);
+        await page.locator('.tv-close').click();
+        await expect(quick(page)).toHaveValue('Общий черновик');
+        await controls(page).press('Space');
+        await expect(page.locator('.tv-toggle')).toBeHidden();
+        expect(await feed(page).evaluate(e => e === window.originalFeed)).toBe(true);
+        expect(await page.locator('#chat-input').evaluate(e => e === window.originalInput)).toBe(true);
+        await expect(page.locator('#chat-input')).toHaveValue('Общий черновик');
+        expect(await page.locator('.chat-container').evaluate(e => e.offsetWidth)).toBe(chatWidth);
+        expect(await page.evaluate(() => window.tvTransport)).toEqual({connects: 1, channels: ['public:chat']});
+    });
+
+    test('MLP-515 window geometry, preferences and scrolling ' + width, async ({page}, info) => {
+        await prepare(page, width, height);
+        const font = () => feed(page).locator('.chat-text').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+        await page.evaluate(() => window.applyFontScale(125));
+        const pageFont = await font();
+        const scrollbar = page.getByRole('separator', {name: 'Ширина чата'});
+        await scrollbar.focus();
+        await page.keyboard.press('ArrowLeft');
+        const selectedWidth = await page.locator('.chat-container').evaluate(e => e.offsetWidth);
+        await page.evaluate(() => document.fonts.ready);
+        const savedTop = await feed(page).evaluate(e => { e.scrollTop = 240; return e.scrollTop; });
+        await enter(page);
+        await keyC(page);
+        await expect(drawer(page)).toBeVisible();
+        await publish(page, message(47, 'Сообщение во время чтения истории'));
+        await controls(page).press('Space');
+        await expect(page.locator('.tv-toggle')).toBeHidden();
+        await expect.poll(async () => Math.abs((await feed(page).evaluate(e => e.scrollTop)) - savedTop)).toBeLessThanOrEqual(2);
+        await enter(page);
+        await keyC(page);
+        const panel = drawer(page);
+        await expect(panel).toBeVisible();
+        expect(await font()).toBeCloseTo(pageFont * 1.25, 1);
+        const initial = await panel.boundingBox();
+        const stage = await page.locator('.video-stage').boundingBox();
+        expect(initial.width).toBeCloseTo(Math.min(560, Math.max(320, stage.width * .28)), -1);
+        expect(initial.x).toBeGreaterThan(stage.width / 2);
+        const header = panel.locator('.tv-header');
+        const openSettings = panel.getByRole('button', {name: /настройк/i});
+        const right = panel.locator('[name=side][value=right]');
+        await screenshot(page, info, '02-window.png');
+        await drag(page, panel.locator('[data-edge=s]'), 0, -220);
+        await drag(page, panel.locator('[data-edge=w]'), 45, 0);
+        await drag(page, header, -420, 90);
+        const moved = await panel.boundingBox();
+        expect(moved.x).toBeLessThan(initial.x - 200);
+        expect(moved.height).toBeLessThan(initial.height - 180);
+        await screenshot(page, info, '03-moved.png');
+        await openSettings.click();
+        await expect(panel.locator('[name=ticker]')).toBeChecked();
+        await expect(panel.locator('[name=quick]')).toBeChecked();
+        await right.check();
+        await screenshot(page, info, '04-settings.png');
+        await panel.locator('[name=quick]').uncheck();
+        await panel.locator('[name=ticker]').uncheck();
+        await page.locator('.tv-close').click();
+        await publish(page, message(50, 'Новое сообщение'));
+        await expect(rows(page)).toHaveCount(0);
+        await expect(badge(page)).toHaveText('1');
+        await page.mouse.move(150, 100);
+        await expect(quick(page)).toBeHidden();
+        // Escape is intercepted by the window manager in headed browsers. Some headless
+        // engines keep the stage fullscreen for key events injected by Playwright.
+        await page.keyboard.press('Escape');
+        if (await page.evaluate(() => !!document.fullscreenElement)) {
+            await page.evaluate(() => document.exitFullscreen());
+        }
+        await expect(page.locator('.tv-toggle')).toBeHidden();
+        expect(await page.locator('.chat-container').evaluate(e => e.offsetWidth)).toBe(selectedWidth);
+        await page.reload({waitUntil: 'domcontentloaded'});
+        await page.evaluate(() => window.applyFontScale(125));
+        await enter(page);
+        await keyC(page);
+        await expect(panel).toBeVisible();
+        const restored = await panel.boundingBox();
+        for (const k of ['x', 'y', 'width', 'height']) expect(restored[k]).toBeCloseTo(moved[k], 0);
+        await openSettings.click();
+        await expect(right).toBeChecked();
+        await expect(panel.locator('[name=ticker]')).not.toBeChecked();
+        await expect(panel.locator('[name=quick]')).not.toBeChecked();
+        await panel.locator('[name=ticker]').check();
+        await panel.locator('[name=quick]').check();
+        await openSettings.click();
+        await drag(page, header, -width, -height);
+        const bounded = await panel.boundingBox();
+        expect(bounded.x).toBeGreaterThanOrEqual(0);
+        expect(bounded.y).toBeGreaterThanOrEqual(0);
+        await drag(page, panel.locator('[data-edge=se]'), -bounded.width, -bounded.height);
+        const minimum = await panel.boundingBox();
+        expect(minimum.width).toBeCloseTo(320, 0);
+        expect(minimum.height).toBeCloseTo(280, 0);
+        await drag(page, panel.locator('[data-edge=se]'), width, height);
+        const maximum = await panel.boundingBox();
+        expect(maximum.x + maximum.width).toBeLessThanOrEqual(stage.width - 15);
+        expect(maximum.y + maximum.height).toBeLessThanOrEqual(stage.height - 15);
+        await header.dblclick();
+        const reset = await panel.boundingBox();
+        for (const k of ['x', 'y', 'width', 'height']) expect(reset[k]).toBeCloseTo(initial[k], 0);
+        await page.locator('.tv-close').click();
+        await publish(page, message(55, 'Справа видно продолжение разговора.'));
+        await page.mouse.move(120, 100);
+        expect((await page.locator('.tv-corner').boundingBox()).x).toBeGreaterThan(stage.width / 2);
+        await expect(rows(page).last()).toContainText('Справа');
+        await page.evaluate(() => {document.documentElement.dataset.theme = 'celestia';});
+        await screenshot(page, info, '05-day.png');
+    });
+
+    test('MLP-515 guest ' + width, async ({page}) => {
+        await prepare(page, width, height, false);
+        await enter(page);
+        await publish(page, message(50, 'Сообщение видно гостю'));
+        await expect(rows(page)).toContainText('видно гостю');
+        await page.mouse.move(200, 150);
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press('Enter');
+        await expect(quick(page)).toHaveCount(0);
+        await keyC(page);
+        await expect(drawer(page)).toContainText(/вой(ти|ди)/i);
+        await expect(drawer(page).locator('textarea:visible')).toHaveCount(0);
+        await drawer(page).locator('#login-link').click();
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+        await expect(page.locator('#login-modal')).toBeVisible();
+    });
+});
+
+test('MLP-515 near-bottom reader, follow latest and delegated chat actions', async ({page}) => {
+    await prepare(page, 1366, 768);
+    const messages = feed(page);
+    const gap = () => messages.evaluate(e => e.scrollHeight - e.scrollTop - e.clientHeight);
+    await page.evaluate(() => document.fonts.ready);
+    const before = await messages.evaluate(async e => {
+        e.scrollTop = e.scrollHeight - e.clientHeight - 40;
+        await new Promise(requestAnimationFrame);
+        return e.scrollTop;
+    });
+    expect(await gap()).toBeCloseTo(40, 0);
+    await enter(page);
+    await keyC(page);
+    await expect(drawer(page)).toBeVisible();
+    await controls(page).press('Space');
+    await expect(page.locator('.tv-toggle')).toBeHidden();
+    await expect.poll(async () => Math.abs((await messages.evaluate(e => e.scrollTop)) - before)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await gap()) - 40)).toBeLessThanOrEqual(2);
+
+    await messages.evaluate(e => { e.scrollTop = e.scrollHeight; });
+    await enter(page);
+    await keyC(page);
+    const row = messages.locator('[data-id="48"]');
+    await publish(page, message(48, 'Новый кадр в эфире.'));
+    await expect(row).toBeVisible();
+    await expect.poll(gap).toBeLessThanOrEqual(2);
+    await row.locator('.chat-avatar').click();
+    const lightbox = page.locator('.video-stage #global-lightbox');
+    await expect(lightbox).toBeVisible();
+    await keyC(page);
+    await expect(drawer(page)).toBeVisible();
+    await lightbox.locator('#lightbox-close').click();
+    await expect(page.locator('#global-lightbox')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
+    // WebKit selects the word under a right click on text. Use the row's
+    // avatar to exercise the whole-message attachment instead of a selected quote.
+    await row.locator('.chat-avatar').click({button: 'right'});
+    const menu = page.locator('.video-stage #chat-context-menu');
+    await expect(menu).toBeVisible();
+    await menu.locator('[data-action=quote]').click();
+    await expect(drawer(page).locator('.quote-preview-item')).toContainText('Новый кадр');
+    const add = row.locator('.add-reaction-btn');
+    await add.focus();
+    await add.press('Enter');
+    await expect(row.locator('.reaction-picker')).toBeVisible();
+    await controls(page).press('Space');
+    await expect(page.locator('.tv-toggle')).toBeHidden();
+    await expect(page.locator('.chat-container .quote-preview-item')).toContainText('Новый кадр');
+    await publish(page, message(49, 'Следующая реплика.'));
+    await expect.poll(gap).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => window.tvTransport)).toEqual({connects: 1, channels: ['public:chat']});
+});
+
+test('MLP-515 no Fullscreen API', async ({page}) => {
+    await page.addInitScript(() => Object.defineProperty(Element.prototype, 'requestFullscreen', {value: undefined}));
+    await prepare(page, 1366, 768, false);
+    await expect(controls(page)).toBeHidden();
+    await expect(page.locator('.tv-toggle')).toBeHidden();
+    await expect(feed(page)).toBeVisible();
+});
+
+test.describe('1920×1080 HLS', () => {
+    test.use({monitor: {width: 1920, height: 1080}});
+    test('MLP-515 moving HLS frame measurements', async ({page, browserName}) => {
+        await prepare(page, 1920, 1080);
+        await enter(page);
+        await keyC(page);
+        await expect(drawer(page)).toBeVisible();
+        const video = page.locator('.video-stage video');
+        await expect.poll(() => video.evaluate(v => v.currentTime), {timeout: 12000}).toBeGreaterThan(.1);
+        const samples = [];
+        for (const effect of ['none', 'blur(8px)', 'blur(8px)', 'none']) {
+            samples.push(await page.evaluate(async filter => {
+                const panel = document.querySelector('.tv-drawer');
+                const stream = document.querySelector('.video-stage video');
+                panel.style.backdropFilter = filter;
+                panel.style.webkitBackdropFilter = filter;
+                const frameTimes = [];
+                const decoded = () => stream.getVideoPlaybackQuality().totalVideoFrames;
+                await new Promise(requestAnimationFrame);
+                const firstFrame = decoded();
+                const began = performance.now();
+                let presented = 0, callback;
+                if (stream.requestVideoFrameCallback) {
+                    const count = () => { presented++; callback = stream.requestVideoFrameCallback(count); };
+                    callback = stream.requestVideoFrameCallback(count);
+                }
+                let prev = performance.now();
+                for (let n = 0; n < 64; n++) {
+                    const tick = await new Promise(requestAnimationFrame);
+                    if (n > 0) frameTimes.push(tick - prev);
+                    prev = tick;
+                }
+                frameTimes.sort((a, b) => a - b);
+                if (callback !== undefined) stream.cancelVideoFrameCallback(callback);
+                const frames = callback !== undefined ? presented : decoded() - firstFrame;
+                return {effect: filter, frames, videoFps: Math.round(frames * 1000 / (performance.now() - began)),
+                    medianMs: Math.round(frameTimes[31]),
+                    p95Ms: Math.round(frameTimes[59]), over33ms: frameTimes.filter(ms => ms > 33.4).length};
+            }, effect));
+        }
+        console.log(browserName + ' HLS 1920×1080 ' + JSON.stringify(samples));
+        for (const sample of samples) expect(sample.frames, 'video advances during measurement').toBeGreaterThan(0);
+    });
+});
