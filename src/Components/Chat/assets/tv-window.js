@@ -27,6 +27,10 @@
         const controls = stage.querySelector('.self-hosted-controls');
         const video = stage.querySelector('.video-content');
 
+        function isRotated() {
+            return stage.classList.contains('tv-pseudo') && matchMedia('(orientation: portrait)').matches;
+        }
+
         function limits() {
             const w = stage.clientWidth;
             const h = stage.clientHeight;
@@ -48,10 +52,17 @@
             if (!w || !h) return;
             const inset = clamp(w * 0.02, 16, 38);
             // На широком или высоком экране панель может находиться внутри полос вокруг видео.
-            const letterbox = controls && video
-                ? Math.max(0, stage.getBoundingClientRect().bottom - video.getBoundingClientRect().bottom) : 0;
+            const letterbox = controls && video ? Math.max(0, (h - video.offsetHeight) / 2) : 0;
             const barHeight = letterbox + (controls ? controls.offsetHeight : 50) + 20;
-            stage.style.setProperty('--tv-bottom', barHeight + 'px');
+            const compact = matchMedia('(pointer: coarse)').matches && h <= 500 && (w > h || isRotated());
+            stage.classList.toggle('tv-compact', compact);
+            stage.style.setProperty('--tv-bottom', (compact ? barHeight - 14 : barHeight) + 'px');
+            if (compact) {
+                const width = Math.min(w, Math.max(260, w * 0.4));
+                stage.style.setProperty('--tv-panel-width', width + 'px');
+                draw({x: stage.classList.contains('tv-side-right') ? w - width : 0, y: 0, w: width, h});
+                return;
+            }
             const width = clamp(fractions ? fractions.w * w : clamp(w * 0.28, 320, 560), minW, right - margin);
             const height = clamp(fractions ? fractions.h * h : h - inset - barHeight, minH, bottom - margin);
             draw({
@@ -74,8 +85,13 @@
         function move(event) {
             if (!gesture || gesture.id !== event.pointerId) return;
             const {edge, start} = gesture;
-            const dx = event.clientX - gesture.x;
-            const dy = event.clientY - gesture.y;
+            const rotated = isRotated();
+            const dx = rotated ? event.clientY - gesture.y : event.clientX - gesture.x;
+            const dy = rotated ? gesture.x - event.clientX : event.clientY - gesture.y;
+            if (stage.classList.contains('tv-compact')) {
+                draw({...start, x: clamp(start.x + dx, 0, stage.clientWidth - start.w)});
+                return;
+            }
             const {margin, right, bottom, minW, minH} = limits();
             if (!edge) {
                 draw({...start, x: clamp(start.x + dx, margin, right - start.w),
@@ -97,8 +113,13 @@
                 move(event);
                 if (Object.keys(rect).some(key => rect[key] !== gesture.start[key])) {
                     const {w, h} = limits();
-                    fractions = {x: rect.x / w, y: rect.y / h, w: rect.w / w, h: rect.h / h};
-                    saveGeometry(fractions);
+                    if (stage.classList.contains('tv-compact')) {
+                        const side = rect.x + rect.w / 2 > w / 2 ? 'right' : 'left';
+                        drawer.querySelector('input[name=side][value=' + side + ']').click();
+                    } else {
+                        fractions = {x: rect.x / w, y: rect.y / h, w: rect.w / w, h: rect.h / h};
+                        saveGeometry(fractions);
+                    }
                 }
             }
             gesture = null;
@@ -122,7 +143,7 @@
             bind(handle);
         }
         header.addEventListener('dblclick', event => {
-            if (event.target.closest('button')) return;
+            if (event.target.closest('button') || stage.classList.contains('tv-compact')) return;
             fractions = null;
             saveGeometry(null);
             layout();

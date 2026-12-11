@@ -6,7 +6,7 @@
 .stream-reaction-tools[data-stream-reactions="player"] > .stream-reaction-toggle:hover,.stream-reaction-tools[data-stream-reactions="player"] > .stream-reaction-toggle[aria-expanded="true"] { background:linear-gradient(135deg,#8b64bd,#584078); border-color:#ffe1a3; }
 .stream-reaction-tools[data-stream-reactions="player"] svg { display:block; flex:0 0 24px; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
 .stream-reaction-tools .stream-reaction-spark { fill:#ffdc88; stroke:none; }
-.stream-fullscreen-exit { display:none; }.video-stage:fullscreen .stream-fullscreen-enter { display:none; }.video-stage:fullscreen .stream-fullscreen-exit { display:block; }
+.stream-fullscreen-exit { display:none; }.video-stage.tv-active .stream-fullscreen-enter { display:none; }.video-stage.tv-active .stream-fullscreen-exit { display:block; }
 .stream-reaction-tools button:focus-visible { outline:2px solid var(--accent-color,#ba68c8); outline-offset:2px; }
 .stream-reaction-panel { position:absolute; right:0; top:43px; width:240px; max-width:calc(100vw - 30px); padding:14px; border-radius:14px; border:1px solid var(--border-color,rgba(128,128,128,.3)); background:var(--panel,#242330); color:var(--text-main,#fff); box-shadow:0 8px 30px #0006; backdrop-filter:blur(20px); box-sizing:border-box; }
 .stream-reaction-panel[hidden] { display:none; }

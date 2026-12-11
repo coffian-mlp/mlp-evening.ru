@@ -19,7 +19,7 @@
 .self-hosted-buffering{display:block;width:min(480px,100%);height:220px;max-height:50%;min-height:0;flex:0 1 220px;object-fit:contain;pointer-events:none}
 .self-hosted-buffering[hidden]{display:none}.self-hosted-state p,.self-hosted-state button{flex:0 0 auto}
 .self-hosted-player{overflow:hidden}.self-hosted-player:has(.stream-reaction-panel:not([hidden])){overflow:visible}.self-hosted-media{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
-.self-hosted-controls{z-index:6;border-radius:0 0 16px 16px}.video-stage:fullscreen .self-hosted-controls{border-radius:0}
+.self-hosted-controls{z-index:6;border-radius:0 0 16px 16px}.video-stage:is(:fullscreen, .tv-pseudo) .self-hosted-controls{border-radius:0}
 .self-hosted-controls .stream-reaction-tools[data-stream-reactions="player"] > button{height:auto;min-height:40px}
 .self-hosted-player.self-hosted-offline{background:var(--player-idle-surface,#0f132b75)}
 .self-hosted-offline video{visibility:hidden}
@@ -38,37 +38,69 @@
     container-type: size;
 }
 .video-stage { position:relative; width:100%; aspect-ratio:16/9; flex:0 0 auto; margin-top:auto; min-width:0; }
-.video-stage-slot > .video-stage:not(:fullscreen) { width: min(100%, calc(100cqh * 16 / 9)); }
+.video-stage-slot > .video-stage:not(:fullscreen, .tv-pseudo) { width: min(100%, calc(100cqh * 16 / 9)); }
 .video-stage > .video-content { width:100%; height:100%; aspect-ratio:auto; margin:0; }
 .stream-emotions { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:5; border-radius:16px; }
 .stream-emotion { position:absolute; bottom:12%; width:max-content; line-height:1; font-size:clamp(32px,4vw,54px); text-shadow:0 2px 6px #0006; will-change:transform,opacity; animation:stream-emotion-wind 6s linear forwards; }
 .stream-emotion.reduced-motion { animation-name:stream-emotion-fade; }
-.video-stage:fullscreen { height:100%; width:100%; aspect-ratio:auto; background:#000; }
-.video-stage:fullscreen:has(> .self-hosted-offline) {
+.video-stage:is(:fullscreen, .tv-pseudo) { height:100%; width:100%; aspect-ratio:auto; background:#000; }
+.video-stage:is(:fullscreen, .tv-pseudo):has(> .self-hosted-offline) {
     background: var(--page-color) var(--theme-background) center / cover no-repeat;
 }
-.video-stage:fullscreen:has(> .self-hosted-offline)::before {
+.video-stage:is(:fullscreen, .tv-pseudo):has(> .self-hosted-offline)::before {
     content: "";
     position: absolute;
     inset: 0;
     background: var(--player-idle-surface);
     pointer-events: none;
 }
-.video-stage:fullscreen > .self-hosted-offline {
+.video-stage:is(:fullscreen, .tv-pseudo) > .self-hosted-offline {
     background: transparent;
     border-color: transparent;
     box-shadow: none;
 }
-.video-stage:fullscreen > .video-content { height:100%; border-radius:0; }
-.video-stage-slot > .video-stage:fullscreen {
+.video-stage:is(:fullscreen, .tv-pseudo) > .video-content { height:100%; border-radius:0; }
+.video-stage-slot > .video-stage:fullscreen, .video-stage.tv-pseudo {
     display: grid;
     place-items: center;
     container-type: size;
 }
-.video-stage-slot > .video-stage:fullscreen > .video-content {
+.video-stage-slot > .video-stage:fullscreen > .video-content, .video-stage.tv-pseudo > .video-content {
     width: min(100%, calc(100cqh * 16 / 9));
     height: auto;
     aspect-ratio: 16 / 9;
+}
+/* Освобождаем fixed-сцену от контейнера страницы, сохраняя смонтированный плеер. */
+html.tv-page-lock, html.tv-page-lock body { overflow: hidden; overscroll-behavior: none; }
+html.tv-page-lock :has(.tv-pseudo) > :not(.tv-pseudo):not(:has(.tv-pseudo)) { visibility: hidden; }
+.video-stage-slot:has(> .tv-pseudo) { container-type: normal; }
+.video-stage.tv-pseudo {
+    position: fixed;
+    z-index: 10000;
+    left: var(--tv-x, 0px);
+    top: var(--tv-y, 0px);
+    width: var(--tv-vw, 100dvw);
+    height: var(--tv-vh, 100dvh);
+    margin: 0;
+    overflow: hidden;
+    transform-origin: top left;
+}
+.tv-active {
+    --tv-safe-left: env(safe-area-inset-left, 0px);
+    --tv-safe-right: env(safe-area-inset-right, 0px);
+    --tv-safe-top: env(safe-area-inset-top, 0px);
+    --tv-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (orientation: portrait) {
+    .video-stage.tv-pseudo {
+        --tv-safe-left: env(safe-area-inset-top, 0px);
+        --tv-safe-right: env(safe-area-inset-bottom, 0px);
+        --tv-safe-top: env(safe-area-inset-right, 0px);
+        --tv-safe-bottom: env(safe-area-inset-left, 0px);
+        width: var(--tv-vh, 100dvh);
+        height: var(--tv-vw, 100dvw);
+        transform: rotate(90deg) translateY(-100%);
+    }
 }
 @keyframes stream-emotion-wind {
     /* Quadratic Bezier flight: (0,0), (.1,-1), (.78,-1), sampled for transform-only rendering. */

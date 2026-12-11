@@ -163,7 +163,7 @@
 
     function fitColumns(firstShow = false) {
         // The fullscreen drawer temporarily owns the chat. Measure its page column after exit.
-        if (document.fullscreenElement && slot.contains(document.fullscreenElement)) return;
+        if (slot.querySelector('.tv-active') || (document.fullscreenElement && slot.contains(document.fullscreenElement))) return;
         if (!row.hasAttribute('data-await-header')) keepChatPosition(measureColumns, firstShow);
     }
 
@@ -303,6 +303,7 @@
         });
     }
     document.addEventListener('fullscreenchange', scheduleFit);
+    slot.addEventListener('mlp:tv-mode', scheduleFit);
     const observer = new ResizeObserver(scheduleFit);
     observer.observe(row);
     for (const item of header.querySelectorAll('.site-logo, .site-burger-btn, .site-nav > *')) {

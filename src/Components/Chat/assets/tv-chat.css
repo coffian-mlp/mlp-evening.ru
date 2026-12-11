@@ -212,3 +212,67 @@
 }
 .tv-active > .stream-reaction-tools[data-stream-reactions="player"] { top: auto; bottom: 10px; }
 .tv-active > .stream-reaction-tools .stream-reaction-panel { top: auto; bottom: calc(100% + 8px); }
+
+/* В компактной сцене панель занимает выбранный край, а управление остаётся рядом с ней. */
+.tv-active.tv-compact .tv-drawer {
+    border-radius: 0;
+    padding: var(--tv-safe-top) 0 var(--tv-safe-bottom) var(--tv-safe-left);
+}
+.tv-active.tv-compact.tv-side-right .tv-drawer {
+    padding-inline: 0 var(--tv-safe-right);
+}
+.tv-active.tv-compact .tv-host #chat { flex: 1 1 0; min-height: 0; }
+.tv-active.tv-compact .tv-header { padding: 2px 8px; gap: 6px; }
+.tv-active.tv-compact .tv-header h2 { font-size: 1.25rem; }
+.tv-active.tv-compact .tv-edge, .tv-active.tv-compact .tv-toggle kbd,
+.tv-active.tv-compact .stream-reaction-label { display: none; }
+.tv-active.tv-compact .tv-header button,
+.tv-active.tv-compact .self-hosted-controls > button,
+.tv-active.tv-compact [data-stream-reactions="player"] button { min-width: 44px; min-height: 44px; }
+.tv-active.tv-compact .stream-reaction-toggle { padding-inline: 8px; }
+.tv-active.tv-compact .self-hosted-controls {
+    padding: 2px max(4px, var(--tv-safe-right)) max(2px, var(--tv-safe-bottom)) max(4px, var(--tv-safe-left));
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.tv-active.tv-compact .self-hosted-controls input[type=range] { flex: 1 1 44px; max-width: 112px; }
+.tv-active.tv-compact:has(.tv-drawer:not([hidden])) .self-hosted-controls {
+    left: max(0px, calc(var(--tv-panel-width) - (100cqw - 100%) / 2));
+}
+.tv-active.tv-compact.tv-side-right:has(.tv-drawer:not([hidden])) .self-hosted-controls {
+    left: 0;
+    right: max(0px, calc(var(--tv-panel-width) - (100cqw - 100%) / 2));
+}
+.tv-active.tv-compact.tv-side-right:has(.tv-drawer:not([hidden])) > .stream-reaction-tools {
+    right: calc(var(--tv-panel-width) + 4px);
+}
+.tv-active.tv-compact .stream-reaction-panel { max-height: calc(100cqh - 62px); overflow-y: auto; }
+.tv-active.tv-compact .tv-settings { top: 48px; max-height: calc(100% - 52px); }
+.tv-active.tv-compact .tv-host .chat-input-area { padding: 4px; }
+.tv-active.tv-compact .tv-corner {
+    left: max(6px, var(--tv-safe-left));
+    width: min(40%, 360px);
+    gap: 3px;
+}
+.tv-active.tv-compact .tv-corner-right { left: auto; right: max(6px, var(--tv-safe-right)); }
+.tv-active.tv-compact .tv-ticker { max-width: 100%; min-width: 0; gap: 3px; }
+.tv-active.tv-compact .tv-message { max-width: 100%; padding: 3px 8px; }
+.tv-active.tv-compact .tv-message:nth-last-child(n+3) { display: none; }
+.tv-active.tv-compact .tv-author, .tv-active.tv-compact .tv-body {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.tv-active.tv-compact .tv-quick { width: 100%; padding: 2px; }
+
+/* В повёрнутой сцене координаты страницы для меню сообщения лежат на других осях. */
+@media (orientation: portrait) {
+    .tv-pseudo > #chat-context-menu {
+        left: 50% !important;
+        top: 50% !important;
+        transform: translate(-50%, -50%);
+        max-height: calc(100% - 16px);
+        overflow-y: auto;
+    }
+}

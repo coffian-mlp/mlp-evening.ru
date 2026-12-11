@@ -5,9 +5,9 @@
     const fullscreen = stage?.querySelector('.stream-fullscreen');
     const chat = document.querySelector('.player-container > #chat');
     const feed = chat?.querySelector('#chat-messages');
-    if (!stage?.requestFullscreen || !fullscreen || !feed) return;
+    if (!fullscreen || !feed) return;
 
-    // The drawer is allocated on the first actual stage fullscreen transition.
+    // Создаём окно при первом входе в режим телевизора.
     let ui;
     let active = false;
     const toggle = document.createElement('button');
@@ -85,7 +85,8 @@
         if (!detail.own) unread.add(id);
         updateBadge();
         if (!settings.ticker) return;
-        if (cards.size === 3) removeCard(cards.keys().next().value);
+        const limit = stage.classList.contains('tv-compact') ? 2 : 3;
+        while (cards.size >= limit) removeCard(cards.keys().next().value);
         const element = document.createElement('article');
         element.className = 'tv-message';
         element.dataset.id = id;
@@ -123,7 +124,7 @@
     }
 
     function lockEscape() {
-        if (!navigator.keyboard?.lock) return;
+        if (document.fullscreenElement !== stage || !navigator.keyboard?.lock) return;
         const request = navigator.keyboard.lock(['Escape']);
         escapeRequest = request;
         request.then(() => {
@@ -238,6 +239,7 @@
         largeText.checked = settings.largeText;
         stage.classList.toggle('tv-large-text', settings.largeText);
         ui.settings.querySelector('[value=' + settings.side + ']').checked = true;
+        stage.classList.toggle('tv-side-right', right.checked);
         ui.corner.classList.toggle('tv-corner-right', right.checked);
         ui.settings.addEventListener('change', () => {
             settings.ticker = ticker.checked;
@@ -245,7 +247,9 @@
             settings.largeText = largeText.checked;
             stage.classList.toggle('tv-large-text', settings.largeText);
             settings.side = right.checked ? 'right' : 'left';
+            stage.classList.toggle('tv-side-right', right.checked);
             ui.corner.classList.toggle('tv-corner-right', right.checked);
+            ui.layout();
             try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* Запрет хранения. */ }
         });
 
@@ -263,6 +267,9 @@
             stage.addEventListener(event, handleStagePress, true);
         }
         stage.addEventListener('touchend', handleStagePress, {capture: true, passive: false});
+        stage.addEventListener('pointerup', event => {
+            if (active && ui.drawer.hidden && event.pointerType === 'touch') refreshQuick(true);
+        });
         stage.addEventListener('pointermove', () => {
             if (active && ui.drawer.hidden) refreshQuick(true);
         });
@@ -271,7 +278,7 @@
             if (!event.target.closest('#login-link')) return;
             event.preventDefault();
             event.stopPropagation();
-            try { await document.exitFullscreen(); }
+            try { await stage.exitTvMode(); }
             catch { return; }
             window.openLoginModal();
         }, true);
@@ -282,13 +289,12 @@
     fullscreen.addEventListener('click', () => {
         beforeFullscreen = window.MlpChatViewport?.capture(readingPosition);
     }, true);
-    document.addEventListener('fullscreenchange', () => {
-        const entered = document.fullscreenElement === stage;
+    stage.addEventListener('mlp:tv-mode', () => {
+        const entered = stage.classList.contains('tv-active');
         if (active === entered) return;
         active = entered;
         quickDismissed = false;
         if (!active) releaseEscape();
-        stage.classList.toggle('tv-active', active);
         if (!ui) setup();
         toggle.hidden = !active;
         placeChat(false, false, beforeFullscreen);
@@ -319,7 +325,7 @@
         } else if (event.key === 'Escape' && navigator.keyboard?.lock && ui.drawer.hidden &&
             settings.quick && ui.quick.querySelector('#chat-input')) {
             // Вне поля Chromium может передать Escape странице уже после unlock().
-            document.exitFullscreen().catch(() => {});
+            stage.exitTvMode().catch(() => {});
         }
     });
 })();

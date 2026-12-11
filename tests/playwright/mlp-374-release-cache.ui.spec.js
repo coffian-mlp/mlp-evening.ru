@@ -55,13 +55,13 @@ const test = base.extend({
 });
 
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-522 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+test('MLP-523 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp521'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp522'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp522');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp521');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp523');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp522');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
@@ -87,7 +87,7 @@ test('MLP-522 service worker activates, retires the previous cache and serves ca
     const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());
     expect(keywords).toContain('function wordForms(word)');
     const reactions = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/script.js')).text());
-    expect(reactions).toContain('data-stream-reactions');
+    expect(reactions).toContain('mlp:tv-mode');
     const reactionStyles = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/style.css')).text());
     expect(reactionStyles).toContain('.stream-reaction-panel');
     const themes = await page.evaluate(async () => {

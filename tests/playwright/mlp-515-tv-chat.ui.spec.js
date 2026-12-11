@@ -1,4 +1,4 @@
-const {test: base, expect} = require('@playwright/test');
+const {test: base, expect, devices} = require('@playwright/test');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -93,6 +93,7 @@ async function prepare(page, width, height, signedIn = true, offline = false) {
         }
         // Consume the checked-out static assets, including the candidate JS/CSS, while
         // the PHP server is also running the regression suite. Generated fixtures use HTTP.
+        if (url.pathname === '/assets/js/centrifuge-5.0.1.js') return route.fulfill({contentType: 'text/javascript', body: ''});
         if (/^\/(assets|src\/Components)\/[a-zA-Z0-9_./-]+\.(?:js|css|woff2?|svg|png|webp|jpg|gif)$/.test(url.pathname)) {
             const file = path.join(site, url.pathname);
             if (fs.existsSync(file)) return route.fulfill({path: file});
@@ -702,17 +703,28 @@ test.describe('MLP-519 касание', () => {
     test.use({hasTouch: true});
     test('первое касание видео снимает фокус', async ({page}) => {
         await startQuick(page);
-        await quick(page).fill('Черновик на телефоне');
-        await page.locator('video').evaluate(el => {
-            window.videoTaps = 0;
-            el.addEventListener('click', () => window.videoTaps++);
+        const player = page.locator('.self-hosted-player');
+        const video = player.locator('video');
+        const input = quick(page);
+        await input.fill('Черновик на телефоне');
+        // Пока HLS подключается, касания по тем же координатам принимает плашка состояния.
+        await expect.poll(() => video.evaluate(el => el.currentTime)).toBeGreaterThan(0);
+        await player.evaluate(root => {
+            window.videoPresses = {touch: 0, click: 0};
+            root.addEventListener('pointerdown', event => {
+                if (event.target.matches('video') && event.pointerType === 'touch' && !event.defaultPrevented) {
+                    window.videoPresses.touch++;
+                }
+            });
+            root.addEventListener('click', () => window.videoPresses.click++);
         });
-        await page.touchscreen.tap(130, 160);
-        await expect(quick(page)).not.toBeFocused();
-        await expect(quick(page)).toHaveValue('Черновик на телефоне');
-        expect(await page.evaluate(() => window.videoTaps)).toBe(0);
-        await page.touchscreen.tap(130, 160);
-        await expect.poll(() => page.evaluate(() => window.videoTaps)).toBe(1);
+        await video.tap();
+        await expect(input).not.toBeFocused();
+        await expect(input).toHaveValue('Черновик на телефоне');
+        expect(await video.evaluate(el => [el.paused, window.videoPresses])).toEqual([false, {touch: 0, click: 0}]);
+        await video.tap();
+        expect(await page.evaluate(() => window.videoPresses.touch)).toBe(1);
+        await expect(player).not.toHaveClass(/self-hosted-controls-hidden/);
     });
 });
 
@@ -822,4 +834,209 @@ test('MLP-519 Escape и Keyboard Lock в полноэкранном чате', a
         await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
     }
     await expect(page.locator('.chat-container #chat-input')).toHaveValue('Перед выходом');
+});
+
+async function phoneShot(page, name) {
+    if (process.env.MLP523_SCREENSHOTS) {
+        await page.screenshot({path: path.join(process.env.MLP523_SCREENSHOTS, name + '.png'), scale: 'css'});
+    }
+}
+
+async function checkPhonePanel(page, width, height) {
+    const size = await drawer(page).evaluate(el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+    expect(size[0]).toBeLessThan(3);
+    expect(size[1]).toBeLessThan(3);
+    expect(size[2]).toBeCloseTo(Math.max(260, width * .4), 0);
+    expect(size[3]).toBeCloseTo(height, 0);
+    const buttons = page.locator('.tv-header button, .video-stage .stream-reaction-tools > button');
+    for (const button of await buttons.all()) {
+        const box = await button.boundingBox();
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+}
+
+test.describe('MLP-523 Android', () => {
+    test.use({isMobile: true, hasTouch: true, userAgent: devices['Pixel 7'].userAgent,
+        deviceScaleFactor: devices['Pixel 7'].deviceScaleFactor, screen: {width: 412, height: 915}});
+    test.skip(({browserName}) => browserName !== 'chromium');
+    test.beforeEach(async ({page}) => {
+        await page.addInitScript(() => {
+            window.orientationCalls = [];
+            screen.orientation.lock = async value => {
+                window.orientationCalls.push(value);
+                throw new DOMException('Orientation is controlled by the test', 'NotSupportedError');
+            };
+            screen.orientation.unlock = () => window.orientationCalls.push('unlock');
+        });
+    });
+    test('запрос горизонтали из портрета и системный выход', async ({page}) => {
+        await prepare(page, 412, 915);
+        await controls(page).tap();
+        await expect.poll(() => page.evaluate(() => window.orientationCalls)).toEqual(['landscape']);
+        await page.evaluate(() => document.exitFullscreen());
+        await expect.poll(() => page.evaluate(() => window.orientationCalls)).toEqual(['landscape', 'unlock']);
+    });
+    test('сенсорное перетаскивание в повёрнутой сцене без Fullscreen API', async ({page}) => {
+        await page.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+        await prepare(page, 390, 844);
+        await controls(page).tap();
+        await page.locator('.tv-toggle').tap();
+        const before = await drawer(page).boundingBox();
+        const title = await page.locator('.tv-header h2').boundingBox();
+        const x = title.x + title.width / 2, y = title.y + title.height / 2;
+        const client = await page.context().newCDPSession(page);
+        await client.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+        await client.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: y + 300}]});
+        expect((await drawer(page).boundingBox()).y - before.y).toBeCloseTo(300, 0);
+        await client.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+        await expect.poll(async () => (await drawer(page).boundingBox()).y).toBeCloseTo(844 - before.height, 0);
+    });
+    for (const [width, height] of [[915, 412], [800, 360]]) {
+        test('полный экран, ориентация и чат при ' + width, async ({page}) => {
+            await prepare(page, width, height);
+            await controls(page).tap();
+            await expect.poll(() => page.evaluate(() => window.orientationCalls)).toEqual(['landscape']);
+            expect(await page.evaluate(() => document.fullscreenElement?.matches('.video-stage'))).toBe(true);
+            await page.locator('.tv-toggle').tap();
+            await checkPhonePanel(page, width, height);
+            if (width === 915) await phoneShot(page, 'android-chat');
+            await page.locator('.tv-close').tap();
+            for (let i = 0; i < 3; i++) await publish(page, message(70 + i, scenes[i]));
+            await expect(rows(page)).toHaveCount(2);
+            for (const row of await rows(page).all()) {
+                const box = await row.boundingBox();
+                expect(box.x + box.width).toBeLessThan(width / 2);
+            }
+            const composer = await quick(page).boundingBox();
+            const toolbar = await page.locator('.self-hosted-controls').boundingBox();
+            expect(composer.y + composer.height).toBeLessThan(toolbar.y);
+            if (width === 915) await phoneShot(page, 'android-messages');
+            const emotions = page.locator('.video-stage .stream-reaction-toggle');
+            await emotions.tap();
+            const reaction = page.locator('.video-stage [data-stream-reaction]').last();
+            await expect(reaction).toBeInViewport({ratio: 1});
+            const hit = await reaction.boundingBox();
+            expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(44);
+            await emotions.tap();
+            await controls(page).tap();
+            await expect.poll(() => page.evaluate(() => window.orientationCalls)).toEqual(['landscape', 'unlock']);
+            await expect(page.locator('.player-container > #chat')).toBeVisible();
+        });
+    }
+});
+
+test.describe('MLP-523 iPhone', () => {
+    test.use({isMobile: true, hasTouch: true, userAgent: devices['iPhone 14'].userAgent,
+        deviceScaleFactor: devices['iPhone 14'].deviceScaleFactor, screen: {width: 390, height: 844}});
+    test.skip(({browserName}) => browserName !== 'webkit');
+    test.beforeEach(async ({page}) => {
+        await page.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+    });
+    test('поворот, ввод, перемещение и возврат на страницу', async ({page}) => {
+        const requests = await prepare(page, 390, 844);
+        const stage = page.locator('.video-stage');
+        await controls(page).tap();
+        await expect(stage).toHaveClass(/tv-active/);
+        await expect(controls(page)).toHaveAccessibleName('Выйти из полноэкранного режима');
+        await expect.poll(() => stage.boundingBox()).toEqual({x: 0, y: 0, width: 390, height: 844});
+        const video = await page.locator('.video-content').boundingBox();
+        expect(video.height / video.width).toBeCloseTo(16 / 9, 2);
+        await expect(stage.locator('.self-hosted-state')).toBeHidden();
+        await publish(page, message(71, scenes[0]));
+        await expect(rows(page)).toHaveCount(1);
+        await phoneShot(page, 'iphone-portrait');
+        await page.locator('.tv-toggle').tap();
+        await checkPhonePanel(page, 844, 390);
+        const title = await page.locator('.tv-header h2').boundingBox();
+        const x = title.x + title.width / 2, y = title.y + title.height / 2;
+        const initial = await drawer(page).boundingBox();
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 270, {steps: 6});
+        const moved = await drawer(page).boundingBox();
+        expect(moved.y - initial.y).toBeCloseTo(270, 0);
+        expect(moved.x).toBeCloseTo(initial.x, 0);
+        await page.mouse.up();
+        await page.locator('.tv-settings-toggle').tap();
+        await expect(page.locator('.tv-settings [value=right]')).toBeChecked();
+        await page.locator('.tv-settings [name=largeText]').check();
+        await expect(stage).toHaveClass(/tv-large-text/);
+        await page.locator('.tv-settings-toggle').tap();
+        await drawer(page).locator('.chat-message .chat-avatar').last().click({button: 'right'});
+        await expect(stage.locator('#chat-context-menu')).toBeInViewport({ratio: 1});
+        await stage.locator('#chat-context-menu [data-action=quote]').tap();
+        await expect(drawer(page).locator('.quote-preview-item')).toBeVisible();
+        await page.locator('.tv-close').tap();
+        await quick(page).tap();
+        await quick(page).fill('Горизонтальный эфир');
+        await page.touchscreen.tap(195, 420);
+        await expect(quick(page)).not.toBeFocused();
+        await expect(quick(page)).toHaveValue('Горизонтальный эфир');
+        await quick(page).press('Enter');
+        await expect.poll(() => requests.sent).toEqual(['Горизонтальный эфир']);
+        await page.setViewportSize({width: 844, height: 390});
+        await expect.poll(() => stage.boundingBox()).toEqual({x: 0, y: 0, width: 844, height: 390});
+        expect(await stage.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+        await publish(page, message(72, scenes[2]));
+        await phoneShot(page, 'iphone-landscape');
+        await page.keyboard.press('Escape');
+        await expect(stage).not.toHaveClass(/tv-active/);
+        await expect(page.locator('.player-container > #chat #chat-input')).toBeVisible();
+        await controls(page).tap();
+        await controls(page).tap();
+        await expect(stage).not.toHaveClass(/tv-active/);
+        await controls(page).tap();
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+        await expect(stage).not.toHaveClass(/tv-active/);
+    });
+    test('поле и черновик доступны при уменьшении видимой области клавиатурой', async ({page}) => {
+        await prepare(page, 390, 844, true, true);
+        const overflow = () => page.evaluate(() => getComputedStyle(document.documentElement).overflowY);
+        const before = await overflow();
+        await controls(page).tap();
+        await expect.poll(overflow).toBe('hidden');
+        await expect(page.locator('.video-container .header')).toBeHidden();
+        const background = await page.locator('.video-stage').evaluate(el => getComputedStyle(el).backgroundImage);
+        expect(background).toContain('luna');
+        await page.keyboard.press('/');
+        await expect(quick(page)).toHaveValue('/');
+        await quick(page).fill('Черновик');
+        await page.evaluate(() => {
+            Object.defineProperty(visualViewport, 'height', {value: 360, configurable: true});
+            visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await expect.poll(async () => {
+            const {y, height} = await quick(page).boundingBox();
+            return y >= 0 && y + height <= 360;
+        }).toBe(true);
+        await expect(quick(page)).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.player-container > #chat #chat-input')).toHaveValue('Черновик');
+        await expect(page.locator('.video-container .header')).toBeVisible();
+        await expect.poll(overflow).toBe(before);
+    });
+    test('гость выходит из сцены для входа в аккаунт', async ({page}) => {
+        await prepare(page, 390, 844, false);
+        await controls(page).tap();
+        await page.locator('.tv-toggle').tap();
+        await drawer(page).locator('#login-link').tap();
+        await expect(page.locator('.video-stage')).not.toHaveClass(/tv-active/);
+        await expect(page.locator('#login-modal')).toBeVisible();
+        await expect(page.locator('.player-container > #chat')).toBeVisible();
+    });
+});
+
+test('MLP-523 настольный полный экран сохраняет свободную ориентацию', async ({page, browserName}) => {
+    test.skip(browserName !== 'chromium');
+    await page.addInitScript(() => {
+        window.orientationCalls = [];
+        screen.orientation.lock = async value => window.orientationCalls.push(value);
+        screen.orientation.unlock = () => window.orientationCalls.push('unlock');
+    });
+    await prepare(page, 915, 412);
+    await enter(page);
+    await expect(page.locator('.video-stage')).not.toHaveClass(/tv-compact/);
+    await controls(page).press('Space');
+    await expect(page.locator('.tv-toggle')).toBeHidden();
+    expect(await page.evaluate(() => window.orientationCalls)).toEqual([]);
 });

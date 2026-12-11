@@ -1,5 +1,87 @@
 (function(){
     'use strict';
+    function setupTvMode(stage, button, notice) {
+        const enterLabel = button.getAttribute('aria-label');
+        const touchPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600;
+        if (!stage.requestFullscreen && !touchPhone()) {
+            button.hidden = true;
+            return;
+        }
+
+        let orientationRequested = false;
+        let pagePosition;
+        const viewport = window.visualViewport;
+
+        function updateMode() {
+            const native = document.fullscreenElement === stage;
+            const active = native || stage.classList.contains('tv-pseudo');
+            const label = active ? 'Выйти из полноэкранного режима' : enterLabel;
+            button.setAttribute('aria-label', label);
+            button.title = label;
+            if (native && !orientationRequested && touchPhone() && screen.orientation?.lock) {
+                orientationRequested = true;
+                try { screen.orientation.lock('landscape').catch(() => {}); } catch { /* API недоступен. */ }
+            } else if (!native && orientationRequested) {
+                orientationRequested = false;
+                try { screen.orientation.unlock?.(); } catch { /* Браузер уже снял блокировку. */ }
+            }
+            if (active === stage.classList.contains('tv-active')) return;
+            stage.classList.toggle('tv-active', active);
+            stage.dispatchEvent(new Event('mlp:tv-mode', {bubbles: true}));
+        }
+
+        // iOS уменьшает visualViewport при открытии клавиатуры, сохраняя размеры layout viewport.
+        function fitViewport() {
+            if (!viewport) return;
+            stage.style.setProperty('--tv-vw', viewport.width + 'px');
+            stage.style.setProperty('--tv-vh', viewport.height + 'px');
+            stage.style.setProperty('--tv-x', viewport.offsetLeft + 'px');
+            stage.style.setProperty('--tv-y', viewport.offsetTop + 'px');
+        }
+
+        function setPseudo(enter) {
+            if (enter) {
+                pagePosition = [window.scrollX, window.scrollY];
+                viewport?.addEventListener('resize', fitViewport);
+                viewport?.addEventListener('scroll', fitViewport);
+                fitViewport();
+            } else {
+                viewport?.removeEventListener('resize', fitViewport);
+                viewport?.removeEventListener('scroll', fitViewport);
+                for (const prop of ['--tv-vw', '--tv-vh', '--tv-x', '--tv-y']) stage.style.removeProperty(prop);
+                stage.querySelector('#global-lightbox #lightbox-close')?.click();
+            }
+            stage.classList.toggle('tv-pseudo', enter);
+            document.documentElement.classList.toggle('tv-page-lock', enter);
+            updateMode();
+            if (!enter) {
+                button.focus({preventScroll: true});
+                window.scrollTo(...pagePosition);
+            }
+        }
+
+        stage.exitTvMode = async () => {
+            if (stage.classList.contains('tv-pseudo')) setPseudo(false);
+            else if (document.fullscreenElement === stage) await document.exitFullscreen();
+        };
+        button.onclick = async () => {
+            try {
+                if (stage.classList.contains('tv-active')) await stage.exitTvMode();
+                else if (stage.requestFullscreen) await stage.requestFullscreen();
+                else setPseudo(true);
+            } catch { notice('Полноэкранный режим сейчас недоступен.'); }
+        };
+        document.addEventListener('fullscreenchange', updateMode);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && stage.classList.contains('tv-pseudo')) {
+                event.preventDefault();
+                setPseudo(false);
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            if (stage.classList.contains('tv-pseudo')) setPseudo(false);
+        });
+    }
     function start(){
         document.querySelectorAll('[data-stream-reactions]').forEach(function(tools){
             if(tools._emotionsReady)return;tools._emotionsReady=true;
@@ -69,12 +151,7 @@
             };});
             var timer=setInterval(update,500);window.addEventListener('pagehide',function(){clearInterval(timer);if(observer)observer.disconnect();clear();});window.addEventListener('pageshow',function(event){if(event.persisted){clearInterval(timer);timer=setInterval(update,500);if(observer)observer.observe(overlay);update();}});update();
             var fullscreen=tools.querySelector('.stream-fullscreen');
-            if(fullscreen&&stage){
-                if(!stage.requestFullscreen)fullscreen.hidden=true;
-                var fullscreenLabel=fullscreen.getAttribute('aria-label');
-                document.addEventListener('fullscreenchange',function(){var label=document.fullscreenElement===stage?'Выйти из полноэкранного режима':fullscreenLabel;fullscreen.setAttribute('aria-label',label);fullscreen.title=label;});
-                fullscreen.onclick=async function(){try{if(document.fullscreenElement===stage)await document.exitFullscreen();else await stage.requestFullscreen();}catch(error){notice('Полноэкранный режим сейчас недоступен.');}};
-            }
+            if (fullscreen && stage) setupTvMode(stage, fullscreen, notice);
         });
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
