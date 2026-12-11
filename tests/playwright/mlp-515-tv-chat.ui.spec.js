@@ -6,14 +6,14 @@ const fs = require('node:fs');
 // Launch Gecko at the requested resolution so the scene uses the real native top layer.
 const test = base.extend({
     monitor: [{width: 1366, height: 768}, {option: true}],
-    page: async ({page, playwright, browserName, monitor}, use) => {
+    page: async ({page, playwright, browserName, monitor, hasTouch}, use) => {
         if (browserName !== 'firefox') return use(page);
         const firefox = await playwright.firefox.launch({
             firefoxUserPrefs: {'network.proxy.type': 0},
             env: {...process.env, MOZ_HEADLESS_WIDTH: String(monitor.width), MOZ_HEADLESS_HEIGHT: String(monitor.height)},
         });
         try {
-            await use(await firefox.newPage({viewport: monitor, screen: monitor, serviceWorkers: 'block'}));
+            await use(await firefox.newPage({viewport: monitor, screen: monitor, hasTouch, serviceWorkers: 'block'}));
         } finally {
             await firefox.close();
         }
@@ -56,7 +56,9 @@ async function prepare(page, width, height, signedIn = true, offline = false) {
     if (!rendered.has(signedIn)) {
         const home = await page.request.get(origin);
         expect(home.ok()).toBe(true);
-        const html = (await home.text()).replace(/(window\.chatConfig\s*=\s*\{[^}]*?driver:\s*)"[\w]+"/, '$1"centrifugo"');
+        const html = (await home.text())
+            .replace(/(window\.chatConfig\s*=\s*\{[^}]*?driver:\s*)"[\w]+"/, '$1"centrifugo"')
+            .replace(/notification_after_id:\s*\d+/, 'notification_after_id: ' + history.at(-1).id);
         rendered.set(signedIn, {html, cookies: await page.context().cookies()});
     }
     const fixture = rendered.get(signedIn);
@@ -560,4 +562,264 @@ for (const [width, height] of [[1512, 982], [1920, 1080]]) test.describe('Офл
         await checkDrawer(1);
         await photo('celestia');
     });
+});
+
+// Layout-specific key combinations cannot be generated from Playwright's US keyboard map.
+async function layoutKey(page, key, code, shiftKey = false) {
+    await page.evaluate(init => document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', {...init, bubbles: true, cancelable: true})), {key, code, shiftKey});
+}
+
+async function startQuick(page) {
+    const requests = await prepare(page, 1366, 768);
+    await enter(page);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Enter');
+    await expect(quick(page)).toBeFocused();
+    return requests;
+}
+
+test('MLP-519 открытие с клавиатуры, скрытие и сохранение текста', async ({page}) => {
+    const requests = await startQuick(page);
+    const input = quick(page);
+    await input.fill('Черновик');
+    for (const key of ['Tab', 'Shift+Tab']) {
+        await input.press(key);
+        await page.mouse.move(220, 220);
+        await page.mouse.move(230, 220);
+        const id = key === 'Tab' ? 91 : 92;
+        await publish(page, message(id, 'Сообщение во время набора'));
+        await expect(rows(page).last()).toHaveAttribute('data-id', String(id));
+        await expect(input).toBeHidden();
+        await page.keyboard.press('t');
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue('Черновик');
+    }
+    await input.press('Tab');
+    await layoutKey(page, 'е', 'KeyT');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Черновик');
+    await input.press('Tab');
+    await page.keyboard.press('Shift+t');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Черновик');
+    await page.locator('.tv-quick button[type=submit]').focus();
+    await page.keyboard.press('/');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Черновик');
+    await input.press('Enter');
+    await expect.poll(() => requests.sent).toEqual(['Черновик']);
+    await expect(input).toHaveValue('');
+    for (const open of [
+        () => page.keyboard.press('/'),
+        () => layoutKey(page, '/', 'Digit7', true),
+        () => layoutKey(page, '.', 'Slash'),
+    ]) {
+        await input.press('Enter');
+        await expect(input).toBeHidden();
+        await open();
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue('/');
+        expect(await input.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([1, 1]);
+        await input.fill('');
+    }
+    await input.fill('   ');
+    await input.press('Enter');
+    await expect(input).toBeHidden();
+    for (const key of ['Control+t', 'Alt+t', 'Meta+t', 'Shift+Slash']) {
+        await page.keyboard.press(key);
+        await expect(input).toBeHidden();
+    }
+    await page.keyboard.press('Enter');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('   ');
+    await input.press('Tab');
+    await page.keyboard.press('/');
+    await expect(input).toHaveValue('/');
+    await input.press('Tab');
+    await keyC(page);
+    await expect(drawer(page)).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(drawer(page).locator('#chat-input')).not.toBeFocused();
+    await keyC(page);
+    await expect(input).toBeVisible();
+    await input.fill('Текст после повторного входа');
+    await input.press('Tab');
+    await controls(page).press('Space');
+    await expect(page.locator('.tv-toggle')).toBeHidden();
+    await enter(page);
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue('Текст после повторного входа');
+});
+
+test('MLP-519 фокус в обоих полях, кнопки плеера, настройки и выключенный ввод', async ({page}) => {
+    await startQuick(page);
+    const input = quick(page), video = page.locator('.self-hosted-media video');
+    await expect.poll(() => video.evaluate(el => el.currentTime)).toBeGreaterThan(0);
+    await video.evaluate(el => {
+        window.videoEvents = [];
+        for (const name of ['pointerdown', 'click']) el.addEventListener(name, () => window.videoEvents.push(name));
+    });
+    await input.fill('Смотрю');
+    await page.mouse.click(130, 160);
+    await expect(input).not.toBeFocused();
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue('Смотрю');
+    expect(await video.evaluate(el => [el.paused, window.videoEvents])).toEqual([false, []]);
+    await page.mouse.click(130, 160);
+    expect(await page.evaluate(() => window.videoEvents)).toEqual(['pointerdown', 'click']);
+    await input.focus();
+    await page.mouse.move(135, 161);
+    const muted = await video.evaluate(el => el.muted);
+    await page.locator('[data-stream-mute]').click();
+    await expect.poll(() => video.evaluate(el => el.muted)).toBe(!muted);
+    await expect(input).not.toBeFocused();
+    await input.focus();
+    await page.locator('.tv-toggle').click();
+    const inWindow = drawer(page).locator('#chat-input');
+    await expect(inWindow).toHaveValue('Смотрю');
+    await inWindow.focus();
+    await page.mouse.click(130, 160);
+    await expect(inWindow).not.toBeFocused();
+    expect(await page.evaluate(() => window.videoEvents)).toEqual(['pointerdown', 'click']);
+    await inWindow.focus();
+    await page.locator('.tv-settings-toggle').click();
+    await expect(inWindow).not.toBeFocused();
+    const quickSetting = drawer(page).locator('[name=quick]');
+    await quickSetting.focus();
+    await page.keyboard.press('t');
+    await expect(quickSetting).toBeFocused();
+    await quickSetting.uncheck();
+    await page.locator('.tv-close').click();
+    await page.evaluate(() => document.activeElement.blur());
+    for (const key of ['t', '/', 'Enter']) {
+        await page.keyboard.press(key);
+        await expect(input).toBeHidden();
+    }
+});
+
+test.describe('MLP-519 касание', () => {
+    test.use({hasTouch: true});
+    test('первое касание видео снимает фокус', async ({page}) => {
+        await startQuick(page);
+        await quick(page).fill('Черновик на телефоне');
+        await page.locator('video').evaluate(el => {
+            window.videoTaps = 0;
+            el.addEventListener('click', () => window.videoTaps++);
+        });
+        await page.touchscreen.tap(130, 160);
+        await expect(quick(page)).not.toBeFocused();
+        await expect(quick(page)).toHaveValue('Черновик на телефоне');
+        expect(await page.evaluate(() => window.videoTaps)).toBe(0);
+        await page.touchscreen.tap(130, 160);
+        await expect.poll(() => page.evaluate(() => window.videoTaps)).toBe(1);
+    });
+});
+
+test.describe('MLP-519 сторонний плеер', () => {
+    test.use({hasTouch: true});
+    test('первый клик по стороннему iframe снимает фокус, второй нажимает кнопку', async ({page}) => {
+        await prepare(page, 1366, 768);
+        // Model the external provider on a distinct origin, with a button covering its viewport.
+        const provider = 'http://127.0.0.1:48619/provider';
+        await page.route(provider, route => route.fulfill({contentType: 'text/html',
+            body: '<button style="position:fixed;inset:0" onclick="this.textContent=Number(this.textContent)+1">0</button>'}));
+        await page.evaluate(url => {
+            const stage = document.querySelector('.video-stage');
+            const tools = stage.querySelector('.stream-reaction-tools');
+            tools.classList.remove('stream-reaction-tools--toolbar');
+            stage.append(tools);
+            const player = document.createElement('div'), iframe = document.createElement('iframe');
+            player.className = 'video-content';
+            player.dataset.streamUrl = iframe.src = url;
+            player.append(iframe);
+            stage.querySelector('.video-content').replaceWith(player);
+        }, provider);
+        const button = page.frameLocator('.video-stage iframe').getByRole('button');
+        await expect(button).toHaveText('0');
+        await controls(page).press('Space');
+        await expect(page.locator('.tv-toggle')).toBeVisible();
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press('t');
+        await quick(page).fill('Набираю');
+        let presses = 0;
+        for (const press of [() => page.mouse.click(130, 160), () => page.touchscreen.tap(130, 160)]) {
+            await quick(page).focus();
+            await press();
+            await expect(quick(page)).not.toBeFocused();
+            await expect(quick(page)).toHaveValue('Набираю');
+            await expect(button).toHaveText(String(presses));
+            await press();
+            await expect(button).toHaveText(String(++presses));
+        }
+    });
+});
+
+test('MLP-519 Enter во время загрузки и отправка вложения', async ({page}) => {
+    const requests = await startQuick(page);
+    const uploads = [];
+    await page.route('**/api.php', route => {
+        if (!route.request().headers()['content-type']?.startsWith('multipart/form-data')) return route.fallback();
+        uploads.push(route);
+    });
+    for (const [index, name] of ['first.txt', 'note.txt'].entries()) {
+        await page.locator('#chat-file-input').setInputFiles({name, mimeType: 'text/plain', buffer: Buffer.from('local')});
+        await expect.poll(() => uploads.length).toBe(index + 1);
+    }
+    await uploads[0].fulfill({json: {success: false, message: 'Первая загрузка отклонена'}});
+    await expect(page.locator('#chat-notification-area')).toContainText('Первая загрузка отклонена');
+    await quick(page).press('Enter');
+    await expect(quick(page)).toBeFocused();
+    expect(requests.sent).toEqual([]);
+    await uploads[1].fulfill({json: {success: true, data: {name: 'note.txt', url: '/note.txt'}}});
+    await expect(quick(page)).toHaveValue('[note.txt](/note.txt)');
+    await quick(page).press('Enter');
+    await expect.poll(() => requests.sent).toEqual(['[note.txt](/note.txt)']);
+});
+
+test('MLP-519 Escape и Keyboard Lock в полноэкранном чате', async ({page, browserName}) => {
+    if (browserName === 'chromium') {
+        await page.addInitScript(() => {
+            const keyboard = navigator.keyboard;
+            window.keyboardLocks = [];
+            Object.defineProperty(navigator, 'keyboard', {value: {
+                async lock(keys) {
+                    if (keyboard?.lock) {
+                        try {
+                            await keyboard.lock(keys);
+                            window.keyboardBackend = 'native';
+                        } catch { window.keyboardBackend = 'fallback'; }
+                    } else { window.keyboardBackend = 'fallback'; }
+                    window.keyboardLocks.push(keys);
+                },
+                unlock() {
+                    if (window.keyboardBackend === 'native') keyboard.unlock();
+                    window.keyboardLocks.push('unlock');
+                },
+            }});
+        });
+    }
+    await startQuick(page);
+    const input = quick(page);
+    await input.fill('Перед выходом');
+    const escape = () => page.evaluate(() => document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true, cancelable: true})));
+    if (browserName === 'chromium') {
+        await expect.poll(() => page.evaluate(() => window.keyboardLocks)).toContainEqual(['Escape']);
+        console.log('Chromium Keyboard Lock:', await page.evaluate(() => window.keyboardBackend));
+        await page.keyboard.press('Escape');
+        await expect(input).toBeHidden();
+        expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+        expect(await page.evaluate(() => window.keyboardLocks)).toContain('unlock');
+    } else {
+        expect(await escape()).toBe(true);
+    }
+    // Headless engines may retain fullscreen after a protocol-injected Escape.
+    await page.keyboard.press('Escape');
+    if (browserName === 'chromium') {
+        await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    } else {
+        await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+    }
+    await expect(page.locator('.chat-container #chat-input')).toHaveValue('Перед выходом');
 });

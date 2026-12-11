@@ -24,8 +24,20 @@
     const feedTabIndex = feed.getAttribute('tabindex');
     const storageKey = 'mlp.tv-chat.settings';
     let hideTimer;
+    let quickDismissed = false;
+    let escapeRequest;
+    let escapeLocked = false;
+    let uploadsInFlight = 0;
     let readingPosition;
     let beforeFullscreen;
+
+    // Вставка или перетаскивание может запустить ещё одну загрузку до конца первой.
+    $(document).on('ajaxSend', (_event, request, options) => {
+        if (!(options.data instanceof FormData) || options.data.get('action') !== 'upload_file') return;
+        if (!document.getElementById('chat-upload-btn')?.disabled) return;
+        uploadsInFlight++;
+        request.always(() => { uploadsInFlight--; });
+    });
 
     function markPosition(node) {
         const marker = document.createComment('tv-chat');
@@ -104,10 +116,53 @@
     function refreshQuick(wake) {
         clearTimeout(hideTimer);
         const input = ui.quick.querySelector('#chat-input');
-        const available = active && ui.drawer.hidden && settings.quick && input;
+        const available = active && !quickDismissed && ui.drawer.hidden && settings.quick && input;
         const pinned = available && (input.value.length > 0 || ui.quick.contains(document.activeElement));
         ui.quick.hidden = !available || (!wake && !pinned);
         if (available && wake && !pinned) hideTimer = setTimeout(() => refreshQuick(false), 4000);
+    }
+
+    function lockEscape() {
+        if (!navigator.keyboard?.lock) return;
+        const request = navigator.keyboard.lock(['Escape']);
+        escapeRequest = request;
+        request.then(() => {
+            if (escapeRequest === request) escapeLocked = true;
+        }, () => { /* При отказе браузера остаются Tab и пустой Enter. */ });
+    }
+
+    function releaseEscape() {
+        if (escapeRequest) navigator.keyboard.unlock();
+        escapeRequest = null;
+        escapeLocked = false;
+    }
+
+    function handleQuickKey(event) {
+        const input = event.target;
+        if (input.id !== 'chat-input' || event.defaultPrevented || event.isComposing ||
+            event.ctrlKey || event.altKey || event.metaKey) return;
+        const emptyEnter = event.key === 'Enter' && !event.shiftKey && !input.value.trim() &&
+            uploadsInFlight === 0 && !ui.quick.querySelector('.quote-preview-item');
+        if (event.key !== 'Tab' && !emptyEnter && !(event.key === 'Escape' && escapeLocked)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        quickDismissed = true;
+        input.blur();
+        refreshQuick(false);
+    }
+
+    // Удерживаем слой над iframe до конца жеста. WebKit может завершить касание без click.
+    function handleStagePress(event) {
+        const input = document.activeElement;
+        if (!active || input?.id !== 'chat-input' || event.target === input) return;
+        if (event.target.closest('.tv-drawer, .tv-quick, .self-hosted-controls, .stream-reaction-tools, ' +
+            'button, a, input, select, textarea, label, [role=button], #global-lightbox, #chat-context-menu')) {
+            if (event.type === 'pointerdown') input.blur();
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === 'click' || event.type === 'touchend') input.blur();
     }
 
     // Keep the original form (including quotes, edits and pending submits) and
@@ -119,6 +174,8 @@
         const area = document.querySelector('.chat-input-area');
         const editing = document.activeElement?.id === 'chat-input';
         if (open) {
+            releaseEscape();
+            quickDismissed = false;
             ui.drawer.hidden = false;
             ui.layout();
             ui.host.append(chat);
@@ -192,8 +249,20 @@
             try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* Запрет хранения. */ }
         });
 
-        for (const event of ['input', 'focusin']) ui.quick.addEventListener(event, () => refreshQuick(true));
-        ui.quick.addEventListener('focusout', () => queueMicrotask(() => refreshQuick(true)));
+        ui.quick.addEventListener('input', () => refreshQuick(true));
+        ui.quick.addEventListener('focusin', event => {
+            refreshQuick(true);
+            if (event.target.id === 'chat-input') lockEscape();
+        });
+        ui.quick.addEventListener('focusout', event => {
+            if (event.target.id === 'chat-input') releaseEscape();
+            queueMicrotask(() => refreshQuick(true));
+        });
+        ui.quick.addEventListener('keydown', handleQuickKey);
+        for (const event of ['pointerdown', 'mousedown', 'click']) {
+            stage.addEventListener(event, handleStagePress, true);
+        }
+        stage.addEventListener('touchend', handleStagePress, {capture: true, passive: false});
         stage.addEventListener('pointermove', () => {
             if (active && ui.drawer.hidden) refreshQuick(true);
         });
@@ -217,6 +286,8 @@
         const entered = document.fullscreenElement === stage;
         if (active === entered) return;
         active = entered;
+        quickDismissed = false;
+        if (!active) releaseEscape();
         stage.classList.toggle('tv-active', active);
         if (!ui) setup();
         toggle.hidden = !active;
@@ -226,17 +297,29 @@
 
     document.addEventListener('keydown', event => {
         if (!active || stage.querySelector('#global-lightbox') || event.defaultPrevented || event.repeat || event.isComposing ||
-            event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+            event.ctrlKey || event.altKey || event.metaKey ||
             event.target.isContentEditable || event.target.closest?.('input,textarea,select,[role=textbox]')) return;
+        const slash = event.key === '/' || (!event.shiftKey && event.code === 'Slash');
+        if (event.shiftKey && !slash && event.code !== 'KeyT') return;
         if (event.code === 'KeyC') {
             event.preventDefault();
             toggleDrawer();
-        } else if (event.key === 'Enter' && ui.drawer.hidden && settings.quick && !ui.quick.contains(event.target)) {
+        } else if ((slash || event.code === 'KeyT' || (event.key === 'Enter' && !ui.quick.contains(event.target))) &&
+            ui.drawer.hidden && settings.quick) {
             const input = ui.quick.querySelector('#chat-input');
             if (!input) return;
             event.preventDefault();
+            quickDismissed = false;
             refreshQuick(true);
             input.focus({preventScroll: true});
+            if (slash && !input.value.trim()) {
+                input.setRangeText('/', 0, input.value.length, 'end');
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+            }
+        } else if (event.key === 'Escape' && navigator.keyboard?.lock && ui.drawer.hidden &&
+            settings.quick && ui.quick.querySelector('#chat-input')) {
+            // Вне поля Chromium может передать Escape странице уже после unlock().
+            document.exitFullscreen().catch(() => {});
         }
     });
 })();

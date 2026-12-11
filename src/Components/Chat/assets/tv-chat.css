@@ -203,5 +203,12 @@
 .tv-badge { padding: 2px 6px; border-radius: 12px; background: #dfc6ff; color: #36234b; font-size: .875rem; }
 .tv-toggle kbd { padding: 1px 4px; border: 1px solid #ffffff55; border-radius: 4px; font: .75rem monospace; }
 /* Внешний плеер выводит инструменты непосредственно в сцене. */
+.tv-active:has(#chat-input:focus) > .video-content:has(iframe) { position: relative; }
+.tv-active:has(#chat-input:focus) > .video-content:has(iframe)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
 .tv-active > .stream-reaction-tools[data-stream-reactions="player"] { top: auto; bottom: 10px; }
 .tv-active > .stream-reaction-tools .stream-reaction-panel { top: auto; bottom: calc(100% + 8px); }
