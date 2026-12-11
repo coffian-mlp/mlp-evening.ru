@@ -71,7 +71,7 @@ final class WhatsNewManager
     public function publicTopics(): array
     {
         $rows = $this->db->query(
-            "SELECT id,title,aliases,revision FROM whats_new_entries
+            "SELECT id,title,list_line,aliases,revision FROM whats_new_entries
              WHERE audience='viewer' AND is_published=1 AND released_at<=UTC_TIMESTAMP() ORDER BY id"
         )->fetch_all(MYSQLI_ASSOC);
         return array_map(self::decodeRow(...), $rows);

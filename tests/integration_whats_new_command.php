@@ -4,6 +4,7 @@ use Infra\ConfigManager;
 use Infra\Database;
 use LLM\BotDispatch;
 use LLM\JobQueue;
+use LLM\WhatsNewContinuation;
 use Tests\AddressedTransport;
 
 require __DIR__.'/helpers/addressed_reply_fixture.php';
@@ -14,6 +15,10 @@ $_SESSION['user_id'] = 1;
 $_SESSION['roles'] = ['admin'];
 $_SERVER['DOCUMENT_ROOT'] = dirname(__DIR__);
 $db = Database::getInstance()->getConnection();
+// Постоянные номера воспроизводят список зрителя независимо от состояния каталога стенда.
+$schema = $db->query('SHOW CREATE TABLE whats_new_entries')->fetch_row()[1];
+$db->query(str_replace('CREATE TABLE ', 'CREATE TEMPORARY TABLE ', $schema));
+$db->query('ALTER TABLE whats_new_entries AUTO_INCREMENT=20');
 $db->begin_transaction();
 try {
     $fixture = addressedSetup();
@@ -23,9 +28,9 @@ try {
     check(!BotCommandManager::matchCommand([$command], '/чтоновогослово'), 'префикс требует границы слова');
     ConfigManager::getInstance()->setOption('ai_live_confirm', '1');
     $db->query('UPDATE whats_new_entries SET is_published=0');
-    $enqueue = function () use ($command, $fixture, $db): int {
-        $source = addressedMessage($fixture['owner'], '/чтонового');
-        BotDispatch::dispatch('dynamic_command', ['message'=>'/чтонового', 'message_id'=>$source,
+    $enqueue = function (string $query = '/чтонового') use ($command, $fixture): int {
+        $source = addressedMessage($fixture['owner'], $query);
+        BotDispatch::dispatch('dynamic_command', ['message'=>$query, 'message_id'=>$source,
             'command'=>$command, 'user_id'=>$fixture['owner'], 'quoted_msg_ids'=>[]]);
         return $source;
     };
@@ -33,9 +38,20 @@ try {
         'SELECT id,message,quoted_msg_ids FROM chat_messages WHERE id>? AND user_id=? ORDER BY id',
         [$after, $fixture['bot']]
     )->fetch_all(MYSQLI_ASSOC);
+    $checkContext = static function (array $call, string $query): void {
+        $messages = $call['messages'] ?? [];
+        $system = $messages[0]['content'] ?? '';
+        $input = end($messages)['content'] ?? '';
+        $context = json_decode(explode("\n", $input, 2)[0], true);
+        check(($context['address_name'] ?? '') === 'Synthetic Owner' && ($context['original_query'] ?? '') === $query
+            && str_contains($system, 'без имени') && !str_contains($system, $query),
+            'модель получает имя автора и исходный запрос отдельно от служебной инструкции');
+    };
     AddressedTransport::reset([['text'=>'В этом месяце обновлений пока нет.']]);
-    $first = $enqueue();
+    $listQuery = '/чтонового за этот месяц';
+    $first = $enqueue($listQuery);
     addressedTick();
+    $checkContext(AddressedTransport::$calls[0] ?? [], $listQuery);
     $empty = $replies($first);
     check(count($empty) === 1 && $empty[0]['message'] === 'В этом месяце обновлений пока нет.', 'пустой список получает живую реплику');
 
@@ -104,6 +120,47 @@ try {
         $text = implode("\n", array_column($replies($source), 'message'));
         check(str_contains($text, 'Напиши номер в течение пяти минут. Если вернёшься позже, процитируй список.'),
             'при неполном приглашении под списком остаются оба способа выбора');
+    }
+
+    $db->query('UPDATE whats_new_entries SET is_published=0');
+    foreach ([
+        [3, 'Выделение текста в опросе', 'Оформляй варианты ответа.', []],
+        [11, 'Чат и опросы в плеере', 'Голосуй поверх видео.', ['телевизор']],
+        [12, 'Быстрый ввод', 'Писать в чат в режиме телевизора можно прямо с клавиатуры.', ['клавиши чата']],
+    ] as [$number, $title, $line, $aliases]) {
+        $db->execute_query("INSERT INTO whats_new_entries
+            (id,audience,title,list_line,body,aliases,released_at,is_published)
+            VALUES (?,'viewer',?,?,'Нажми «Enter».',?,UTC_TIMESTAMP(),1)",
+            [$number, $title, $line, json_encode($aliases, JSON_UNESCAPED_UNICODE)]);
+    }
+    AddressedTransport::reset([['text'=>$intro], ['text'=>$invite]]);
+    $listSource = $enqueue($listQuery);
+    addressedTick();
+    $checkContext(AddressedTransport::$calls[0] ?? [], $listQuery);
+    $checkContext(AddressedTransport::$calls[1] ?? [], $listQuery);
+    $listId = (int)$replies($listSource)[0]['id'];
+    foreach ([
+        ['Расскажи о телевизоре с клавиатуры', [$listId], [12], 'Нажми Enter.'],
+        ['расскажи о клавишах', [], [12], 'Нажми Enter.'],
+        ['что там про опросы', [], [3, 11], 'Уточни номер.'],
+        ['что там про неизвестные клавиши', [], [12], 'Нажми Enter.'],
+        ['расскажи о телевизоре с клавиатуры астронавта', [$listId], [12], 'Нажми Enter.'],
+        ['из какого списка', [$listId, (int)$parts[0]['id']], [], 'Процитируй один список, чтобы я поняла, из какого ты выбираешь.'],
+        ['космолёт', [$listId], [], 'Такой справки я не нашла. Подскажи другое название или номер из списка.'],
+    ] as [$query, $quotes, $expectedIds, $expectedText]) {
+        $source = addressedMessage($fixture['owner'], $query, $quotes);
+        $data = WhatsNewContinuation::match($source, $fixture['owner'], [$command]);
+        check(($data['entry_ids'] ?? null) === $expectedIds, 'выбор справки по запросу «'.$query.'»');
+        if (!$data) continue;
+        BotDispatch::dispatch('dynamic_command', $data);
+        AddressedTransport::reset([['text'=>$expectedIds ? $expectedText : '@${ник}, укажи другое название.']]);
+        addressedTick();
+        $text = $replies($source)[0]['message'] ?? '';
+        check(str_starts_with($text, $expectedText), 'текст ответа зрителю на «'.$query.'»');
+        if (count($expectedIds) !== 1) $checkContext(AddressedTransport::$calls[0] ?? [], $query);
+        if (count($expectedIds) > 1) {
+            check(str_contains($text, '№3 — Выделение') && str_contains($text, '№11 — Чат'), 'уточнение содержит номера и названия');
+        }
     }
 
     $removed = $enqueue();

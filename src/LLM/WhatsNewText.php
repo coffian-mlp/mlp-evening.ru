@@ -18,12 +18,19 @@ final class WhatsNewText
         $title = $entry['title'];
         $body = $entry['body'];
         $reply = ($llm ?? new LLMManager())->liveArticleText($title, $body, $task);
-        if ($reply !== null && self::containsTerms($reply, WhatsNewManager::requiredTerms($body))) {
+        if ($reply !== null && ($announcement || !self::hasPlaceholder($reply)) && self::containsTerms($reply, WhatsNewManager::requiredTerms($body))) {
             return $reply;
         }
 
         $intro = $announcement ? "В чате новинка! {$title}." : "Держи справку «{$title}».";
         return $intro."\n\n".$body;
+    }
+
+    public static function hasPlaceholder(string $text): bool
+    {
+        $name = '(?:ник(?:нейм)?|имя|логин|пользователь|зритель|user(?:[ _-]?name)?|nick(?:[ _-]?name)?|name|login|viewer)';
+        $field = '@?\s*'.$name.'(?:[ _-]+(?:зрителя|пользователя|участника))?';
+        return (bool)preg_match('~\{[^{}]*\}|@\s*\$|%[\p{L}_][\p{L}\p{N}_ -]*%|\[\s*'.$field.'\s*\]|<\s*'.$field.'\s*>|\$'.$name.'\b~iu', $text);
     }
 
     private static function normalize(string $text): string

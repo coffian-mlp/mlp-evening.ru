@@ -45,6 +45,9 @@ try {
     check($request([['text' => $live]], true) === $live
         && str_contains(AddressedTransport::$calls[0]['messages'][0]['content'], 'что появилось'), 'живой анонс объясняет изменение');
 
+    foreach (['@${ник}', '{имя зрителя}', '[ник]', '<ник>', '@$', '%username%', '[@nickname]'] as $placeholder) {
+        check($isFallback($request([['text' => $placeholder.', '.$live]])), 'дословная справка при заготовке '.$placeholder);
+    }
     foreach (['внешность' => 'оформление', ' t,' => ' test,', ' е,' => ' едино,', ' c,' => ' ctrl,', ' / ' => ' /чат ', 'f2!' => 'f20!'] as $term => $replacement) {
         check($isFallback($request([['text' => str_replace($term, $replacement, $live)]])),
             'потерянное название или короткая клавиша внутри слова: '.$term);

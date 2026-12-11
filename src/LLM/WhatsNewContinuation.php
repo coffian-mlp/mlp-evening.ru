@@ -36,9 +36,10 @@ final class WhatsNewContinuation
         [$query, $intent] = self::parse($address ?? $text);
         $number = preg_match('/^№?\s*([0-9]+)$/uD', $query, $digits) ? (int)$digits[1] : null;
 
+        $listQuestion = $intent === 'free' && preg_match('/^что\s+там\s+про\s+/iu', $query);
         // Normalizing a question must not turn an ordinary unaddressed remark into a numeric choice.
-        if (!$quotes && $address === null && $intent === 'free' && !preg_match('/^(?:№\s*)?[0-9]+$/uD', $text)) return null;
-        if (!$quotes && ($intent !== 'free' || $number !== null)) {
+        if (!$quotes && $address === null && $intent === 'free' && !$listQuestion && !preg_match('/^(?:№\s*)?[0-9]+$/uD', $text)) return null;
+        if (!$quotes && ($intent !== 'free' || $listQuestion || $number !== null)) {
             // An explicit address by number has independent access to the public archive.
             if ($address === null || $number === null) $list = $lists->personal($actor, $sourceId);
         }
@@ -55,7 +56,7 @@ final class WhatsNewContinuation
             $search = $list ? 'help' : $intent;
             $matches = self::findTopics($query, $catalog->publicTopics(), $search);
             // A question about an unknown topic belongs to ordinary conversation unless help was requested.
-            if (!$matches && ($intent === 'free' || $search !== 'help')) return null;
+            if (!$matches && $search !== 'help') return null;
         }
 
         $result = [
@@ -114,7 +115,7 @@ final class WhatsNewContinuation
         return [trim($query, " \t\r\n,?!."), $requestedHelp ? 'help' : $intent];
     }
 
-    /** All significant requested stems must occur together in one title or one alias. */
+    /** Уверенное совпадение требует всех основ запроса в одном имени темы. */
     private static function findTopics(string $query, array $topics, string $search): array
     {
         $query = preg_replace('/^[\s«»"]+|[\s«»"]+$/u', '', MemoryRecallText::fold($query));
@@ -122,14 +123,17 @@ final class WhatsNewContinuation
         $roots = match ($search) {
             'free' => [],
             'ask' => MemoryRecallText::roots($query, false, null),
-            default => MemoryRecallText::roots($query),
+            default => MemoryRecallText::roots($query, true, null),
         };
         $queryWords = $roots ? array_column(MemoryRecallText::tokens($query), 'stem', 'word') : [];
         $exact = [];
         $whole = [];
         $partial = [];
+        $best = [];
+        $bestScore = 0;
         foreach ($topics as $topic) {
-            foreach ([$topic['title'], ...$topic['aliases']] as $name) {
+            $overlap = [];
+            foreach ([$topic['title'], ...$topic['aliases'], $topic['list_line']] as $name) {
                 if ($query === MemoryRecallText::fold($name)) {
                     $exact[$topic['id']] = $topic;
                     break;
@@ -138,13 +142,19 @@ final class WhatsNewContinuation
                 $nameTokens = MemoryRecallText::tokens($name);
                 $nameRoots = $search === 'ask'
                     ? MemoryRecallText::roots($name, false, null)
-                    : MemoryRecallText::roots($name);
+                    : MemoryRecallText::roots($name, true, null);
                 // Snowball strips «им» from «режим», but only «е» from «режиме».
                 // Bridge a root to its stem only when that surface word occurs in the compared texts.
                 $words = $queryWords + array_column($nameTokens, 'stem', 'word');
                 $align = static fn($root) => $words[$root] ?? $root;
                 $requested = array_unique(array_map($align, $roots));
                 $named = array_unique(array_map($align, $nameRoots));
+                if ($search === 'help') {
+                    // Сравнение учитывает словоформу имени, а ключ балла зависит только от запроса.
+                    foreach ($roots as $root) {
+                        if (in_array($align($root), $named, true)) $overlap[$queryWords[$root] ?? $root] = true;
+                    }
+                }
                 if (array_diff($requested, $named)) continue;
                 if ($search === 'help') {
                     $partial[$topic['id']] = $topic;
@@ -154,7 +164,14 @@ final class WhatsNewContinuation
                     $partial[$topic['id']] = $topic;
                 }
             }
+            $score = count($overlap);
+            if ($score > 0 && $score >= $bestScore) {
+                if ($score > $bestScore) $best = [];
+                $bestScore = $score;
+                if (count($best) < 5) $best[] = $topic;
+            }
         }
+        if ($search === 'help') return array_values($exact ?: $partial ?: $best);
         if ($exact || $whole) return array_values($exact ?: $whole);
         if ($search === 'ask' && count($partial) !== 1) return [];
         return array_values($partial);
