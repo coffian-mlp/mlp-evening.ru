@@ -151,6 +151,47 @@ for (const [width, height, minimum] of [
     });
 }
 
+for (const [width, height] of [[2048, 1152], [2560, 1440], [3440, 1440]]) {
+    test('MLP-522 default width, saved width and reset at ' + width + '×' + height, async ({page, browserName}) => {
+        await openHome(page, width, height);
+        const handle = grip(page);
+        const initial = await sample(page);
+        const viewport = await page.evaluate(() => document.documentElement.clientWidth);
+        const expected = viewport * 0.22;
+        expect(Math.abs(initial.width - expected)).toBeLessThan(0.02);
+        expect(initial.min).toBe(Math.round(initial.width));
+        const pair = await page.evaluate(() => {
+            const row = document.querySelector('.player-container');
+            const video = row.querySelector('.video-container').getBoundingClientRect();
+            const chat = row.querySelector('.chat-container').getBoundingClientRect();
+            const header = row.querySelector('.header').getBoundingClientRect();
+            const menu = row.querySelector('.site-nav-stream').getBoundingClientRect();
+            return {fit: row.hasAttribute('data-fit-columns'), left: video.left,
+                right: document.documentElement.clientWidth - chat.right,
+                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                menuFits: menu.left >= header.left && menu.right <= header.right};
+        });
+        expect(pair.overflow).toBe(0);
+        expect(pair.menuFits).toBe(true);
+        near(pair.left, pair.right, 'centered pair');
+        if (width === 3440) {
+            expect(pair.fit).toBe(true);
+            expect(pair.left).toBeGreaterThan(12);
+        }
+        if (width === 2560 && browserName === 'chromium' && process.env.MLP522_SCREENSHOTS) {
+            await page.mouse.move(0, 0);
+            await page.screenshot({path: path.join(process.env.MLP522_SCREENSHOTS, '2560x1440.png'), scale: 'css'});
+        }
+        await handle.press('ArrowLeft');
+        await page.reload();
+        await expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(initial.width + 16)));
+        near((await sample(page)).width, initial.width + 16, 'restored preference');
+        await handle.dblclick();
+        expect((await sample(page)).width).toBe(initial.width);
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+    });
+}
+
 test('MLP-521 restores a saved 320 px and reuses it when the window narrows', async ({page}) => {
     await openHome(page, 1707, 960);
     await page.evaluate(k => localStorage.setItem(k, '320'), key);

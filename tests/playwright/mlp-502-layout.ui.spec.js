@@ -93,7 +93,7 @@ async function measure(page, width, height, scale) {
         current.input = box(chat.querySelector('.chat-input-area'));
         current.privacyInChat = chat.contains(panel);
         current.overflow = document.documentElement.scrollWidth - innerWidth;
-        // Measure the actual MLP-490 flex layout with this engine's live fonts and menu.
+        // Measure the unsolved 3:1 split with the default cap, live fonts and menu.
         // Keep probes synchronous so ResizeObserver cannot change the reference mid-read.
         const original = [row, column, chat].map(el => el.style.cssText);
         try {
@@ -101,7 +101,7 @@ async function measure(page, width, height, scale) {
             row.style.setProperty('justify-content', 'flex-start', 'important');
             column.style.setProperty('flex', '3 1 0%', 'important');
             chat.style.setProperty('flex', '1 1 0%', 'important');
-            chat.style.setProperty('max-width', '450px', 'important');
+            chat.style.setProperty('max-width', Math.max(450, document.documentElement.clientWidth * 0.22) + 'px', 'important');
             const before = bounds();
             // Prove a residual gutter is required: a further 2 px reduction must
             // either wrap the header, overflow the nav, or shrink the old video.
@@ -130,9 +130,10 @@ function checkGeometry({current: c, before: b, narrower: n}, width, height, stat
     expect(c.stage[2]).toBeGreaterThanOrEqual(b.stage[2] - 1);
     expect(c.header[3]).toBeLessThanOrEqual(b.header[3] + 1);
     expect(c.chat[2]).toBeGreaterThanOrEqual(b.chat[2] - 1);
-    expect(c.chat[2]).toBeLessThanOrEqual(641);
+    const fittedCap = Math.max(640, width * 0.22);
+    expect(c.chat[2]).toBeLessThanOrEqual(fittedCap + 1);
     near(c.chat[0] - right(c.column), 12, 'column gap');
-    near(c.chat[2], Math.min(640, width - 36 - c.column[2]), 'remaining chat width');
+    near(c.chat[2], Math.min(fittedCap, width - 36 - c.column[2]), 'remaining chat width');
     near(c.column[0], width - right(c.chat), 'outer margins');
     const left = c.stage[0] - c.column[0];
     const rightMargin = right(c.column) - right(c.stage);

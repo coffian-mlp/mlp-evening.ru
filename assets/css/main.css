@@ -91,7 +91,7 @@ body.dashboard-layout {
 .player-container .chat-container {
     flex: 1; /* Чат занимает 1 часть (25%) */
     min-width: 320px;
-    max-width: 450px;
+    max-width: max(450px, 22vw);
 }
 
 .chat-width-handle { display: none; }
@@ -103,7 +103,7 @@ body.dashboard-layout {
     /* A resize can paint before the next measurement. Let the video yield
        to the current chat minimum while the stored width is still stale. */
     .player-container[data-fit-columns] .video-container { flex: 0 1 var(--video-column-width); }
-    .player-container[data-fit-columns] .chat-container { max-width: 640px; }
+    .player-container[data-fit-columns] .chat-container { max-width: max(640px, 22vw); }
     .player-container[data-user-columns] { justify-content: center; }
     .player-container[data-user-columns] .video-container { flex: 0 1 var(--video-column-width); }
     /* Keep the selected width until the solver measures the resized row. */
