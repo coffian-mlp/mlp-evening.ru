@@ -55,13 +55,13 @@ const test = base.extend({
 });
 
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-516 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+test('MLP-521 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp517'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp516'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp516');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp517');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp521');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp516');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));

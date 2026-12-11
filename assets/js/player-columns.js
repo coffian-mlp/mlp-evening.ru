@@ -130,10 +130,11 @@
             - parseFloat(headerStyle.marginBottom);
         header.style.removeProperty('flex-grow');
         const heightMinimum = Math.ceil(total - availableHeight * 16 / 9);
-        // When height leaves less than one step of travel (e.g. 1920×945),
-        // keep the default boundary as the stop instead of a few-pixel nudge.
-        const min = heightMinimum > 320 && initial - heightMinimum < keyStep
-            ? initial : Math.max(320, heightMinimum);
+        const viewportMinimum = Math.ceil(document.documentElement.clientWidth * 0.22);
+        const minimum = Math.max(320, heightMinimum, viewportMinimum);
+        // Keep the default split reachable, including when a higher floor
+        // would leave less than one keyboard step of travel.
+        const min = minimum > 320 && initial - minimum < keyStep ? initial : minimum;
         limits = {
             initial, total, min,
             max: Math.max(initial, Math.floor(total - headerWidth)),

@@ -123,6 +123,50 @@ for (const [width, height] of windows) {
     });
 }
 
+// A null minimum marks a viewport where the default split is the lower stop.
+for (const [width, height, minimum] of [
+    [1707, 960, 376], [1920, 1080, 423], [1920, 945, null], [1440, 900, 320], [2560, 1440, null],
+]) {
+    test('MLP-521 minimum chat width at ' + width + '×' + height, async ({page, browserName}) => {
+        await openHome(page, width, height);
+        const initial = await sample(page);
+        const stop = minimum ?? initial.width;
+        const handle = grip(page);
+        expect(initial.min).toBe(Math.round(stop));
+        expect(initial.width).toBeGreaterThanOrEqual(stop);
+        await drag(page, width);
+        near((await sample(page)).width, stop, 'drag limit');
+        await handle.press('ArrowRight');
+        near((await sample(page)).width, stop, 'keyboard limit');
+        const dir = process.env.MLP521_SCREENSHOTS;
+        if (dir && browserName === 'chromium' && (minimum === 376 || minimum === 423)) {
+            await page.mouse.move(0, 0);
+            await page.screenshot({path: path.join(dir, width + 'x' + height + '.png'), scale: 'css'});
+        }
+        await handle.press('ArrowLeft');
+        near((await sample(page)).width, stop + 16, 'expand from lower limit');
+        await handle.dblclick();
+        near((await sample(page)).width, initial.width, 'reset to default');
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull();
+    });
+}
+
+test('MLP-521 restores a saved 320 px and reuses it when the window narrows', async ({page}) => {
+    await openHome(page, 1707, 960);
+    await page.evaluate(k => localStorage.setItem(k, '320'), key);
+    await page.reload();
+    const handle = grip(page);
+    await expect(handle).toHaveAttribute('aria-valuenow', '376');
+    near((await sample(page)).width, 376, 'reload');
+    await page.setViewportSize({width: 1920, height: 1080});
+    await expect(handle).toHaveAttribute('aria-valuenow', '423');
+    near((await sample(page)).width, 423, 'larger viewport');
+    await page.setViewportSize({width: 1440, height: 900});
+    await expect(handle).toHaveAttribute('aria-valuenow', '320');
+    near((await sample(page)).width, 320, 'original preference');
+    expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('320');
+});
+
 test('MLP-514 keyboard, first visible frame, resize and stacked layout', async ({page}) => {
     await openHome(page, 1920, 945);
     const initial = await sample(page), handle = grip(page);
@@ -277,8 +321,8 @@ test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
         await page.setViewportSize(fullscreen);
         await drag(page, 1600);
         const tall = await checkStop();
-        expect(tall.min).toBe(320);
-        expect(await page.evaluate(k => Number(localStorage.getItem(k)), key)).toBe(320);
+        expect(tall.min).toBe(376);
+        expect(await page.evaluate(k => Number(localStorage.getItem(k)), key)).toBe(376);
         await page.reload();
         await expect(page.locator(pinned + ' .poll-card')).toBeVisible();
         await checkStop();
@@ -286,7 +330,7 @@ test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
         await expect.poll(async () => (await sample(page)).min).toBe(short.min);
         await checkStop();
         await page.setViewportSize(fullscreen);
-        await expect.poll(async () => (await sample(page)).width).toBe(320);
+        await expect.poll(async () => (await sample(page)).width).toBe(tall.width);
         await page.evaluate(() => window.applyFontScale(150));
         await checkStop();
         console.log('MLP-517 CSS px', {initial: initial.width, normal: short.width, fullscreen: tall.width,
@@ -296,6 +340,8 @@ test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
     test.describe('2560 CSS pixel viewport', () => {
         test.use({deviceScaleFactor: 1});
         test('clamps an old saved width at both browser heights', async ({page}) => {
+            await page.setViewportSize({width: 2560, height: 1440});
+            const initial = await sample(page);
             await page.evaluate(k => localStorage.setItem(k, '212'), key);
             await page.setViewportSize({width: 2560, height: 1356});
             await page.reload();
@@ -304,7 +350,7 @@ test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
             near(short.width, short.min, 'restored at normal height');
             expect(short.min).toBeGreaterThan(320);
             await page.setViewportSize({width: 2560, height: 1440});
-            await expect.poll(async () => (await sample(page)).width).toBe(320);
+            await expect.poll(async () => (await sample(page)).width).toBe(initial.width);
             await page.setViewportSize({width: 2560, height: 1356});
             await expect.poll(async () => (await sample(page)).width).toBe(short.width);
         });
@@ -330,8 +376,8 @@ test.describe('MLP-517 admin chat at Windows 150% display scale', () => {
     });
 
     test('pinned poll wraps words and contains unbroken text at 320 px', async ({page, browserName}) => {
-        await page.setViewportSize(fullscreen);
-        await drag(page, 1600);
+        await page.setViewportSize({width: 1440, height: 900});
+        await drag(page, 1400);
         await expect.poll(async () => (await sample(page)).width).toBe(320);
         const banner = page.locator(pinned);
         // Measure each word with a Range. A split word occupies multiple lines.
