@@ -161,7 +161,8 @@ class ChatController {
         Response::finish(json_encode([
             'success' => true, 'message' => 'Сообщение отправлено', 'type' => 'success', 'data' => []
         ]));
-        if ($continuationHandled) exit();
+        // addMessage returns true for a suppressed retry; only a persisted source can trigger a reply.
+        if ($mid === null || $continuationHandled) exit();
 
         $drawingReply = null;
         if (!$matchedCommand && $mid !== null && $quotedMsgIds) {
@@ -260,6 +261,8 @@ class ChatController {
                 $payload['moderator_role'] = $moderatorRole; // MLP-350: санкция вместо жалобы
             }
             BotDispatch::dispatch('dynamic_command', $payload);
+        } elseif (($help = \LLM\WhatsNewContinuation::match((int)$mid, (int)$userId, $activeCommands ?? [])) !== null) {
+            BotDispatch::dispatch('dynamic_command', $help);
         } else {
             BotDispatch::dispatch('mention', [
                 'message'        => $message,

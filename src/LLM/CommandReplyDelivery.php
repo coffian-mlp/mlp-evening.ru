@@ -10,7 +10,7 @@ final class CommandReplyDelivery {
 
     public static function handles(array $job): bool {
         return ($job['type'] ?? '') === 'dynamic_command'
-            && in_array($job['data']['command']['handler_type'] ?? '', ['text', 'schedule', 'command_reply_delivery'], true);
+            && in_array($job['data']['command']['handler_type'] ?? '', ['text', 'schedule', 'command_reply_delivery', 'whats_new'], true);
     }
 
     public static function confirmation(LLMManager $llm, string $instruction, string $fallback, array $quotes, ?string $mustContain, string $message): bool {
@@ -24,6 +24,22 @@ final class CommandReplyDelivery {
 
     public static function processJob(LLMManager $llm, JobQueue $queue, array $job, bool $enabled): void {
         $id = (int)$job['id'];
+        if (($job['data']['command']['handler_type'] ?? '') === 'whats_new') {
+            if (($job['data']['whats_new_op'] ?? '') === 'announce') {
+                WhatsNewAnnouncement::processJob($llm, $queue, $job, $enabled);
+                return;
+            }
+            if (!$enabled) { $queue->pauseReply($id); return; }
+            try {
+                $llm->withReplyJob($job, fn() => $llm->processTrigger('dynamic_command', $job['data']));
+                $queue->complete([$id]);
+            } catch (\Throwable $error) {
+                error_log('WhatsNew delivery deferred: job=' . $id . ' class=' . get_class($error));
+                if ((int)($job['attempts'] ?? 0) >= self::MAX_ATTEMPTS - 1) $queue->fail([$id]);
+                else $queue->release([$id], ScheduleAnnouncement::retryDelay((int)($job['attempts'] ?? 0)));
+            }
+            return;
+        }
         if (ScheduleAnnouncement::cancelIfExcluded($queue, $job)) return;
         if (!\Domain\Privacy::payloadAllowed($job['data'] ?? [])) { $queue->complete([$id]); return; }
         if (!(int)ConfigManager::getInstance()->getOption('ai_enabled', 0)) { $queue->pauseReply($id); return; }

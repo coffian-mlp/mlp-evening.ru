@@ -40,6 +40,18 @@ final class WhatsNewController
         Response::ok($published === '1' ? 'Справка опубликована.' : 'Справка снята с публикации.', ['id' => $id]);
     }
 
+    public static function announce(): void
+    {
+        try {
+            $id = self::integer('id', 1);
+            $revision = self::integer('revision', 1);
+            $state = \LLM\WhatsNewAnnouncement::enqueue($id, $revision, \Domain\Auth::userId(), new \LLM\LLMManager());
+        } catch (InvalidArgumentException | DomainException $e) {
+            self::reject($e);
+        }
+        Response::ok($state === 'sent' ? 'Анонс уже отправлен.' : 'Анонс в очереди.', ['id' => $id, 'state' => $state]);
+    }
+
     public static function import(): void
     {
         $added = (new WhatsNewManager())->importDrafts();

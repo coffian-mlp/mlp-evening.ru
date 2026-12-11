@@ -48,7 +48,7 @@ final class MemoryRecallText
         return $tokens;
     }
 
-    public static function roots(string $text, bool $standalone = true): array
+    public static function roots(string $text, bool $standalone = true, ?int $limit = 12): array
     {
         $folded = self::fold($text);$tokens = self::tokens($folded);$explicit = [];
         preg_match_all('/«[^»]+»|"[^"\n]+"/u', $folded, $quotes, PREG_OFFSET_CAPTURE);
@@ -63,7 +63,7 @@ final class MemoryRecallText
             foreach ($explicit as [$start,$end]) if ($token['offset'] >= $start && $token['offset'] < $end) $forced = true;
             if (!$forced && isset(self::$frameStems[$token['stem']])) continue;
             $roots[$token['stem']] = true;
-            if (count($roots) >= 12) break;
+            if ($limit !== null && count($roots) >= $limit) break;
         }
         return array_keys($roots);
     }

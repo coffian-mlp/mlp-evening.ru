@@ -89,6 +89,7 @@ return [
     'get_announcement_log' => ['role' => 'admin', 'handler' => [\Api\AnnouncementController::class, 'journal']],
     'save_whats_new' => ['role' => 'admin', 'denial_status' => 403, 'handler' => [\Api\WhatsNewController::class, 'save']],
     'publish_whats_new' => ['role' => 'admin', 'denial_status' => 403, 'handler' => [\Api\WhatsNewController::class, 'publish']],
+    'announce_whats_new' => ['role' => 'admin', 'denial_status' => 403, 'handler' => [\Api\WhatsNewController::class, 'announce']],
     'import_whats_new' => ['role' => 'admin', 'denial_status' => 403, 'handler' => [\Api\WhatsNewController::class, 'import']],
     'update_announcements' => ['role' => 'admin', 'handler' => [\Api\SettingsController::class, 'updateAnnouncements']],
     'regenerate_playlist'=> ['role' => 'admin', 'handler' => [\Api\PlaylistController::class, 'regenerate']],

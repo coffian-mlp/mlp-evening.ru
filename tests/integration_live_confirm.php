@@ -58,7 +58,7 @@ try {
     $fake->reply = "О, шикарная идея, {$marker}_Пони! Записала в свиток под №{PLACEHOLDER} — Принцессы оценят.";
     // номер неизвестен заранее — используем botSayLive напрямую? Нет: полный путь /todo.
     // Настроим фейк так, чтобы номер совпал: сначала узнаем следующий id.
-    $nextId = (int)$conn->query("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feedback_backlog'")->fetch_assoc()['AUTO_INCREMENT'];
+    $nextId = (int)$conn->query("SELECT COALESCE(AUTO_INCREMENT, 1) AS next_id FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feedback_backlog'")->fetch_assoc()['next_id'];
     $fake->reply = "О, шикарная идея! Записала в свиток под №{$nextId} — Принцессы оценят. ✨";
     $llm->processTrigger('dynamic_command', [
         'command' => ['handler_type' => 'todo', 'command_prefix' => '/todo'],
@@ -70,7 +70,7 @@ try {
 
     // 2) Живой ответ БЕЗ номера -> откат на фикс-фразу (номер гарантирован)
     $fake->reply = "Записала куда-то, не помню куда!"; // потерян №
-    $nextId = (int)$conn->query("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feedback_backlog'")->fetch_assoc()['AUTO_INCREMENT'];
+    $nextId = (int)$conn->query("SELECT COALESCE(AUTO_INCREMENT, 1) AS next_id FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feedback_backlog'")->fetch_assoc()['next_id'];
     $llm->processTrigger('dynamic_command', [
         'command' => ['handler_type' => 'todo', 'command_prefix' => '/todo'],
         'message' => "/todo вторая {$marker}", 'user_id' => $userId, 'username' => "{$marker}_Пони",

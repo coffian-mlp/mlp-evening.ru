@@ -96,6 +96,7 @@ test('Поставка справок загружается один раз и 
     await panel.getByRole('link', {name: 'Справочник админа', exact: true}).click();
     await expect(rows).toHaveCount(drafts.length - viewerCount);
     await expect(panel.getByRole('columnheader', {name: 'Публикация'})).toHaveCount(0);
+    await expect(panel.getByRole('button', {name: 'Анонсировать в чат'})).toHaveCount(0);
     await capture(page, browserName, 'admin-list');
     await panel.getByRole('link', {name: playlistTitle, exact: true}).click();
     await expect(panel.getByRole('button', {name: 'Опубликовать'})).toHaveCount(0);
@@ -166,7 +167,7 @@ test('Прямой запрос к странице и действиям зап
     const denied = await page.goto(base + '/dashboard/?wn_audience=admin#tab-whats-new', {waitUntil: 'domcontentloaded'});
     expect(denied.status()).toBe(403);
     await expect(page.locator('#tab-whats-new')).toHaveCount(0);
-    for (const action of ['import_whats_new', 'save_whats_new', 'publish_whats_new']) {
+    for (const action of ['import_whats_new', 'save_whats_new', 'publish_whats_new', 'announce_whats_new']) {
         const result = await page.request.post(base + '/api.php', {form: {action, csrf_token: csrf}});
         expect(result.status()).toBe(403);
         expect((await result.json()).success).toBe(false);
@@ -182,4 +183,120 @@ test('Панель команд показывает тип и выключен�
     await command.locator('button[data-cmd]').click();
     await expect(bot.locator('#handler_type')).toHaveValue('whats_new');
     await expect(bot.locator('#command_is_active')).not.toBeChecked();
+});
+
+function chatFixture(...args) {
+    const output = execFileSync('bash', [path.join(repo, 'tests/helpers/whats_new_environment.sh'),
+        'exec', 'php', 'tests/helpers/whats_new_chat_fixture.php', ...args], {encoding: 'utf8'});
+    return JSON.parse(output);
+}
+
+async function sendChat(page, message, expectedRoute, repeat = false) {
+    await page.locator('#chat-input').fill(message);
+    const sent = page.waitForResponse(response => response.url().endsWith('/api.php') &&
+        response.request().postData()?.includes('action=send_message'));
+    await page.locator('#chat-form button[type=submit]').click();
+    const original = await sent;
+    const receipt = await original.json();
+    expect(receipt.success).toBe(true);
+    if (repeat) {
+        const duplicate = await page.request.post(base + '/api.php', {
+            headers: {'X-CSRF-Token': await original.request().headerValue('x-csrf-token')},
+            form: Object.fromEntries(new URLSearchParams(original.request().postData())),
+        });
+        expect(await duplicate.json()).toEqual(receipt);
+    }
+    await expect(page.locator('#chat-input')).toHaveValue('');
+    await expect.poll(() => chatFixture('routes', message)).toEqual([expectedRoute]);
+}
+
+test.describe('Доставка справок в чат', () => {
+    test.beforeEach(async ({page}) => {
+        await page.route('**/chat_stream.php*', route => route.abort());
+    });
+    test.afterEach(() => { chatFixture('cleanup'); });
+
+    for (const retry of [false, true]) {
+        test(retry ? 'Повторить анонс после сбоя и перезагрузки страницы'
+            : 'Анонсировать справку кнопкой и прочитать сообщение в чате', async ({page}) => {
+            await login(page, 'admin');
+            const {bot} = chatFixture('setup');
+            await openCatalogue(page);
+            const row = page.locator('#whats-new-list tbody tr').filter({has: page.getByRole('link', {name: 'Рисунок на тестовом экране', exact: true})});
+            await row.getByRole('button', {name: 'Анонсировать в чат'}).click();
+            await expect(row).toContainText('В очереди');
+            if (retry) {
+                chatFixture('disable');
+                chatFixture('tick', 'disabled');
+                await page.reload({waitUntil: 'domcontentloaded'});
+                await expect(row).toContainText('Сбой');
+                await expect(row).toContainText('Бот');
+                chatFixture('enable');
+                await row.getByRole('button', {name: 'Повторить'}).click();
+                await expect(row).toContainText('В очереди');
+            }
+            expect(chatFixture('tick', 'article')).toContain('synthetic/main');
+            await page.reload({waitUntil: 'domcontentloaded'});
+            await expect(row).toContainText('Анонсировано');
+            await expect(row.getByRole('button', {name: /Повторить|Анонсировать в чат/})).toHaveCount(0);
+            await page.goto(base + '/chat_popup.php', {waitUntil: 'domcontentloaded'});
+            await expect(page.locator(`.chat-message[data-user-id="${bot}"] .chat-text`)
+                .filter({hasText: 'Нажми Панель и выбери Экран.'})).toBeVisible();
+        });
+    }
+
+    test('Свободные обращения к Лире сохраняют обычный маршрут mention', async ({page}) => {
+        await login(page, 'user');
+        chatFixture('setup');
+        await page.goto(base + '/chat_popup.php', {waitUntil: 'domcontentloaded'});
+        // «Рисунок» входит в название опубликованной статьи, но не является её названием или синонимом.
+        for (const message of ['Лира, расскажи о себе', 'Лира, что за дела?', 'Лира, рисунок', 'Лира, расскажи о погоде']) {
+            await sendChat(page, message, 'mention');
+        }
+    });
+
+    test('Адресный вопрос по словоформе открывает справку, одно слово из названия сохраняет mention', async ({page}) => {
+        await login(page, 'user');
+        chatFixture('setup');
+        await page.goto(base + '/chat_popup.php', {waitUntil: 'domcontentloaded'});
+        await sendChat(page, 'Лира, расскажи о телевизоре', 'whats_new:detail');
+        await sendChat(page, 'Лира, что за рисунок?', 'mention');
+    });
+
+    const choices = [
+        ['Выбрать справку коротким номером после списка', entry => String(entry)],
+        ['Выбрать справку цитатой списка', entry => `расскажи о ${entry}`, true],
+        ['Выбрать справку по фразе «расскажи о номере» в личном окне', entry => `расскажи о ${entry}`],
+        ['Найти справку по синониму в личном окне', () => 'что за телевизор'],
+    ];
+    for (const [name, question, quoted = false] of choices) {
+        test(name, async ({page}) => {
+            await login(page, 'user');
+            const {entry, bot} = chatFixture('setup');
+            await page.goto(base + '/chat_popup.php', {waitUntil: 'domcontentloaded'});
+            await sendChat(page, '/чтонового', 'whats_new:list');
+            chatFixture('tick', 'list');
+            await page.reload({waitUntil: 'domcontentloaded'});
+            const list = page.locator(`.chat-message[data-user-id="${bot}"]`).filter({hasText: `№${entry} — Новый экран в плеере`});
+            await expect(list).toBeVisible();
+            const text = list.locator('.chat-text');
+            await expect(text).toContainText(/номер/iu);
+            await expect(text).toContainText(/(?:5|пять|пяти)\s+минут/iu);
+            await expect(text).toContainText(/позже|позднее|потом|после (?:этого|пяти|5)|когда верн[её]шься/iu);
+            await expect(text).toContainText(/цитир|цитат/iu);
+            if (quoted) {
+                await list.hover();
+                await list.locator('.quote-btn').click();
+                await expect(page.locator('#quote-preview-area')).toBeVisible();
+            }
+            const query = question(entry);
+            await sendChat(page, query, 'whats_new:detail', quoted);
+            expect(chatFixture('tick', 'article')).toContain('synthetic/main');
+            await page.reload({waitUntil: 'domcontentloaded'});
+            const replies = page.locator(`.chat-message[data-user-id="${bot}"] .chat-text`).filter({hasText: 'Нажми Панель и выбери Экран.'});
+            await expect(replies).toHaveCount(1);
+            await expect(replies).toBeVisible();
+            if (quoted) expect(chatFixture('selection-counts', query)).toEqual({sources: 1, mentions: 0});
+        });
+    }
 });

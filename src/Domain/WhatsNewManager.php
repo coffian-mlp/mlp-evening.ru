@@ -30,7 +30,8 @@ final class WhatsNewManager
     public function adminEntries(string $audience): array
     {
         return $this->db->execute_query(
-            'SELECT id,title,released_at,is_published,revision FROM whats_new_entries
+            'SELECT id,title,released_at,is_published,revision,announcement_state,announced_at,announcement_error,
+                    released_at<=UTC_TIMESTAMP() AS released FROM whats_new_entries
              WHERE audience=? ORDER BY released_at DESC,id DESC', [$audience]
         )->fetch_all(MYSQLI_ASSOC);
     }
@@ -44,11 +45,36 @@ final class WhatsNewManager
     public function recentPublic(): array
     {
         return $this->db->query(
-            "SELECT id,title,list_line,released_at FROM whats_new_entries
+            "SELECT id,title,list_line,released_at,revision FROM whats_new_entries
              WHERE audience='viewer' AND is_published=1
                AND released_at BETWEEN UTC_TIMESTAMP() - INTERVAL 30 DAY AND UTC_TIMESTAMP()
              ORDER BY released_at DESC,id DESC"
         )->fetch_all(MYSQLI_ASSOC);
+    }
+
+    /** Verify that each prepared line still describes the published revision. */
+    public function revisionsVisible(array $revisions): bool
+    {
+        if (!$revisions) return true;
+        $ids = array_keys($revisions);
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $rows = $this->db->execute_query(
+            "SELECT id,revision FROM whats_new_entries WHERE id IN ($marks)
+             AND audience='viewer' AND is_published=1 AND released_at<=UTC_TIMESTAMP() ORDER BY id FOR SHARE", $ids
+        )->fetch_all(MYSQLI_ASSOC);
+        foreach ($rows as $row) {
+            if ((int)$row['revision'] !== (int)$revisions[$row['id']]) return false;
+        }
+        return count($rows) === count($ids);
+    }
+
+    public function publicTopics(): array
+    {
+        $rows = $this->db->query(
+            "SELECT id,title,aliases,revision FROM whats_new_entries
+             WHERE audience='viewer' AND is_published=1 AND released_at<=UTC_TIMESTAMP() ORDER BY id"
+        )->fetch_all(MYSQLI_ASSOC);
+        return array_map(self::decodeRow(...), $rows);
     }
 
     public function publicById(int $id): ?array

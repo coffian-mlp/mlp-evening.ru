@@ -7,6 +7,13 @@ use Exception;
 
 class GigaChatProvider implements LLMProviderInterface {
     private int $timeoutSec = 60;
+    private int $maxTokens = 2000;
+
+    public function withMaxTokens(int $tokens): self {
+        $copy = clone $this;
+        $copy->maxTokens = TokenBudget::resolve($tokens);
+        return $copy;
+    }
 
     public function withTimeout(int $seconds): self {
         $copy = clone $this;
@@ -84,7 +91,7 @@ class GigaChatProvider implements LLMProviderInterface {
             'model' => 'GigaChat',
             'messages' => $messages,
             'temperature' => 0.7,
-            'max_tokens' => 2000
+            'max_tokens' => $this->maxTokens
         ];
 
         $ch = curl_init($url);

@@ -26,6 +26,13 @@ if (($argv[1] ?? '') === 'request') {
     $db->begin_transaction();
     $catalogue = new WhatsNewManager($db);
     $catalogue->save($fields);
+    if ($post['action'] === 'announce_whats_new') {
+        $catalogue->setPublished(1, 1, true);
+        $config = Infra\ConfigManager::getInstance();
+        foreach (['ai_enabled'=>1, 'ai_openai_key'=>'synthetic-local'] as $key=>$value) {
+            $config->setOption($key, $value);
+        }
+    }
     $_SERVER['REQUEST_METHOD'] = 'POST';
     $_SERVER['DOCUMENT_ROOT'] = $root;
     $_SERVER['REQUEST_URI'] = '/api.php';
@@ -33,6 +40,9 @@ if (($argv[1] ?? '') === 'request') {
     if ($actor !== 'guest') {
         $id = (new UserManager())->createUser('it_516_'.bin2hex(random_bytes(6)), bin2hex(random_bytes(12)), $actor);
         Privacy::setAccountConsent($id, true, false);
+        if ($post['action'] === 'announce_whats_new') {
+            $config->setOption('ai_bot_user_id', $id);
+        }
         $_SESSION = ['user_id'=>$id, 'username'=>'Тест справок', 'role'=>$actor, 'csrf_token'=>'fixture'];
     }
     register_shutdown_function(static function () use ($db) {
@@ -72,7 +82,8 @@ function catalogueRequest(string $actor, array $post): array
 $save = ['action'=>'save_whats_new', 'id'=>'0', 'revision'=>'0'] + $fields;
 $publish = ['action'=>'publish_whats_new', 'id'=>'1', 'revision'=>'1', 'published'=>'1'];
 $import = ['action'=>'import_whats_new'];
-foreach ([$save, $publish, $import] as $post) {
+$announce = ['action'=>'announce_whats_new', 'id'=>'1', 'revision'=>'2'];
+foreach ([$save, $publish, $import, $announce] as $post) {
     $action = $post['action'];
     [, $guest] = catalogueRequest('guest', $post);
     check($guest['success'] === false && $guest['message'] === 'Unauthorized', "$action denies guest");
@@ -89,8 +100,8 @@ foreach ([$save, $publish, $import] as $post) {
         check($result['data']['added'] === count(glob($root.'/src/Domain/WhatsNewDrafts/*.json')), 'import reports all supplied cards');
     }
 }
-foreach ([$save, $publish] as $post) {
-    $post = array_replace($post, ['id'=>'1', 'revision'=>'2', 'csrf_token'=>'fixture']);
+foreach ([$save, $publish, $announce] as $post) {
+    $post = array_replace($post, ['id'=>'1', 'revision'=>'9', 'csrf_token'=>'fixture']);
     [$status, $stale] = catalogueRequest('admin', $post);
     check($status === 409 && !$stale['success'] && str_contains($stale['message'], 'изменилась'), $post['action'].' reports a revision conflict');
 }

@@ -7,6 +7,13 @@ use Exception;
 
 class YandexGPTProvider implements LLMProviderInterface {
     private int $timeoutSec = 60;
+    private ?int $maxTokens = null;
+
+    public function withMaxTokens(int $tokens): self {
+        $copy = clone $this;
+        $copy->maxTokens = TokenBudget::resolve($tokens);
+        return $copy;
+    }
 
     public function withTimeout(int $seconds): self {
         $copy = clone $this;
@@ -73,7 +80,7 @@ class YandexGPTProvider implements LLMProviderInterface {
                 'model' => $modelUri, // Оставляем gpt://... , так как без него Яндекс выдает {"error":{"message":"Failed to parse model URI","type":"invalid_request_error"}}
                 'messages' => $messages,
                 'temperature' => 0.6,
-                'max_tokens' => 2000
+                'max_tokens' => $this->maxTokens ?? 2000
             ];
             
             // И вот еще нюанс: для API v1/chat/completions Яндекса URI модели должен быть в формате просто `deepseek-v32` или `deepseek-v32/latest`
@@ -103,7 +110,7 @@ class YandexGPTProvider implements LLMProviderInterface {
                 'completionOptions' => [
                     'stream' => false,
                     'temperature' => 0.6,
-                    'maxTokens' => '2000'
+                    'maxTokens' => (string)($this->maxTokens ?? 2000)
                 ],
                 'messages' => $messages
             ];
@@ -141,11 +148,17 @@ class YandexGPTProvider implements LLMProviderInterface {
         
         if ($isOpenAiCompatible) {
             // OpenAI API format
+            if ($this->maxTokens !== null) {
+                return TokenBudget::contentOf(is_array($decoded) ? $decoded : [], 'YandexGPT');
+            }
             if (isset($decoded['choices'][0]['message']['content'])) {
                 return trim($decoded['choices'][0]['message']['content']);
             }
         } else {
             // Yandex Foundation Models format
+            if ($this->maxTokens !== null && ($decoded['result']['alternatives'][0]['status'] ?? '') !== 'ALTERNATIVE_STATUS_FINAL') {
+                return null;
+            }
             if (isset($decoded['result']['alternatives'][0]['message']['text'])) {
                 return trim($decoded['result']['alternatives'][0]['message']['text']);
             }

@@ -64,6 +64,7 @@ $expected = [
     'update_settings'     => 'admin',
     'save_whats_new' => 'admin',
     'publish_whats_new' => 'admin',
+    'announce_whats_new' => 'admin',
     'import_whats_new' => 'admin',
     'announcement_post_action'=> 'admin', // MLP-388: shared dashboard post controls
     'get_announcement_log' => 'admin',

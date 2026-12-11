@@ -110,6 +110,10 @@ class BotWorker {
         // Индивидуальные задачи: приветствия и команды (переиспользуем существующие триггеры).
         foreach ($this->queue->claimDue(50) as $job) {
             $id = (int)$job['id'];
+            if (($job['data']['whats_new_op'] ?? '') === 'announce' && CommandReplyDelivery::handles($job)) {
+                CommandReplyDelivery::processJob($this->llm, $this->queue, $job, $enabled);
+                continue;
+            }
             if (!\Domain\Privacy::payloadAllowed($job['data'] ?? [])) { $this->queue->complete([$id]); continue; }
             if (!$enabled && in_array($job['data']['command']['handler_type'] ?? '',['image','image_chat'],true)) {
                 $this->queue->pauseReply($id);

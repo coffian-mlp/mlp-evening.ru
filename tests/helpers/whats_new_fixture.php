@@ -24,5 +24,9 @@ foreach (['admin', 'user'] as $role) {
     Domain\Privacy::saveChoices(false, false);
     Domain\Auth::logout();
 }
-Infra\ConfigManager::getInstance()->setOption('ai_enabled', 0);
+// A sign-in may enqueue a greeting after HTTP completion, while still holding the account lock.
+$cfg = Infra\ConfigManager::getInstance();
+foreach (['ai_enabled'=>0, 'ai_use_queue'=>1, 'ai_worker_mode'=>'cron', 'ai_delay_min'=>0, 'ai_delay_max'=>0] as $key=>$value) {
+    $cfg->setOption($key, (string)$value);
+}
 echo "Synthetic accounts ready\n";

@@ -210,9 +210,12 @@ class LLMManager {
     private function processTriggerInner($triggerType, $contextData = []) {
         if ($triggerType === 'dynamic_command') {
             $handler = (string)($contextData['command']['handler_type'] ?? '');
-            // The catalogue can be edited before its chat handler is released.
             if ($handler === 'whats_new') {
-                return true;
+                if ($this->replyJob === null) {
+                    WhatsNewCommand::enqueue($contextData);
+                    return true;
+                }
+                return (new WhatsNewCommand($this))->deliver($this->replyJob);
             }
             if ($handler === 'playlist') {
                 return (new PlaylistCommand($this))->handle($contextData);
@@ -1084,7 +1087,19 @@ class LLMManager {
         return $addressed;
     }
 
-    private function scopedCall(array $context, string $prompt, int $deadlineSec, int $timeoutSec, bool $chat, ?string $currentMessage = null): ?string {
+    /** Справка каталога использует отдельный запрос без диалога, личной памяти и адресатов. */
+    public function liveArticleText(string $title, string $body, string $task): ?string {
+        if (!(int)ConfigManager::getInstance()->getOption('ai_live_confirm', 1)) return null;
+        $data = json_encode(['title' => $title, 'body' => $body], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $prompt = $this->personaPrompt() . "\n\n" . self::LANG_REMINDER . "\n" . $task;
+        $raw = VisionFormatter::withPlainText(fn() => $this->scopedCall([['role' => 'user', 'content' => $data]], $prompt,
+            time() + 40, 40, true, $body, TokenBudget::fromConfig()));
+        $text = ReactionParser::extract($raw)['text'];
+        if (!ResponseSanitizer::isMeaningful($text) || preg_match('/^[\s\W]*SILENCE[\s\W]*$/iu', $text)) return null;
+        return $text;
+    }
+
+    private function scopedCall(array $context, string $prompt, int $deadlineSec, int $timeoutSec, bool $chat, ?string $currentMessage = null, ?int $maxTokens = null): ?string {
         if ($chat) $context = MemoryReplyPrompt::apply($context);
         if (!$this->isEnabled()) return null;
         $remaining = $deadlineSec - time();
@@ -1095,6 +1110,7 @@ class LLMManager {
             $remaining = $deadlineSec - time();
             if ($remaining < 5) return null;
             $call = $provider->withTimeout(min($timeoutSec, $remaining));
+            if ($maxTokens !== null && method_exists($call, 'withMaxTokens')) $call = $call->withMaxTokens($maxTokens);
             if ($call instanceof RouterAIProvider) $call = $call->withReasoningEffort('low');
             $usageTask=UsageMeter::task()==='other'?($this->usageTask==='other'?($chat?'chat':'utility'):$this->usageTask):UsageMeter::task();
             $raw = UsageMeter::ask($usageTask,$call,$context,$prompt,(float)$deadlineSec,$timeoutSec);

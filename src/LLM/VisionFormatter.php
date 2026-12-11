@@ -25,6 +25,15 @@ class VisionFormatter {
 
     private const STICKER_PATTERN = '/:([^\s:]{1,64}):/u';
     private static bool $cachedDescriptionsOnly = false;
+    private static bool $plainText = false;
+
+    /** Черновики справок могут описывать синтаксис сообщений и стикеров дословно. */
+    public static function withPlainText(callable $request): mixed {
+        $previous = self::$plainText;
+        self::$plainText = true;
+        try { return $request(); }
+        finally { self::$plainText = $previous; }
+    }
 
     /** Запасное извлечение использует весь свой бюджет на запрос конспекта. */
     public static function withCachedDescriptions(callable $request): mixed {
@@ -38,6 +47,7 @@ class VisionFormatter {
     public static function maybeExpand(array $messages, ?bool $vision = null): array {
         foreach ($messages as &$message) unset($message['chat_message_id']);
         unset($message);
+        if (self::$plainText) return $messages;
         $c = ConfigManager::getInstance();
         if (RequestDeadline::expired() || !$c->getOption('ai_send_images', 1)) {
             return $messages;

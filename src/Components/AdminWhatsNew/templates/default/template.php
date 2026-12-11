@@ -50,14 +50,34 @@ $csrf = $esc(Auth::generateCsrfToken());
         <?php else: ?>
             <div class="dashboard-table-scroll" role="region" aria-label="Список справок" tabindex="0">
                 <table class="dashboard-table" id="whats-new-list">
-                    <thead><tr><th scope="col">№</th><th scope="col">Название</th><th scope="col">Дата выпуска (UTC)</th><?php if ($viewer): ?><th scope="col">Публикация</th><?php endif; ?></tr></thead>
+                    <thead><tr><th scope="col">№</th><th scope="col">Название</th><th scope="col">Дата выпуска (UTC)</th><?php if ($viewer): ?><th scope="col">Публикация</th><th scope="col">Анонс в чате</th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($arResult['entries'] as $row): ?>
                         <tr>
                             <td><?= (int)$row['id'] ?></td>
                             <td><a href="<?= $esc($url($audience, $row['id'])) ?>"><?= $esc($row['title']) ?></a></td>
                             <td><?= $row['released_at'] ? $esc(substr($row['released_at'], 0, 10)) : '—' ?></td>
-                            <?php if ($viewer): ?><td><?= $row['is_published'] ? 'Опубликовано' : 'Черновик' ?></td><?php endif; ?>
+                            <?php if ($viewer): ?>
+                                <td><?= $row['is_published'] ? 'Опубликовано' : 'Черновик' ?></td>
+                                <td>
+                                    <?php if ($row['announcement_state'] === 'queued'): ?>
+                                        В очереди
+                                    <?php elseif ($row['announcement_state'] === 'sent'): ?>
+                                        Анонсировано · <?= $esc($row['announced_at']) ?> UTC
+                                    <?php elseif ($row['announcement_state'] === 'failed'): ?>
+                                        Сбой · <?= $esc($row['announcement_error']) ?>
+                                    <?php endif; ?>
+                                    <?php if ($row['is_published'] && $row['released'] && in_array($row['announcement_state'], ['none', 'failed'], true)): ?>
+                                        <form class="whats-new-form" method="post" action="/api.php">
+                                            <input type="hidden" name="action" value="announce_whats_new">
+                                            <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                                            <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                            <input type="hidden" name="revision" value="<?= (int)$row['revision'] ?>">
+                                            <button class="btn btn-outline-primary" type="submit"><?= $row['announcement_state'] === 'failed' ? 'Повторить' : 'Анонсировать в чат' ?></button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

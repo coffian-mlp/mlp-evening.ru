@@ -106,10 +106,19 @@ final class ChatKnowledge {
     public static function forPersona(int $botId): ?string {
         $ownerId = (int)ConfigManager::getInstance()->getOption('ai_owner_user_id', 0);
         $users = (new UserManager())->getAllUsers();
+        $commands = (new BotCommandManager())->getActive();
+        $help = null;
+        foreach ($commands as $command) {
+            if ($command['handler_type'] === 'whats_new') {
+                $help = $command['command_prefix'].' показывает обновления за последние 30 дней. Зритель может выбрать справку по номеру или названию.';
+                break;
+            }
+        }
         return self::block(
             self::rulesBlock(self::rulesText()),
             self::rolesLine(is_array($users) ? $users : [], $ownerId, $botId),
-            self::drawingLine((new BotCommandManager())->getActive()),
+            self::drawingLine($commands),
+            $help,
             'Если в описании картинки есть строка «Ошибки:», можешь по-доброму пошутить про эту деталь, особенно в нейроарте. '
                 . 'Например, пони с пятой ногой пригодится запасная подкова. К работам, нарисованным от руки, не придирайся. Не высмеивай автора.'
         );

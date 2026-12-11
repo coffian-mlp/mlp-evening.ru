@@ -17,6 +17,10 @@ class BotDispatch {
     /** Диспетчеризация триггера: очередь или inline (с lifelike-задержкой). */
     public static function dispatch(string $type, array $payload): void {
         if (!\Domain\Privacy::payloadAllowed($payload)) return;
+        if ($type === 'dynamic_command' && ($payload['command']['handler_type'] ?? '') === 'whats_new') {
+            WhatsNewCommand::enqueue($payload);
+            return;
+        }
         if ($type==='dynamic_command' && in_array($payload['command']['handler_type'] ?? '',['image','image_chat'],true) && !empty($payload['message_id'])) {
             $source=(new \Domain\ChatManager())->getMessageById((int)$payload['message_id']);
             if (!$source || (int)$source['user_id']!==(int)($payload['user_id'] ?? 0) || !empty($source['is_deleted'])) return;
