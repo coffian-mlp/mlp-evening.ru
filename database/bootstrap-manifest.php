@@ -1,12 +1,12 @@
 <?php
-// MLP-482 additive verifier ledger snapshot; historical migration registration remains unchanged.
+// MLP-516 feature directory snapshot; historical migration registration remains unchanged.
 return [
-    'id' => 'mlp482-2026-11-29-memory-verifier-cap',
-    'schema_sha256' => 'fac752638b4650166574e5c1647f361f5222a45729e07f2e83e8bf13496a7799',
-    'seed_sha256' => 'c35cd5449133bfb75a405595e3656aa6627b45b7da798a9c82db44b00576d66d',
+    'id' => 'mlp516-2026-12-11-whats-new',
+    'schema_sha256' => '4520c915e9d99a03ddbb4f0bf3fba23bcd7ef65065943303efb7df12f5af3906',
+    'seed_sha256' => '6c9c0a98685deb661a5b4739a99383dc468775ca0e1c13865667d35459b39917',
     'files' => [
-        'database.sample.sql' => '34c996a10981baf99369947d4bc3e561bcd67f09365cd265688498685049b667',
-        'database.seed.sql' => '7374b05caa3008156e950a72e413ff1ea984195d18cd4cad09911428fa6e67f3',
+        'database.sample.sql' => '374f0f26b4bdc93358dcc9e0670c5a5f8a7ccca71119f1c9e01e319b8441efab',
+        'database.seed.sql' => '5532c412d3870ae825bb3e04e44cdad073391c41d4bf45b8945df8dcd72908ef',
         'database.demo.sql' => 'd028294a5b21ed9182cb7dbaa4aa4be9e70eb0712bedaedb48768798b301432b',
     ],
     'migrations' => [

@@ -210,6 +210,10 @@ class LLMManager {
     private function processTriggerInner($triggerType, $contextData = []) {
         if ($triggerType === 'dynamic_command') {
             $handler = (string)($contextData['command']['handler_type'] ?? '');
+            // The catalogue can be edited before its chat handler is released.
+            if ($handler === 'whats_new') {
+                return true;
+            }
             if ($handler === 'playlist') {
                 return (new PlaylistCommand($this))->handle($contextData);
             }

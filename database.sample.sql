@@ -84,7 +84,7 @@ CREATE TABLE `bot_commands` (
   `id` int NOT NULL AUTO_INCREMENT,
   `command_prefix` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Например /schedule',
   `description` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Описание для админки',
-  `handler_type` enum('text','schedule','poll','todo','image','image_chat','memory_add','memory_show','memory_forget','reminder','recap','oc_set','ban','mute','unban','playlist','attendance') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'text',
+  `handler_type` enum('text','schedule','poll','todo','image','image_chat','memory_add','memory_show','memory_forget','reminder','recap','oc_set','ban','mute','unban','playlist','attendance','whats_new') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'text',
   `system_prompt` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci COMMENT 'Шаблон промпта для ИИ',
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
@@ -829,3 +829,25 @@ CREATE TABLE IF NOT EXISTS llm_memory_verifier_results (
     PRIMARY KEY (turn_id),
     KEY verifier_result_retention (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS whats_new_entries (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    audience ENUM('viewer','admin') NOT NULL,
+    draft_key VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    title VARCHAR(200) NOT NULL,
+    list_line VARCHAR(255) NOT NULL DEFAULT '',
+    body MEDIUMTEXT NOT NULL,
+    aliases JSON NOT NULL,
+    ticket VARCHAR(80) NULL,
+    released_at DATETIME NULL,
+    is_published TINYINT(1) NOT NULL DEFAULT 0,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    announced_at DATETIME NULL,
+    announcement_state ENUM('none','queued','sent','failed') NOT NULL DEFAULT 'none',
+    announcement_error VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY supplied_draft (draft_key),
+    KEY published_release (audience,is_published,released_at,id),
+    CONSTRAINT whats_new_viewer_publication CHECK (is_published IN (0,1) AND (is_published=0 OR (audience='viewer' AND released_at IS NOT NULL)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

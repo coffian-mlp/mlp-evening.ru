@@ -40,7 +40,7 @@ test('админ: вход с /login.php → дашборд, «Настройк�
   await page.click('#ajax-login-form button[type="submit"]');
 
   await page.waitForURL(/\/dashboard\//, { timeout: 15000, waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.nav-tile')).toHaveCount(8); // MLP-259: +«Меню»
+  await expect(page.locator('.nav-tile')).toHaveCount(11); // MLP-516: +«Что нового»
   await expect(page.locator('.nav-tile.active .label')).toHaveText('Настройки');
   await expect(page.locator('#tab-settings')).toBeVisible();
 });

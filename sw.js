@@ -1,6 +1,6 @@
 // Версия кеша включает релиз и ревизию статических ассетов. Обновлять при их замене:
 // смена имени заставляет activate-обработчик выбросить старый кеш ассетов на проде.
-const CACHE_VERSION = 'v4.17.0-mlp517';
+const CACHE_VERSION = 'v4.17.0-mlp516';
 const CACHE_NAME = 'mlp-evening-' + CACHE_VERSION;
 const ASSETS_TO_CACHE = [
     '/assets/css/main.css',
@@ -23,6 +23,8 @@ const ASSETS_TO_CACHE = [
     '/src/Components/EveningArchive/templates/default/style.css',
     '/src/Components/Chat/templates/popup/style.css', // MLP-289: офлайн-попап без него терял оверрайды
     '/assets/js/dashboard.js',
+    '/src/Components/AdminWhatsNew/templates/default/script.js',
+    '/src/Components/AdminWhatsNew/templates/default/style.css',
     '/assets/js/jquery.min.js',
     '/assets/img/logo.png',
     '/assets/img/themes/luna-background.webp?v=20261209',

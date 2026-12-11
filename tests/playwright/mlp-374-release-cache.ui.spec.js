@@ -55,13 +55,13 @@ const test = base.extend({
 });
 
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-517 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+test('MLP-516 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp515'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp517'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp517');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp515');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp516');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp517');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
@@ -74,6 +74,10 @@ test('MLP-517 service worker activates, retires the previous cache and serves ca
     });
     expect(asset.status).toBe(200);
     expect(asset.css).toContain('flex: 0 0 var(--chat-column-width)');
+    const dashboard = await page.evaluate(() => fetch('/assets/js/dashboard.js').then(r => r.text()));
+    expect(dashboard).toContain('.whats-new-form');
+    const catalogue = await page.evaluate(() => fetch('/src/Components/AdminWhatsNew/templates/default/script.js').then(r => r.text()));
+    expect(catalogue).toContain('#whats-new-editor');
     const pinned = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.css')).text());
     expect(pinned).toContain('@container pinned-poll');
     const chat = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.js')).text());

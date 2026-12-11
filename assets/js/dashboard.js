@@ -156,7 +156,7 @@ $(document).ready(function() {
     // Исключены формы DbAdmin: у #db-edit-form свой fetch (раньше двойной сабмит),
     // .db-filter-form — обычная GET-навигация (перехват ломал фильтр ошибкой JSON),
     // #db-export-form — скачивание CSV (не JSON).
-    $("form").not('#profile-form, #add-sticker-form, #create-pack-form, #zip-import-form, #edit-pack-form, .bot-command-delete-form, #db-edit-form, #db-export-form, .db-filter-form, .announcement-action-form').on("submit", function(e) {
+    $("form").not('#profile-form, #add-sticker-form, #create-pack-form, #zip-import-form, #edit-pack-form, .bot-command-delete-form, #db-edit-form, #db-export-form, .db-filter-form, .announcement-action-form, .whats-new-form').on("submit", function(e) {
         e.preventDefault(); 
         
         var $form = $(this);

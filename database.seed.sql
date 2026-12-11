@@ -177,3 +177,6 @@ INSERT INTO `bot_commands` (`command_prefix`, `description`, `handler_type`, `sy
 SELECT '/разбан', 'Снять бан и мут (модераторы)', 'unban', '', 1
 WHERE NOT EXISTS (SELECT 1 FROM `bot_commands` WHERE `handler_type` = 'unban' OR `command_prefix` = '/разбан');
 
+INSERT INTO bot_commands(command_prefix,description,handler_type,system_prompt,is_active)
+SELECT '/чтонового','Список новых функций и справки для зрителей','whats_new','',0
+WHERE NOT EXISTS (SELECT 1 FROM bot_commands WHERE handler_type='whats_new');
