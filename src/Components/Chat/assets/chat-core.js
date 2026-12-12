@@ -204,14 +204,46 @@ $(document).ready(function() {
     const reactionHover = window.matchMedia('(hover: hover) and (pointer: fine)');
 
     function closeReactionPickers() {
+        $(document).off('.reactionTransit');
         $('.reaction-picker').remove();
         $('.add-reaction-btn.active').removeClass('active').attr('aria-expanded', 'false').removeData('picker-mode');
     }
 
+    function positionReactionPicker(picker, trigger) {
+        const feed = trigger.closest('.chat-messages');
+        const rotated = trigger.closest('.tv-pseudo') && matchMedia('(orientation: portrait)').matches;
+        // В портретном псевдополноэкранном режиме CSS-оси сцены повёрнуты на 90°.
+        const bounds = rect => rotated
+            ? {left: rect.top, top: -rect.right, right: rect.bottom, bottom: -rect.left}
+            : rect;
+        const viewport = bounds({left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight});
+        const button = bounds(trigger.getBoundingClientRect());
+        const chat = feed ? bounds(feed.getBoundingClientRect()) : viewport;
+        const chatLeft = chat.left + (feed?.clientLeft || 0);
+        const chatTop = chat.top + (feed?.clientTop || 0);
+        const left = Math.max(chatLeft, viewport.left);
+        const right = Math.min(feed ? chatLeft + feed.clientWidth : chat.right, viewport.right);
+        const top = Math.max(chatTop, viewport.top);
+        const bottom = Math.min(feed ? chatTop + feed.clientHeight : chat.bottom, viewport.bottom);
+
+        // Координаты абсолютного потомка отсчитываются от внутреннего края рамки кнопки.
+        const originX = button.left + trigger.clientLeft;
+        const originY = button.top + trigger.clientTop;
+        const width = Math.min(232, right - left);
+        const preferRight = button.left - chat.left < 220;
+        const x = Math.max(left, Math.min(preferRight ? originX : originX + trigger.clientWidth - width, right - width));
+        const above = originY - top;
+        const below = bottom - (originY + trigger.clientHeight);
+        picker.toggleClass('opens-down', below > above).css({left: x - originX, width});
+        picker.css('max-height', Math.floor(Math.max(above, below)));
+    }
+
     function showReactionPicker(msgId, btn, mode = 'hover') {
-        btn.data('picker-mode', mode);
-        // Don't recreate if already exists inside this btn
-        if (btn.find('.reaction-picker').length > 0) return;
+        if (btn.find('.reaction-picker').length) {
+            $(document).off('.reactionTransit');
+            btn.data('picker-mode', mode);
+            return;
+        }
 
         closeReactionPickers();
         btn.data('picker-mode', mode).addClass('active').attr('aria-expanded', 'true');
@@ -231,44 +263,8 @@ $(document).ready(function() {
             picker.append(item);
         }
         
-        // Smart Positioning (Relative to Chat Container)
-        // We calculate distance from the container's left edge, not the screen edge.
-        const container = btn.closest('.chat-messages');
-        // Fallback to window left if container not found (e.g. strict mobile view)
-        const containerLeft = container.length ? container[0].getBoundingClientRect().left : 0;
-        const btnLeft = btn[0].getBoundingClientRect().left;
-        const relativeLeft = btnLeft - containerLeft;
-
-        // Threshold: ~220px (approx width of picker + padding)
-        if (relativeLeft < 220) {
-            picker.addClass('position-right');
-            // Force styles via JS to bypass potential CSS cache issues
-            picker.css({
-                'left': '100%',
-                'right': 'auto',
-                'margin-right': '0',
-                'margin-left': '8px',
-                'transform': 'translateY(-50%)'
-            });
-        }
-        
+        positionReactionPicker(picker, btn[0]);
         btn.append(picker);
-
-        // Горизонтальный клэмп: узкий контейнер у края окна может выбрать
-        // сторону, на которой пикер выходит за viewport.
-        const pickerRect = picker[0].getBoundingClientRect();
-        const shiftX = pickerRect.left < 4 ? 4 - pickerRect.left
-            : pickerRect.right > window.innerWidth - 4 ? window.innerWidth - 4 - pickerRect.right : 0;
-        let shiftY = 0;
-        // Вертикальный клэмп: держим пикер внутри контейнера чата (для нижних/верхних сообщений).
-        if (container && container.length) {
-            const cr = container[0].getBoundingClientRect();
-            if (pickerRect.bottom > cr.bottom - 4) shiftY = cr.bottom - 4 - pickerRect.bottom;
-            else if (pickerRect.top < cr.top + 4) shiftY = cr.top + 4 - pickerRect.top;
-        }
-        if (shiftX !== 0 || shiftY !== 0) {
-            picker.css('transform', 'translate(' + Math.round(shiftX) + 'px, calc(-50% + ' + Math.round(shiftY) + 'px))');
-        }
     }
 
     // Delegated Events for Reactions
@@ -292,19 +288,33 @@ $(document).ready(function() {
         showReactionPicker(msgId, $(this));
     });
 
-    // Leave: Hide Picker
     $(document).on('mouseleave', '.add-reaction-btn', function(e) {
-        if ($(this).data('picker-mode') === 'hover') closeReactionPickers();
+        if ($(this).data('picker-mode') !== 'hover') return;
+        const picker = this.querySelector('.reaction-picker');
+        if (!picker) return;
+
+        // На диагонали указатель может пересечь текст или соседнюю плашку между
+        // кнопкой и сеткой. Коридор удерживает сетку и пропускает клик по плашке.
+        const button = this.getBoundingClientRect();
+        const grid = picker.getBoundingClientRect();
+        const between = event => event.clientX >= Math.min(button.left, grid.left)
+            && event.clientX <= Math.max(button.right, grid.right)
+            && event.clientY >= Math.min(button.top, grid.top)
+            && event.clientY <= Math.max(button.bottom, grid.bottom);
+        if (!e.relatedTarget || !between(e)) {
+            closeReactionPickers();
+            return;
+        }
+        $(document).off('.reactionTransit').on('mousemove.reactionTransit', event => {
+            if (this.contains(event.target)) $(document).off('.reactionTransit');
+            else if (!this.isConnected || !between(event)) closeReactionPickers();
+        }).one('mouseleave.reactionTransit', closeReactionPickers);
     });
 
     // Mouse keeps the quick like; touch explicitly opens/closes the choice without voting.
     $(document).on('click', '.add-reaction-btn', function(e) {
         e.stopPropagation();
-        // The hover bridge may cover the trigger; keep its physical hit area clickable.
-        if ($(e.target).closest('.reaction-picker').length) {
-            const rect = this.getBoundingClientRect();
-            if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-        }
+        if ($(e.target).closest('.reaction-picker').length) return;
 
         const btn = $(this);
         const msgId = $(this).closest('.chat-message').data('id');
@@ -521,6 +531,7 @@ $(document).ready(function() {
         sizes.observe(chatMessages);
         for (const row of chatMessages.children) sizes.observe(row, {box: 'border-box'});
         new MutationObserver(records => {
+            if (records.every(record => record.target.closest('.add-reaction-btn, .reaction-picker'))) return;
             for (const record of records) {
                 if (record.target !== chatMessages) continue;
                 for (const row of record.removedNodes) {

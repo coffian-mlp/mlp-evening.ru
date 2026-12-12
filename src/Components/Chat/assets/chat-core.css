@@ -1176,14 +1176,11 @@
 
 .reaction-picker {
     position: absolute;
-    top: 50%;
-    right: 100%; /* Position to the left of the button */
-    left: auto;
-    bottom: auto;
-    transform: translateY(-50%);
-    margin-right: 8px; /* Spacing handled visually */
-    margin-bottom: 0;
-    
+    bottom: 100%;
+    z-index: 1000;
+    animation: pickerFadeIn 0.2s ease-out;
+    box-sizing: border-box;
+    overflow-y: auto;
     background: var(--bg-darker);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 20px;
@@ -1191,48 +1188,18 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    width: 232px;
     gap: 4px;
     box-shadow: 0 4px 15px rgba(0,0,0,0.5);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    z-index: 1000;
-
-    /* Animation */
-    animation: pickerFadeIn 0.2s ease-out;
 }
 
-/* Invisible bridge to prevent mouseleave when moving from button to picker */
-.reaction-picker::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 100%;
-    width: 15px; /* Covers the margin gap */
-    background: transparent;
-}
-
-.reaction-picker.position-right {
-    left: 100% !important;
-    right: auto !important;
-    margin-right: 0 !important;
-    margin-left: 8px !important;
-    transform: translateY(-50%);
-    animation: pickerFadeInRight 0.2s ease-out;
-}
-
-.reaction-picker.position-right::after {
-    left: auto;
-    right: 100%;
+.reaction-picker.opens-down {
+    top: 100%;
+    bottom: auto;
 }
 
 @keyframes pickerFadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes pickerFadeInRight {
     from { opacity: 0; }
     to { opacity: 1; }
 }
