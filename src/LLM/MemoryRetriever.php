@@ -136,7 +136,7 @@ final class MemoryRetriever
             foreach(array_reverse($context) as $message){
                 if(!isset($message['chat_message_id'])||($message['role']??'')!=='user')continue;
                 $content=(string)($message['content']??'');if($original!==''&&str_contains($content,$original))continue;
-                $content=preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,80}:\s*/u','',$content);
+                $content=ResponseSanitizer::stripChatPrefix($content, 80);
                 $content=MemoryQueryText::clean($content,$botAliases);if($content==='')continue;
                 $previous[]=mb_substr($content,0,300);if(count($previous)>=3)break;
             }

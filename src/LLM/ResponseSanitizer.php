@@ -16,7 +16,7 @@ class ResponseSanitizer {
      */
     public static function clean($response, $botNickname = '', $botLogin = '') {
         if ($response === null) return null;
-        $text = self::stripMessageIds(trim($response));
+        $text = self::stripMessageIds(self::stripSpeakerPrefix(trim($response), $botNickname, $botLogin));
         if ($text === '') return '';
 
         // Признак следов служебного текста — для финальной проверки короткого остатка.
@@ -77,7 +77,7 @@ class ResponseSanitizer {
     }
 
     private static function stripSpeakerPrefix($s, $botNickname, $botLogin) {
-        $s = preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,40}:\s*/u', '', $s);
+        $s = self::stripChatPrefix($s);
         if ($botNickname !== '') {
             $s = preg_replace('/^' . preg_quote($botNickname, '/') . ':\s*/iu', '', $s);
             $first = explode(' ', $botNickname)[0] ?? '';
@@ -86,7 +86,17 @@ class ResponseSanitizer {
         if ($botLogin !== '') {
             $s = preg_replace('/^' . preg_quote($botLogin, '/') . ':\s*/iu', '', $s);
         }
-        return preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,40}:\s*/u', '', $s);
+        return self::stripChatPrefix($s);
+    }
+
+    public static function stripChatPrefix(string $text, int $maxNameLength = 40): string {
+        $text = preg_replace('/^\[\d{1,2}:\d{2}\]\h*[^\n]{1,50}?:\h*(?=\[в ответ )/iu', '', $text);
+        $text = preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,' . $maxNameLength . '}:\s*/u', '', $text);
+        return self::stripQuoteMarker($text);
+    }
+
+    private static function stripQuoteMarker(string $text): string {
+        return preg_replace('/^\[в ответ [^\]\r\n]*\]\h*/iu', '', $text);
     }
 
     /**

@@ -623,7 +623,7 @@ class ChatManager {
         return $counts;
     }
 
-    private function processMessages($messages) {
+    private function processMessages($messages, bool $captureQuoteVersions = false) {
         if (empty($messages)) return [];
         $messages = Privacy::redactRows($messages);
         UserMention::invalidateDirectory();
@@ -698,7 +698,8 @@ class ChatManager {
             
             if ($idsStr) {
                 // Fetch minimal details for quoting
-                $qQuery = "SELECT cm.id, cm.user_id,
+                $versionFields = $captureQuoteVersions ? 'cm.edited_at, cm.conversation_revision,' : '';
+                $qQuery = "SELECT cm.id, cm.user_id, $versionFields
                                   COALESCE(NULLIF(u.nickname, ''), u.login, cm.username) as username,
                                   cm.message, cm.created_at, cm.is_deleted, 
                                   uo_color.option_value as chat_color, 
@@ -711,6 +712,9 @@ class ChatManager {
                 $qRes = $this->db->query($qQuery);
                 if ($qRes) {
                     foreach (Privacy::redactRows($qRes->fetch_all(MYSQLI_ASSOC)) as $qRow) {
+                        if ($captureQuoteVersions && !$qRow['is_deleted']) {
+                            $qRow['interaction_source_version'] = self::interactionSourceVersion($qRow);
+                        }
                         // Default color
                         if (empty($qRow['chat_color'])) $qRow['chat_color'] = '#6d2f8e';
                         
@@ -823,7 +827,12 @@ class ChatManager {
         return $this->fetchMessages($limit, $beforeId, true);
     }
 
-    private function fetchMessages($limit, $beforeId, bool $captureMemoryVersion) {
+    /** Internal source versions for quotations used by queued drawing jobs. */
+    public function getMessagesForDrawing($limit, $beforeId, bool $captureMemoryVersion) {
+        return $this->fetchMessages($limit, $beforeId, $captureMemoryVersion, true);
+    }
+
+    private function fetchMessages($limit, $beforeId, bool $captureMemoryVersion, bool $captureQuoteVersions = false) {
         $limit = (int)$limit;
         
         $sql = "SELECT cm.*, 
@@ -872,7 +881,7 @@ class ChatManager {
             }
         }
         // Переворачиваем массив, чтобы на клиенте старые были сверху, новые снизу
-        return $this->processMessages(array_reverse($messages)); 
+        return $this->processMessages(array_reverse($messages), $captureQuoteVersions);
     }
 
     /**

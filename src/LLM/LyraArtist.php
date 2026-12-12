@@ -695,7 +695,7 @@ class LyraArtist {
             $context[] = ['role' => 'user', 'content' => self::excuseInstruction($subject, $username, $reason)];
             $raw = $this->llm->generateReply($context);
             $text = trim((string)(ReactionParser::extract((string)$raw)['text'] ?? ''));
-            $text = trim(preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,40}:\s*/u', '', $text));
+            $text = trim(ResponseSanitizer::stripChatPrefix($text));
             return $text !== '' ? $text : null;
         } catch (\Throwable $e) {
             error_log('LyraArtist::excuseFailure: ' . get_class($e) . ': ' . $e->getMessage());
@@ -713,7 +713,7 @@ class LyraArtist {
             $raw = $this->captionFromDescription($desc ?? '', $subject, $username, $technique, $issues);
             $text = trim((string)(ReactionParser::extract((string)$raw)['text'] ?? ''));
             // Модель иногда копирует формат контекста «[HH:MM] Имя:» — срезаем (прецедент 23050).
-            $text = trim(preg_replace('/^\[\d{1,2}:\d{2}\]\s*[^:\n]{1,40}:\s*/u', '', $text));
+            $text = trim(ResponseSanitizer::stripChatPrefix($text));
             return $text !== '' ? $text : null;
         } catch (\Throwable $e) {
             error_log('LyraArtist::describeOwnDrawing: ' . get_class($e) . ': ' . $e->getMessage());
