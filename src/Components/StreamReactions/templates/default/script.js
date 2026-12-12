@@ -8,6 +8,20 @@
             return;
         }
 
+        const homePlayer = stage.closest('.player-container');
+        if (homePlayer) {
+            button.setAttribute('aria-keyshortcuts', 'F');
+            button.title = enterLabel + ' (F)';
+            document.addEventListener('keydown', event => {
+                if (event.code !== 'KeyF' || event.defaultPrevented || event.repeat || event.isComposing ||
+                    event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+                    event.target.isContentEditable || event.target.closest?.('input, textarea, select, [role="textbox"]') ||
+                    !button.isConnected || button.hidden || document.getElementById('global-lightbox')?.getClientRects().length) return;
+                event.preventDefault();
+                button.click();
+            });
+        }
+
         let orientationRequested = false;
         let pagePosition;
         const viewport = window.visualViewport;
@@ -17,7 +31,7 @@
             const active = native || stage.classList.contains('tv-pseudo');
             const label = active ? 'Выйти из полноэкранного режима' : enterLabel;
             button.setAttribute('aria-label', label);
-            button.title = label;
+            button.title = homePlayer ? label + ' (F)' : label;
             if (native && !orientationRequested && touchPhone() && screen.orientation?.lock) {
                 orientationRequested = true;
                 try { screen.orientation.lock('landscape').catch(() => {}); } catch { /* API недоступен. */ }

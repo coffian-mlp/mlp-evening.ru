@@ -925,12 +925,90 @@ test.describe('MLP-523 Android', () => {
     }
 });
 
+test('MLP-524 клавиша F переключает сцену в обеих раскладках', async ({page}) => {
+    await prepare(page, 1366, 768);
+    const button = controls(page);
+    const inFullscreen = () => page.evaluate(() => document.fullscreenElement === document.querySelector('.video-stage'));
+    await expect(button).toHaveAttribute('aria-keyshortcuts', 'F');
+    for (const russian of [false, true]) {
+        if (russian) {
+            // Сохраняем пользовательскую активацию физической клавиши, меняем только символ раскладки.
+            await page.evaluate(() => document.addEventListener('keydown', event => {
+                if (event.code === 'KeyF') Object.defineProperty(event, 'key', {value: 'а'});
+            }, true));
+        }
+        await page.keyboard.press('f');
+        await expect.poll(inFullscreen).toBe(true);
+        await expect(page.locator('.tv-toggle')).toBeVisible();
+        await page.keyboard.press('t');
+        await expect(quick(page)).toBeFocused();
+        await page.keyboard.press('f');
+        await expect(quick(page)).toHaveValue('f');
+        await quick(page).fill('');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('c');
+        await expect(drawer(page)).toBeVisible();
+        await page.keyboard.press('c');
+        await expect(drawer(page)).toBeHidden();
+        await page.keyboard.press('Enter');
+        await expect(quick(page)).toBeFocused();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('f');
+        await expect.poll(inFullscreen).toBe(false);
+        await expect(page.locator('.tv-toggle')).toBeHidden();
+    }
+});
+
+test('MLP-524 ввод текста, модификаторы, повтор, IME и лайтбокс сохраняют режим страницы', async ({page}) => {
+    await prepare(page, 1366, 768);
+    await page.locator('#chat-input').press('f');
+    await expect(page.locator('#chat-input')).toHaveValue('f');
+    expect(await page.evaluate(() => {
+        let clicks = 0;
+        const button = document.querySelector('.stream-fullscreen');
+        button.addEventListener('click', event => { clicks++; event.preventDefault(); }, true);
+        const key = (target, init = {}) => target.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'f', code: 'KeyF', bubbles: true, cancelable: true, ...init,
+        }));
+        const allowed = [];
+        for (const html of ['<input>', '<textarea></textarea>', '<select></select>',
+            '<div contenteditable><b>x</b></div>', '<div role="textbox" tabindex="0"><b>x</b></div>']) {
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = html;
+            document.body.append(wrapper);
+            wrapper.firstElementChild.focus();
+            allowed.push(key(wrapper.querySelector('b') || wrapper.firstElementChild));
+            wrapper.remove();
+        }
+        for (const option of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'repeat', 'isComposing']) {
+            allowed.push(key(document.body, {[option]: true}));
+        }
+        allowed.push(key(document.body, {key: 'f', code: 'KeyG'}));
+        const lightbox = document.getElementById('global-lightbox');
+        lightbox.style.display = 'flex';
+        allowed.push(key(document.body));
+        lightbox.style.display = 'none';
+        button.remove();
+        allowed.push(key(document.body));
+        return {clicks, defaultsPreserved: allowed.every(Boolean), fullscreen: !!document.fullscreenElement};
+    })).toEqual({clicks: 0, defaultsPreserved: true, fullscreen: false});
+});
+
 test.describe('MLP-523 iPhone', () => {
     test.use({isMobile: true, hasTouch: true, userAgent: devices['iPhone 14'].userAgent,
         deviceScaleFactor: devices['iPhone 14'].deviceScaleFactor, screen: {width: 390, height: 844}});
     test.skip(({browserName}) => browserName !== 'webkit');
     test.beforeEach(async ({page}) => {
         await page.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+    });
+    test('MLP-524 клавиша F включает и выключает псевдорежим', async ({page}) => {
+        await prepare(page, 390, 844, false);
+        const stage = page.locator('.video-stage');
+        await page.keyboard.press('f');
+        await expect(stage).toHaveClass(/tv-pseudo/);
+        await page.keyboard.press('f');
+        await expect(stage).not.toHaveClass(/tv-pseudo/);
+        await expect(page.locator('.player-container > #chat')).toBeVisible();
     });
     test('поворот, ввод, перемещение и возврат на страницу', async ({page}) => {
         const requests = await prepare(page, 390, 844);
