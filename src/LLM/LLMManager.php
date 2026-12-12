@@ -15,7 +15,7 @@ use Domain\OnlineManager;
 
 
 class LLMManager {
-    private const SPONTANEOUS_TIMEOUT_SEC = 25;
+    private const SPONTANEOUS_TIMEOUT_SEC = 35;
 
     private string $usageTask = 'other';
     private bool $addressedReply = false;
@@ -329,7 +329,8 @@ class LLMManager {
         } elseif ($triggerType === 'cron_spontaneous') {
             $queue = new JobQueue();
             if ($queue->hasFailedAddressedReply()) return false;
-            $deadline = RequestDeadline::now() + self::SPONTANEOUS_TIMEOUT_SEC;
+            $deadline = min(RequestDeadline::now() + self::SPONTANEOUS_TIMEOUT_SEC, RequestDeadline::at() ?? INF);
+            if ($deadline - RequestDeadline::now() < 5) return false;
             // MLP-260: гейт «не говорить с самим собой» — по БД, а не по end($context):
             // проверку по контексту ломал закреп (он подмешивался и в тишине).
             if ($this->chatManager->getLastMessageAuthorId() === $this->botUserId) {
@@ -970,6 +971,10 @@ class LLMManager {
 
     /** По одному провайдеру на этап извлечения. Пустая или совпадающая быстрая модель пропускается. */
     public function memoryScribeProviders(): array {
+        return $this->primaryAndFastProviders();
+    }
+
+    private function primaryAndFastProviders(): array {
         $main = $this->providers[0] ?? null;
         if ($main === null) return [];
 
@@ -1058,6 +1063,26 @@ class LLMManager {
     private ?array $lastLiveIssue = null;
 
     public function lastLiveReplyIssue(): ?array { return $this->lastLiveIssue; }
+
+    /** Deliver a saved drawing or explain its failure within one voice-lock budget. */
+    public function drawingDeliveryText(string $instruction, ?string $address, ?array $actionContext): ?string {
+        $deadline = min(RequestDeadline::now() + 30, RequestDeadline::at() ?? INF);
+        $stages = $this->primaryAndFastProviders();
+        $speech = clone $this;
+        foreach ($stages as $stage => $provider) {
+            // The primary retry shares its stage. Without a reserve it keeps the full window.
+            $until = $stage === 'primary' && isset($stages['fast']) ? $deadline - 10 : $deadline;
+            $remaining = $until - RequestDeadline::now();
+            if ($remaining < 5) continue;
+            $speech->providers = [$provider];
+            $text = RequestDeadline::within($until, fn() => UsageMeter::within('drawing_caption',
+                fn() => $speech->liveTextBounded($instruction, $address, time() + (int)ceil($remaining), 20, null, $actionContext)));
+            if ($text === null || RequestDeadline::now() >= $until || preg_match('/^[\s\W]*SILENCE[\s\W]*$/iu', $text)) continue;
+            if ($address === null && str_contains($text, '@')) continue;
+            return $text;
+        }
+        return null;
+    }
 
     public function liveTextBounded(string $instruction, ?string $mustContain, int $deadlineSec, int $timeoutSec = 10, ?string $trustedTask = null, ?array $actionContext = null): ?string {
         $this->lastLiveIssue = null;

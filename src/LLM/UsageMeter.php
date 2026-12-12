@@ -35,7 +35,8 @@ final class UsageMeter
     public static function ask(string $task,LLMProviderInterface &$provider,array $context,string $prompt,?float $deadlineAt=null,int $timeoutSec=60): ?string
     {
         return self::within($task,static function() use(&$provider,$context,$prompt,$deadlineAt,$timeoutSec){
-            return RequestRetry::ask($provider,$context,$prompt,$deadlineAt,$timeoutSec);
+            $send = self::task() === 'drawing_caption' ? [LlmDebugLog::class, 'drawingCaptionAttempt'] : null;
+            return RequestRetry::ask($provider,$context,$prompt,$deadlineAt,$timeoutSec,$send);
         });
     }
 

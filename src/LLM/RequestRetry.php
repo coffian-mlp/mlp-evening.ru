@@ -37,16 +37,16 @@ final class RequestRetry {
     }
 
     /** $provider receives the successful clone, including provider search evidence. */
-    public static function ask(LLMProviderInterface &$provider, array $context, string $prompt, ?float $deadlineAt = null, int $timeoutSec = 60): ?string {
+    public static function ask(LLMProviderInterface &$provider, array $context, string $prompt, ?float $deadlineAt = null, int $timeoutSec = 60, ?callable $send = null): ?string {
         $deadlineAt ??= RequestDeadline::now() + max(75, $timeoutSec);
-        return RequestDeadline::within($deadlineAt, static function () use (&$provider, $context, $prompt, $deadlineAt, $timeoutSec) {
+        return RequestDeadline::within($deadlineAt, static function () use (&$provider, $context, $prompt, $deadlineAt, $timeoutSec, $send) {
             $deadlineAt = RequestDeadline::at();
             $base = $provider;
-            return self::run(static function (int $timeout) use ($base, &$provider, $context, $prompt) {
+            return self::run(static function (int $timeout) use ($base, &$provider, $context, $prompt, $send) {
                 DrawingJob::guard();
                 $provider = method_exists($base, 'withTimeout') ? $base->withTimeout($timeout) : $base;
                 return RequestDeadline::within(RequestDeadline::now() + $timeout,
-                    static fn() => $provider->askChat($context, $prompt));
+                    static fn() => $send !== null ? $send($provider, $context, $prompt) : $provider->askChat($context, $prompt));
             }, $deadlineAt, $timeoutSec, [RequestDeadline::class, 'now']);
         });
     }

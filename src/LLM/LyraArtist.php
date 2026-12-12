@@ -747,9 +747,8 @@ class LyraArtist {
         }
         $enabled=ConfigManager::getInstance()->getOption('ai_image_llm_caption',1);
         $actionContext=$auto ? null : ['actor_id'=>(int)($data['user_id'] ?? 0),'data'=>['original_query'=>(string)($data['message'] ?? '')]];
-        $text=$enabled ? RequestDeadline::within(microtime(true)+30,fn()=> $this->llm->withAddressedMessages([(string)($data['message'] ?? '')],
-            fn()=> $this->llm->liveTextBounded($instruction,$address,time()+30,20,null,$actionContext))) : null;
-        if ($auto && $text!==null && str_contains($text,'@')) $text=null;
+        $text=$enabled ? $this->llm->withAddressedMessages([(string)($data['message'] ?? '')],
+            fn()=> $this->llm->drawingDeliveryText($instruction,$address,$actionContext)) : null;
         $text=$text ?? $fallback;
         return $text.(!empty($state['image_url']) ? "\n![рисунок](".$state['image_url'].")" : '');
     }

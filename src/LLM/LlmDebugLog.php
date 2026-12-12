@@ -60,6 +60,23 @@ class LlmDebugLog {
         }
     }
 
+    /** Record each caption request, including transient retries, without storing conversation data. */
+    public static function drawingCaptionAttempt(LLMProviderInterface $provider, array $context, string $prompt): ?string {
+        $started = RequestDeadline::now();
+        $status = 'error';
+        try {
+            $response = $provider->askChat($context, $prompt);
+            if ($response !== null && trim($response) !== '') $status = 'ok';
+            return $response;
+        } catch (\Throwable $e) {
+            $status = $e instanceof TruncatedResponseException ? 'truncated' : 'error';
+            throw $e;
+        } finally {
+            self::log('chat', self::providerName($provider), mb_substr(self::usageModel($provider), 0, 120),
+                ['task' => 'drawing_caption'], null, $status, (int)round((RequestDeadline::now() - $started) * 1000));
+        }
+    }
+
     /** Privacy boundary for every caller, including retries and direct utility logging. */
     public static function redactRecall(mixed $data, ?bool &$found = null): mixed {
         if(is_array($data)){foreach($data as $key=>$value)$data[$key]=self::redactRecall($value,$found);return $data;}
