@@ -54,7 +54,7 @@ $case('both_failed',[['seconds'=>40,'error'=>true],['seconds'=>15,'error'=>true]
     $pending=(int)$db->query("SELECT COUNT(*) FROM llm_jobs WHERE type='cron_spontaneous' AND status='pending' AND id>".$state['llm_jobs'])->fetch_row()[0];
     $ok($pending===1,'expired failure permits the normal proactive enqueue');
     Tests\AddressedTransport::reset([['seconds'=>1,'text'=>'Обычная спонтанная реплика после паузы.']]);addressedTick();
-    $ok(array_column(Tests\AddressedTransport::$calls,'model')===['synthetic/fast'],'expired failure permits the queued fast spontaneous reply');
+    $ok(array_column(Tests\AddressedTransport::$calls,'model')===['synthetic/main'],'expired failure permits the queued spontaneous reply on the primary model');
     $age(601);$ok(!$queue->hasFailedAddressedReply(),'spontaneous gate remains open after ten minutes');
     $age(0);$ok($queue->hasFailedAddressedReply(),'a fresh failure remains blocked before the next successful mention');
     $next=addressedMessage($state['owner'],'Новый адресный вопрос');
@@ -75,14 +75,14 @@ $case('language',[['seconds'=>40,'error'=>true],['seconds'=>2,'text'=>'Случ�
     $ok(count($calls)===3&&$calls[1]['model']==='synthetic/fast'&&$calls[2]['model']==='synthetic/fast','fast model performs its own language correction');
     $ok(count($calls)===3&&$calls[2]['start']+$calls[2]['timeout']<=1055,'language correction shares the fast deadline');
 });
-// Existing non-addressed paths keep their 60-second attempt and do not acquire the reply fallback policy.
-foreach(['greeting','cron_spontaneous','utility','liveText']as$type){$state=addressedSetup();try{
+// Other non-addressed paths keep their 60-second attempt and do not acquire the reply fallback policy.
+foreach(['greeting','utility','liveText']as$type){$state=addressedSetup();try{
     addressedMessage($state['owner'],'Синтетическая беседа');Tests\AddressedTransport::reset([['seconds'=>1,'text'=>'Обычная реплика.']]);
     Tests\AddressedTransport::run(function()use($type,$state){$llm=new LLM\LLMManager();return match($type){
         'utility'=>$llm->generateUtility([],'Служебная задача'),
         'liveText'=>$llm->liveText('Служебная реплика'),
         default=>$llm->processTrigger($type,['user_id'=>$state['owner'],'username'=>'Synthetic Owner'])};});
-    $calls=Tests\AddressedTransport::$calls;$ok(count($calls)===1&&$calls[0]['timeout']===60.0&&$calls[0]['model']===($type==='cron_spontaneous'?'synthetic/fast':'synthetic/main'),$type.' provider order and timeout unchanged');
+    $calls=Tests\AddressedTransport::$calls;$ok(count($calls)===1&&$calls[0]['timeout']===60.0&&$calls[0]['model']==='synthetic/main',$type.' provider order and timeout unchanged');
 }finally{addressedCleanup($state);}}
 $state=addressedSetup();$zone=$db->query('SELECT @@SESSION.time_zone')->fetch_row()[0];
 try{

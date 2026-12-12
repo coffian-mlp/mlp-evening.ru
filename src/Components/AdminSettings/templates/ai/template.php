@@ -74,9 +74,9 @@ $config = $arResult['config']; // Helper
         </div>
 
         <div class="form-group">
-            <label class="form-label">Быстрая модель — только спонтанные реплики (у того же провайдера, что основная)</label>
-            <input type="text" name="ai_fast_model" value="<?= htmlspecialchars($config->getOption('ai_fast_model', '')) ?>" class="form-input" placeholder="пусто = основная модель">
-            <p style="font-size: 0.85em; color: #666; margin-top: 4px;">Спонтанные реплики (раз в несколько минут, ~90% запросов) идут на эту модель, всё остальное — упоминания, команды, анонсы, /штош — на основную. <strong>Берите модель того же семейства и того же провайдера, что основная</strong> (например, z-ai/glm-5.3-flashx при основной z-ai/glm-5.3): разные семейства дают заметно разный характер ответов. Работает для OpenAI / OpenRouter / RouterAI; при сбое быстрой модели — фоллбек на основную цепочку. Какая модель ответила — видно в debug-журнале.</p>
+            <label class="form-label" for="ai_fast_model">Быстрая модель у основного провайдера</label>
+            <input type="text" id="ai_fast_model" name="ai_fast_model" value="<?= htmlspecialchars($config->getOption('ai_fast_model', '')) ?>" class="form-input" placeholder="Пусто — только основная модель" aria-describedby="ai_fast_model_hint">
+            <p id="ai_fast_model_hint" style="font-size: 0.85em; color: #666; margin-top: 4px;">Если основная модель не успела ответить на обращение в чате, отвечает быстрая. Она также подбирает слова для поиска, формирует ассоциации памяти, составляет конспект беседы и пишет тексты анонсов. Спонтанные реплики пишет основная модель.</p>
         </div>
 
         <div class="form-group">

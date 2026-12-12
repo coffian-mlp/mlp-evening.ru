@@ -31,7 +31,18 @@ namespace LLM {
         if($step===null)throw new \LogicException('Unexpected synthetic model request');
         $seconds=min($step['seconds']??1,$timeout);
         $ch->seconds=$seconds;
-        if(isset($step['during'])){\Tests\AddressedTransport::$now+=$seconds/2;($step['during'])();\Tests\AddressedTransport::$now+=$seconds/2;}
+        if (isset($step['during'])) {
+            \Tests\AddressedTransport::$now += $seconds / 2;
+            ($step['during'])();
+            $progress = $ch->options[CURLOPT_XFERINFOFUNCTION] ?? null;
+            if ($progress && !($ch->options[CURLOPT_NOPROGRESS] ?? true) && $progress($ch, 0, 0, 0, 0)) {
+                $ch->seconds = $seconds / 2;
+                $ch->errno = CURLE_ABORTED_BY_CALLBACK;
+                $ch->error = 'Transfer aborted by progress callback';
+                return false;
+            }
+            \Tests\AddressedTransport::$now += $seconds / 2;
+        }
         else \Tests\AddressedTransport::$now+=$seconds;
         if (isset($step['transport_error'])) {
             $ch->errno = 6;

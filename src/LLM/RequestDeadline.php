@@ -5,18 +5,21 @@ namespace LLM;
 final class RequestDeadline {
     private static ?float $deadline = null;
     private static $clock = null;
+    private static $interrupt = null;
 
     public static function now(): float {
         return self::$clock !== null ? (self::$clock)() : microtime(true);
     }
 
-    public static function within(float $deadline, callable $request, ?callable $clock = null): mixed {
+    public static function within(float $deadline, callable $request, ?callable $clock = null, ?callable $interrupt = null): mixed {
         $previous = self::$deadline;
         $previousClock = self::$clock;
+        $previousInterrupt = self::$interrupt;
+        if ($interrupt !== null) self::$interrupt = $interrupt;
         if ($clock !== null) self::$clock = $clock;
         self::$deadline = $previous === null ? $deadline : min($previous, $deadline);
         try { return $request(); }
-        finally { self::$deadline = $previous; self::$clock = $previousClock; }
+        finally { self::$deadline = $previous; self::$clock = $previousClock; self::$interrupt = $previousInterrupt; }
     }
 
     public static function expired(): bool {
@@ -36,6 +39,11 @@ final class RequestDeadline {
 
     public static function applyCurl($handle, int $ceiling): void {
         $remaining = self::milliseconds($ceiling);
+        if (self::$interrupt !== null) {
+            $interrupt = self::$interrupt;
+            curl_setopt($handle, CURLOPT_NOPROGRESS, false);
+            curl_setopt($handle, CURLOPT_XFERINFOFUNCTION, static fn() => (int)$interrupt());
+        }
         curl_setopt($handle, CURLOPT_CONNECTTIMEOUT_MS, min(10000, $remaining));
         curl_setopt($handle, CURLOPT_TIMEOUT_MS, $remaining);
     }

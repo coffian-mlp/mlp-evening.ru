@@ -15,11 +15,13 @@ use Domain\OnlineManager;
 
 
 class LLMManager {
+    private const SPONTANEOUS_TIMEOUT_SEC = 25;
+
     private string $usageTask = 'other';
     private bool $addressedReply = false;
     private ?array $addressedReplyFailure = null;
     private $providers = [];
-    /** MLP-332: цепочка для спонтанных реплик — быстрая модель того же провайдера первой, затем общий фоллбек. */
+    /** Быстрая модель для подстраховки адресных ответов и служебных запросов. */
     private $fastProviders = [];
     private $botUserId;
     private $systemPrompt;
@@ -152,9 +154,7 @@ class LLMManager {
             }
         }
 
-        // MLP-332: быстрая модель для спонтанных реплик (~90% запросов) — у ТОГО ЖЕ провайдера,
-        // что и основная (одно семейство моделей — иначе разнобой в характере ответов).
-        // Пусто = спонтанка ходит по основной цепочке, как раньше. Yandex/GigaChat модель не выбирают.
+        // Быстрая модель использует подключение основного провайдера.
         $fastModel = trim((string)$config->getOption('ai_fast_model', ''));
         $fast = null;
         if ($fastModel !== '' && !empty($this->providers)) {
@@ -327,7 +327,9 @@ class LLMManager {
                 }
             }
         } elseif ($triggerType === 'cron_spontaneous') {
-            if ((new JobQueue())->hasFailedAddressedReply()) return false;
+            $queue = new JobQueue();
+            if ($queue->hasFailedAddressedReply()) return false;
+            $deadline = RequestDeadline::now() + self::SPONTANEOUS_TIMEOUT_SEC;
             // MLP-260: гейт «не говорить с самим собой» — по БД, а не по end($context):
             // проверку по контексту ломал закреп (он подмешивался и в тишине).
             if ($this->chatManager->getLastMessageAuthorId() === $this->botUserId) {
@@ -355,7 +357,11 @@ class LLMManager {
                 'content' => $instruction
             ];
 
-            $response = $this->generateReply($context, '', true);
+            if ($queue->hasPendingAny(JobQueue::ANSWER_TYPES)) return false;
+            $response = $this->generateSpontaneousReply($context, $queue, $deadline);
+            if ($response === null || RequestDeadline::now() >= $deadline || $queue->hasPendingAny(JobQueue::ANSWER_TYPES)) {
+                return false;
+            }
             $targetIds = array_keys(ReactionParser::targets($context));
             $response = $this->applyReplyReaction($response, $context, $targetIds ? (int)end($targetIds) : 0);
             
@@ -731,10 +737,6 @@ class LLMManager {
         return ['question' => $question, 'options' => $options];
     }
 
-    /**
-     * $fast (MLP-332): идти по цепочке быстрой модели (спонтанные реплики); при пустой настройке
-     * ai_fast_model цепочки совпадают. Модель видна в llm_debug_log (колонка model).
-     */
     private function askWithFallback($context, $prompt, string $logKind = 'chat', ?int $deadlineSec = null, bool $fast = false, ?int $timeoutSec = null) {
         if ($logKind === 'chat') $context = MemoryReplyPrompt::apply($context);
         if ($logKind === 'chat' && ($this->memoryVerificationTurn?->collectsEvidence() ?? false)) $this->captureMemoryEvidence($context);
@@ -1179,6 +1181,24 @@ class LLMManager {
         }
         return $this->askWithFallback($context, $prompt, 'chat', null, $fast);
         } finally { UsageMeter::flushDeferred(); }
+    }
+
+    /** Yield the single worker if an addressed job arrives during the HTTP request. */
+    private function generateSpontaneousReply(array $context, JobQueue $queue, float $deadline): ?string {
+        $primary = clone $this;
+        $primary->providers = array_slice($this->providers, 0, 1);
+        $nextCheck = RequestDeadline::now() + 1;
+        $interrupted = false;
+        $interrupt = static function () use ($queue, &$nextCheck, &$interrupted): bool {
+            $now = RequestDeadline::now();
+            if (!$interrupted && $now >= $nextCheck) {
+                $interrupted = $queue->hasPendingAny(JobQueue::ANSWER_TYPES);
+                $nextCheck = $now + 1;
+            }
+            return $interrupted;
+        };
+        $response = RequestDeadline::within($deadline, fn() => $primary->generateReply($context), interrupt: $interrupt);
+        return $interrupted ? null : $response;
     }
 
     /** Only mentions/quotes use the 40-second primary stage and a reserved 15-second fast stage. */

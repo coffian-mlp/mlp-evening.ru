@@ -417,9 +417,8 @@ class JobQueue {
     }
 
     /**
-     * Ждёт ли ответа задача любого из $types (pending или processing), созданная не раньше
-     * $maxAgeSec назад (MLP-355). Окно по возрасту: задача, зависшая в processing после падения
-     * процесса (20.09, фатал на /штош), не глушит спонтанные реплики навсегда.
+     * Любая ожидающая задача или недавно взятая в обработку подавляет спонтанную реплику.
+     * Окно по времени исключает задачи, зависшие после падения воркера.
      */
     public function hasPendingAny(array $types, int $maxAgeSec = 600): bool {
         if (!$types) {
@@ -427,8 +426,8 @@ class JobQueue {
         }
         $in = implode(',', array_fill(0, count($types), '?'));
         $stmt = $this->db->prepare(
-            "SELECT 1 FROM llm_jobs WHERE status IN ('pending','processing') AND type IN ($in)
-               AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND) LIMIT 1"
+            "SELECT 1 FROM llm_jobs WHERE type IN ($in) AND (status='pending' OR
+               (status='processing' AND COALESCE(claimed_at, created_at) > DATE_SUB(NOW(), INTERVAL ? SECOND))) LIMIT 1"
         );
         $params = array_merge(array_values($types), [$maxAgeSec]);
         $stmt->bind_param(str_repeat('s', count($types)) . 'i', ...$params);
