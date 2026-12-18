@@ -1,0 +1,179 @@
+{
+  "start": "2026-12-31T18:45:00",
+  "simulation_breaks": {
+    "festive": [
+      300,
+      300,
+      300,
+      360
+    ],
+    "regular": [
+      300,
+      300,
+      300,
+      300
+    ]
+  },
+  "items": [
+    {
+      "title": "It's a Pony Kind of Christmas",
+      "path": "D:\\downloads\\It's a Pony Kind of Christmas.mp4",
+      "kind": "clip",
+      "seconds": 60,
+      "note": "файл появится позже",
+      "no_break": true
+    },
+    {
+      "title": "Snowdrop",
+      "path": "D:\\downloads\\Snowdrop.mkv",
+      "kind": "episode",
+      "seconds": 840,
+      "note": "файл появится позже",
+      "no_break": true
+    },
+    {
+      "title": "G4 2x11 Hearth's Warming Eve (VHS)",
+      "path": "D:\\downloads\\MLPs2VHS\\MLPs2e11VHS.mp4",
+      "kind": "episode",
+      "seconds": 1320
+    },
+    {
+      "title": "G1 Baby It's Cold Outside (1)",
+      "path": "D:\\downloads\\[M-KV2501] My Little Pony G1 [DVDRemux]\\[M-KV2501] My Little Pony G1 1x41 (45) Baby it's Cold Outside - Part 1.mkv",
+      "kind": "episode",
+      "seconds": 673,
+      "no_break": true
+    },
+    {
+      "title": "G1 Baby It's Cold Outside (2)",
+      "path": "D:\\downloads\\[M-KV2501] My Little Pony G1 [DVDRemux]\\[M-KV2501] My Little Pony G1 1x42 (46) Baby it's Cold Outside - Part 2.mkv",
+      "kind": "episode",
+      "seconds": 620
+    },
+    {
+      "title": "G4 5x20 Hearthbreakers (VHS)",
+      "path": "D:\\downloads\\MLPs5VHS\\20.MLPs5ep20.VHS.mkv",
+      "kind": "episode",
+      "seconds": 1326
+    },
+    {
+      "title": "G3 A Very Minty Christmas",
+      "path": "D:\\downloads\\mlp.a.very.minty.christmas.2005.web-dl.1080p.mkv",
+      "kind": "episode",
+      "seconds": 2644
+    },
+    {
+      "title": "G4 6x08 A Hearth's Warming Tail (VHS)",
+      "path": "D:\\downloads\\MLPs6VHS\\08.MLPs6e08.VHS.mkv",
+      "kind": "episode",
+      "seconds": 1317
+    },
+    {
+      "title": "G5 Winter Wishday",
+      "path": "D:\\downloads\\MLP Make Your Mark 1080p\\mlp.mym.s03e01.Winter Wishday.mkv",
+      "kind": "episode",
+      "seconds": 2717
+    },
+    {
+      "title": "EqG Holidays Unwrapped",
+      "path": "D:\\downloads\\mlp.egs.holidays.unwrapped.2019.hdrip.1080p.mkv",
+      "kind": "episode",
+      "seconds": 2672
+    },
+    {
+      "title": "Tell Your Tale s01e37-40",
+      "path": "D:\\downloads\\MLP Tell Your Tale 1\\mlp.tell.your.tale.s01e37-40.mkv",
+      "kind": "episode",
+      "seconds": 1267,
+      "no_break": true
+    },
+    {
+      "title": "BGE Shorts 1",
+      "path": "D:\\downloads\\MLP BGE Shorts\\mlp.bge.e01.Triple Pony Dare Ya.mkv",
+      "kind": "episode",
+      "seconds": 184,
+      "no_break": true
+    },
+    {
+      "title": "BGE Shorts 2",
+      "path": "D:\\downloads\\MLP BGE Shorts\\mlp.bge.e02.The Great Escape Room.mkv",
+      "kind": "episode",
+      "seconds": 184,
+      "no_break": true
+    },
+    {
+      "title": "BGE Shorts 3",
+      "path": "D:\\downloads\\MLP BGE Shorts\\mlp.bge.e03.Mystery Voice.mkv",
+      "kind": "episode",
+      "seconds": 184,
+      "no_break": true
+    },
+    {
+      "title": "G3.5 Waiting for the Winter Wishes Festival",
+      "path": "D:\\downloads\\MLP G3 ShezzyPaw\\waiting.for.the.winter.wishes.festival.2009.shezzypaw.avi",
+      "kind": "episode",
+      "seconds": 410,
+      "no_break": true,
+      "optional": true
+    },
+    {
+      "title": "Послание Селестии",
+      "path": "D:\\downloads\\Послание Селестии.mp4",
+      "kind": "clip",
+      "seconds": 260,
+      "note": "файл появится позже",
+      "no_break": true,
+      "at": "2026-12-31T23:55:00"
+    },
+    {
+      "title": "Куранты",
+      "path": "D:\\downloads\\Куранты.mp4",
+      "kind": "clip",
+      "seconds": 40,
+      "note": "файл появится позже",
+      "no_break": true,
+      "strike_at": "2027-01-01T00:00:00",
+      "strike_offset": 20
+    },
+    {
+      "title": "Welcome to the Herd",
+      "path": "D:\\downloads\\Welcome to the Herd.mp4",
+      "kind": "clip",
+      "seconds": 169,
+      "note": "файл появится позже",
+      "no_break": true
+    },
+    {
+      "title": "G3.5 Twinkle Wish Adventure",
+      "path": "D:\\downloads\\MLP G3 ShezzyPaw\\twinkle.wish.adventure.2009.shezzypaw.avi",
+      "kind": "episode",
+      "seconds": 2644
+    },
+    {
+      "title": "Клаус",
+      "path": "D:\\downloads\\Клаус.mkv",
+      "kind": "episode",
+      "seconds": 5820,
+      "note": "файл появится позже"
+    },
+    {
+      "title": "G4 8x15 The Hearth's Warming Club",
+      "path": "D:\\downloads\\[M-KV2501] My Little Pony FiM Season 8 [WEB-DL] [1080p]\\[M-KV2501] My Little Pony FiM 8x15 [WEB-DL] [1080p].mkv",
+      "kind": "episode",
+      "seconds": 1325
+    },
+    {
+      "title": "G4 Best Gift Ever",
+      "path": "D:\\downloads\\mlp.best.gift.ever.2018.web-dl.720p.mkv",
+      "kind": "episode",
+      "seconds": 2649
+    },
+    {
+      "title": "Канун далеков",
+      "path": "D:\\downloads\\Канун далеков.mkv",
+      "kind": "episode",
+      "seconds": 3480,
+      "note": "файл появится позже"
+    }
+  ]
+}

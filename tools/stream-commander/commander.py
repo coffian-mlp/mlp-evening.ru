@@ -5,7 +5,8 @@
 Транспорт: Centrifugo websocket (мгновенный push, основной) с фолбэком на
 SSE-поток chat_stream.php (задержка ~2-4 c).
 
-Кино: Media Source "Кино" + счётчик серий в state.json. Когда серия доигрывает
+Режим MPC-HC: программа JSON или playlist.txt, перерывы через Media Source.
+Кино по умолчанию: Media Source "Кино" + счётчик серий в state.json. Когда серия доигрывает
 до конца, демон сам переключает сцену на перерыв и двигает счётчик.
 
 Запуск:
@@ -20,6 +21,7 @@ SSE-поток chat_stream.php (задержка ~2-4 c).
     Лира, включи начало / конец / ютуб -> соответствующие сцены
 """
 
+import argparse
 import glob
 import html
 import json
@@ -37,13 +39,14 @@ import requests
 import obsws_python as obs
 from websocket import create_connection
 
+from media import MPC
+from program import Item, ProgramState, Show, break_deck, load, stamp
+
 SITE_URL = "https://mlp-evening.ru"
 SITE_SSE_URL = SITE_URL + "/chat_stream.php"
 CENTRIFUGO_WS_URL = "wss://mlp-evening.ru/connection/websocket"
 CENTRIFUGO_CHANNEL = "public:chat"
 OWNER_ID = 1  # users.id владельца (coffian)
-
-OBS_HOST = "localhost"
 
 
 def _base_dir() -> Path:
@@ -71,13 +74,6 @@ def _obs_ws_config() -> Path:
 BASE_DIR = _base_dir()
 OBS_WS_CONFIG = _obs_ws_config()
 
-SCENE_START = "Начало"
-SCENE_BREAK = "Перерыв"
-SCENE_MOVIE = "Сцена"
-SCENE_END = "end"
-SCENE_YOUTUBE = "youtube"
-
-MOVIE_SOURCE = "Кино"  # Media Source в сцене SCENE_MOVIE
 # Порядок показа: если есть playlist.txt — берётся он (одна строка = один файл,
 # «#» — комментарий); иначе всё содержимое EPISODES_DIR по алфавиту. Плейлист нужен,
 # когда порядок не совпадает с сортировкой папки — например, чередование двух сериалов.
@@ -85,31 +81,35 @@ PLAYLIST_FILE = BASE_DIR / "playlist.txt"
 STATE_FILE = BASE_DIR / "state.json"
 LOG_FILE = BASE_DIR / "commander.log"
 CONFIG_FILE = BASE_DIR / "config.json"
-BREAK_SOURCE = "Перерыв видео"  # VLC Source в сцене SCENE_BREAK
 DEFAULT_EPISODE_IDX = 5
+director = None
 
-try:
-    _CFG = json.loads(CONFIG_FILE.read_text()) if CONFIG_FILE.exists() else {}
-except Exception:
-    _CFG = {}
 
-# Пути к медиа — из config.json: при переезде на другую машину меняется только он
-# (буквы дисков Windows, другой внешний диск), сам код трогать не нужно.
-EPISODES_DIR = _CFG.get("episodes_dir", "/Volumes/KINGSTON/downloads/Stargate SG-1 S07 DVDrip-AVC (AXN Sci-Fi)")
-BREAK_DIR = _CFG.get("breaks_dir", "/Volumes/KINGSTON/downloads/All Songs Warhammer 40k")
+def configure(cfg):
+    global OBS_HOST
+    global SCENE_START, SCENE_BREAK, SCENE_MOVIE, SCENE_END, SCENE_YOUTUBE
+    global MOVIE_SOURCE, BREAK_SOURCE, EPISODES_DIR, BREAK_DIR
+    OBS_HOST = cfg.get("obs_host", "127.0.0.1")
+    mpc = cfg.get("player") == "mpc"
+    SCENE_START = cfg.get("scene_start", "Начало")
+    SCENE_BREAK = cfg.get("scene_break", "Перерыв")
+    SCENE_MOVIE = cfg.get("scene_movie", "Сцена 1" if mpc else "Сцена")
+    SCENE_END = cfg.get("scene_end", "Конец" if mpc else "end")
+    SCENE_YOUTUBE = cfg.get("scene_youtube", "youtube")
+    MOVIE_SOURCE = cfg.get("movie_source", "Кино")
+    BREAK_SOURCE = cfg.get("break_source", "Перерыв видео")
+    EPISODES_DIR = cfg.get("episodes_dir", "/Volumes/KINGSTON/downloads/Stargate SG-1 S07 DVDrip-AVC (AXN Sci-Fi)")
+    BREAK_DIR = cfg.get("breaks_dir", "/Volumes/KINGSTON/downloads/All Songs Warhammer 40k")
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s",
-    handlers=[logging.FileHandler(LOG_FILE), logging.StreamHandler(sys.stdout)],
-)
+
+configure({})
 log = logging.getLogger("commander")
 for noisy in ("obsws_python", "baseclient", "reqs", "events", "websocket"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 def obs_config():
-    cfg = json.loads(OBS_WS_CONFIG.read_text())
+    cfg = json.loads(OBS_WS_CONFIG.read_text(encoding="utf-8-sig"))
     return cfg.get("server_port", 4455), cfg["server_password"]
 
 
@@ -140,7 +140,7 @@ def episode_list():
     """Порядок показа: playlist.txt (если есть и непуст) либо папка EPISODES_DIR."""
     if PLAYLIST_FILE.exists():
         files = []
-        for line in PLAYLIST_FILE.read_text().splitlines():
+        for line in PLAYLIST_FILE.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
@@ -151,7 +151,7 @@ def episode_list():
         if files:
             return files
         log.warning("Плейлист пуст или все файлы отсутствуют — откат на папку %s", EPISODES_DIR)
-    files = sorted(glob.glob(EPISODES_DIR + "/*.mkv"))
+    files = sorted(glob.glob(glob.escape(EPISODES_DIR) + "/*.mkv"))
     if not files:
         raise RuntimeError(f"в {EPISODES_DIR} не найдено серий")
     return files
@@ -235,7 +235,7 @@ def reshuffle_break_playlist():
     """Свежая тасовка плейлиста перерывов. VLC-shuffle в OBS перемешивает список
     один раз при загрузке настроек, и stop_restart гоняет один и тот же порядок —
     поэтому тасуем сами, а встроенный shuffle держим выключенным."""
-    files = sorted(glob.glob(BREAK_DIR + "/*.mp4"))
+    files = sorted(glob.glob(glob.escape(BREAK_DIR) + "/*.mp4"))
     if not files:
         log.warning("Перерывы: в %s нет mp4 — тасовать нечего", BREAK_DIR)
         return
@@ -255,7 +255,7 @@ def notify_site(event, episode=""):
     перерыва терялось, а сам обработчик события ждал таймаута полминуты.
     Показ от отправки не зависит — теряется в худшем случае только реплика."""
     try:
-        token = json.loads(CONFIG_FILE.read_text()).get("stream_token", "")
+        token = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig")).get("stream_token", "")
     except Exception:
         return  # конфига нет — событие просто не отправляем
     if not token:
@@ -352,7 +352,10 @@ def handle_message(msg):
             log.info("Команда от %s (#%s): %r -> %s",
                      msg.get("username"), msg.get("id"), text, label)
             try:
-                action()
+                if director is not None:
+                    director.command(label)
+                else:
+                    action()
             except Exception as e:
                 log.error("Ошибка исполнения '%s': %s", label, e)
             return
@@ -382,6 +385,9 @@ def on_current_program_scene_changed(data):
     global _last_scene
     new_scene = getattr(data, "scene_name", None)
     prev, _last_scene = _last_scene, new_scene
+    if director is not None:
+        director.wake.set()
+        return
     if prev == SCENE_MOVIE and new_scene != SCENE_MOVIE:
         try:
             obs_client().trigger_media_input_action(
@@ -399,6 +405,10 @@ def on_current_program_scene_changed(data):
 
 def on_media_input_playback_ended(data):
     """Callback obs-websocket: имя функции = имя события."""
+    if director is not None:
+        if getattr(data, "input_name", None) == BREAK_SOURCE:
+            director.wake.set()
+        return
     if getattr(data, "input_name", None) != MOVIE_SOURCE:
         return
     # Замена файла (следующая/предыдущая серия) закрывает старый медиафайл и
@@ -537,7 +547,7 @@ def listen():
             time.sleep(5)
 
 
-if __name__ == "__main__":
+def run_legacy():
     log.info("Stream commander запущен. OWNER_ID=%s", OWNER_ID)
     try:
         obs_client().get_version()
@@ -555,3 +565,429 @@ if __name__ == "__main__":
         log.warning("Стартовая тасовка перерывов не удалась: %s", e)
     threading.Thread(target=obs_events_loop, daemon=True).start()
     listen()
+
+
+def check_after_playback():
+    if sys.platform != "win32":
+        return
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\MPC-HC\MPC-HC\Settings") as key:
+            value, _ = winreg.QueryValueEx(key, "AfterPlayback")
+    except OSError as exc:
+        log.warning("Не удалось проверить AfterPlayback в MPC-HC: %s", exc)
+        return
+    if value != 0:
+        log.warning("MPC-HC AfterPlayback=%s. Выберите «Ничего не делать» (0), "
+                    "иначе демон может пропустить конец серии", value)
+
+
+class Output:
+    """Последовательный доступ к OBS v5 и MPC из команд и автопилота."""
+    def __init__(self, cfg):
+        self.mpc = MPC(cfg.get("mpc_url", "http://127.0.0.1:13579"))
+        self.client = None
+        self.cursor = 0
+
+    @property
+    def obs(self):
+        if self.client is None:
+            self.client = obs_client()
+        return self.client
+
+    def scene(self, name):
+        self.obs.set_current_program_scene(name)
+
+    def visible(self, item):
+        scene = SCENE_MOVIE if item.kind == "episode" else SCENE_BREAK
+        return self.obs.get_current_program_scene().current_program_scene_name == scene
+
+    def action(self, name):
+        self.obs.trigger_media_input_action(BREAK_SOURCE, "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_" + name)
+
+    def inspect_current(self, item):
+        """Опрос при восстановлении не меняет сцену и не запускает воспроизведение."""
+        if item.kind == "episode":
+            status = self.mpc.status()
+            if status.matches(item.path) and status.state in (1, 2) and status.duration > 0:
+                return max(0, status.duration - status.position) / 1000
+        else:
+            settings = self.obs.get_input_settings(BREAK_SOURCE).input_settings
+            status = self.obs.get_media_input_status(BREAK_SOURCE)
+            if (settings.get("local_file") == item.path and
+                    status.media_state in ("OBS_MEDIA_STATE_PLAYING", "OBS_MEDIA_STATE_PAUSED",
+                                           "OBS_MEDIA_STATE_ENDED")):
+                return max(0, item.seconds - (getattr(status, "media_cursor", 0) or 0) / 1000)
+        return None
+
+    def resume_paused(self, item):
+        if item.kind == "episode":
+            status = self.mpc.status()
+            if status.matches(item.path) and status.state == 1 and not status.ended:
+                self.mpc.play()
+        elif self.obs.get_media_input_status(BREAK_SOURCE).media_state == "OBS_MEDIA_STATE_PAUSED":
+            self.action("PLAY")
+
+    def start(self, item, resume=False):
+        if item.kind == "episode":
+            self.scene(SCENE_MOVIE)
+            if resume and self.mpc.status().matches(item.path):
+                self.mpc.play()
+            else:
+                self.mpc.open(item.path)
+        else:
+            self.obs.set_input_settings(BREAK_SOURCE, {
+                "local_file": item.path, "is_local_file": True, "looping": False,
+                "restart_on_activate": False, "close_when_inactive": False,
+                "clear_on_media_end": False,
+            }, True)
+            self.scene(SCENE_BREAK)
+            self.action("RESTART")
+            if resume and self.cursor:
+                self.obs.set_media_input_cursor(BREAK_SOURCE, self.cursor)
+
+    def pause(self, item):
+        if item.kind == "episode":
+            self.mpc.pause()
+        elif item.kind != "wait":
+            self.action("PAUSE")
+            if item.kind == "clip":
+                self.cursor = self.obs.get_media_input_status(BREAK_SOURCE).media_cursor
+
+    def ended(self, item):
+        if item.kind == "episode":
+            status = self.mpc.status()
+            if not status.matches(item.path):
+                raise RuntimeError("В MPC-HC открыт другой файл")
+            return status.ended
+        # Смена local_file тоже генерирует Ended. Подтверждаем его по новому источнику.
+        state = self.obs.get_media_input_status(BREAK_SOURCE).media_state
+        if state == "OBS_MEDIA_STATE_ERROR":
+            raise RuntimeError(f"OBS не открыл {item.path}")
+        return state == "OBS_MEDIA_STATE_ENDED"
+
+
+class Director:
+    def __init__(self, show, start, output, regular=False, notify=None, state_file=None):
+        self.notify = notify if notify is not None else notify_site
+        self.show, self.start, self.output = show, start, output
+        self.regular = regular
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.active = True
+        self.current = self.held = None
+        self.manual = None
+        self.started = self.remaining = 0
+        self.retry_save = False
+        self.state = ProgramState(state_file, start, show) if state_file else None
+        self.uncertain = False
+
+    def _save(self):
+        if not self.state:
+            return
+        item = self.current
+        if not item:
+            phase = "done" if self.show.index == len(self.show.items) else "start"
+        elif item.kind == "break":
+            phase = "break"
+        elif self.show.midnight(self.show.index if item.kind == "wait" else self.show.index - 1):
+            phase = "midnight"
+        else:
+            phase = "element"
+        queue = self.manual if self.manual is not None else self.show.queue
+        break_seconds = item.seconds + sum(i.seconds for i in queue) if phase == "break" else 0
+        self.retry_save = True
+        self.state.save(self.show, phase=phase, active=self.active, start=self.start,
+                        break_seconds=break_seconds,
+                        current=item.kind if item else None,
+                        clip=item.path if item and item.kind == "break" else None,
+                        until=item.at if item and item.kind == "wait" else None,
+                        manual=None if self.manual is None else [i.path for i in self.manual],
+                        held=bool(self.held), remaining=self.remaining, cursor=self.output.cursor)
+        self.retry_save = False
+
+    def boot(self, now):
+        if not self.state.file.exists():
+            self.output.scene(SCENE_START)
+            self._save()
+            log.info("Начало программы в %s МСК", stamp(self.start))
+            return
+        data = self.state.restore(self.show)
+        self.current, self.manual = data["item"], data["manual"]
+        self.active, self.start = data["active"], data["start"]
+        self.held = self.show.items[self.show.index - 1] if data["held"] else None
+        self.remaining, self.started = data["remaining"], now
+        self.output.cursor = data["cursor"]
+        log.info("Восстановление программы: %s, следующий индекс %d", data["phase"], self.show.index)
+        if self.current is None or self.current.kind == "wait":
+            return
+        try:
+            left = self.output.inspect_current(self.current)
+            if left is not None:
+                if self.current.kind != "break":
+                    self.remaining = left
+                return
+        except Exception as exc:
+            self.output.client = None
+            log.warning("Ошибка проверки воспроизведения: %s", exc)
+        self.active = False
+        self.uncertain = True
+        log.warning("Текущий файл не подтверждён. Ожидание команды «включи кино»")
+
+    def _pause(self, now):
+        self.output.pause(self.current)
+        if self.current.kind in ("episode", "clip"):
+            self.remaining = max(0, self.remaining - (now - self.started))
+        self.active = False
+
+    def _play(self, item, now, resume=False):
+        self.current = item
+        self.active = False
+        if item is None:
+            self.output.scene(SCENE_END)
+            self._save()
+            log.info("Программа закончилась")
+            return
+        if item.kind != "wait":
+            if item.kind != "break" and not resume:
+                self.remaining = item.seconds
+            self.started = now
+            self.output.start(item, resume)
+        log.info("%s: %s", item.kind, item.title)
+        if self.regular and item.kind == "episode":
+            save_state({"episode_idx": self.show.index - 1, "pending": False})
+        self.active = True
+        self._save()
+
+    def _advance(self, now):
+        prev = self.current
+        if self.manual is not None:
+            # После простоя пересчитываем доступное время до запуска каждого ролика.
+            budget = self.show.deadline() - now
+            if self.held:
+                budget -= self.remaining
+                if budget < 0:
+                    log.warning("Ручной перерыв завершён у якоря, возврат к серии пропущен")
+                    self.held = None
+            if self.manual and self.manual[0].seconds <= budget:
+                self._play(self.show.deck.take(self.manual), now)
+                return
+            self.manual = None
+            if now < self.start:
+                self.current = None
+                self.output.scene(SCENE_START)
+                self._save()
+                return
+            if self.held:
+                item, self.held = self.held, None
+                self._play(item, now, resume=True)
+                return
+        item = self.show.next(now)
+        if self.regular and prev and prev.kind == "episode":
+            save_state({"episode_idx": self.show.index, "pending": True})
+        self._play(item, now)
+        if prev and prev.kind == "episode" and item and item.kind == "break":
+            self.notify("episode_ended", prev.title)
+
+    def tick(self, now):
+        if self.retry_save:
+            try:
+                self._save()
+            except OSError as exc:
+                log.error("Не удаётся сохранить позицию программы: %s", exc)
+        if not self.active or (now < self.start and self.manual is None):
+            return
+        item = self.current
+        if item:
+            if item.kind == "wait":
+                if now < item.at:
+                    return
+            elif not self.output.visible(item):
+                self._pause(now)
+                self._save()
+                log.info("Ручная смена сцены, программа приостановлена")
+                return
+            elif not self.output.ended(item):
+                # После паузы в речи OBS может не прислать Ended до запуска курантов.
+                if not (item.kind == "clip" and self.show.index < len(self.show.items)
+                        and self.show.items[self.show.index].strike and now >= self.show.deadline()):
+                    return
+                log.warning("Наступило время курантов, завершение речи")
+        self._advance(now)
+
+    def command(self, label):
+        with self.lock:
+            self._command(label, time.time())
+            self.wake.set()
+
+    def _command(self, label, now):
+        item = self.current
+        if label in ("начало", "конец", "ютуб"):
+            if self.active and item:
+                self._pause(now)
+            self.active = label == "начало" and item is None and now < self.start
+            self.output.scene({"начало": SCENE_START, "конец": SCENE_END, "ютуб": SCENE_YOUTUBE}[label])
+            self._save()
+            return
+        if self.uncertain:
+            if label != "кино":
+                log.warning("Для восстановления нужна команда «включи кино»")
+                return
+            self.uncertain = False
+            self.current = self.manual = self.held = None
+            self.show.seek(self.show.index)
+            self._advance(now)
+            return
+        if label == "перерыв":
+            if item and item.kind == "break" and self.active:
+                return
+            remaining = 0
+            if item and item.kind in ("episode", "clip"):
+                remaining = max(0, self.remaining - (now - self.started)) if self.active else self.remaining
+            clips = self.show.manual_break(now, remaining)
+            if not clips:
+                log.warning("Не помещается ручной перерыв 3–7 мин")
+                return
+            if item and item.kind in ("episode", "clip"):
+                if self.active:
+                    self._pause(now)
+                self.held = item
+            self.show.queue.clear()
+            self.manual = clips
+            self._advance(now)
+            return
+        playing = self.held or item
+        in_program = playing and playing.kind in ("episode", "clip")
+        if label == "кино" and in_program and (not self.active or self.held):
+            # После остановки владельцем старый курсор курантов больше не синхронен.
+            if playing.strike or now >= self.show.deadline():
+                if self.active and item:
+                    self._pause(now)
+                self.current = self.held = self.manual = None
+                self.show.seek(self.show.index)
+                self._advance(now)
+                return
+        if label == "кино" and in_program and self.active and not self.held:
+            self.output.resume_paused(item)
+            return
+        if self.active and item:
+            self._pause(now)
+        self.manual = self.held = None
+        self.start = min(now, self.start)
+        if label == "кино" and in_program:
+            self._play(playing, now, resume=True)
+            return
+        # Индекс уже указывает на следующий элемент, включая автоматический перерыв.
+        index = self.show.index
+        if label == "предыдущая серия":
+            index -= 2 if in_program else 1
+        self.show.seek(min(index, len(self.show.items) - 1))
+        self.current = None
+        self._advance(now)
+
+    def run(self):
+        while True:
+            delay = 0.2
+            with self.lock:
+                try:
+                    self.tick(time.time())
+                except Exception as exc:
+                    self.output.client = None
+                    log.warning("Автопилот: %s", exc)
+                    delay = 1
+                if delay < 1 and self.active and self.current and self.current.kind == "wait":
+                    delay = min(delay, max(0, self.current.at - time.time()))
+            self.wake.wait(delay)
+            self.wake.clear()
+
+
+class VirtualOutput:
+    """OBS и MPC без сети. Виртуальные часы переходят прямо к событию EOF."""
+    def scene(self, name):
+        self.current_scene = name
+
+    def start(self, item, resume=False):
+        self.scene(SCENE_MOVIE if item.kind == "episode" else SCENE_BREAK)
+        self.end = self.now + item.seconds
+
+    def visible(self, item):
+        return self.current_scene == (SCENE_MOVIE if item.kind == "episode" else SCENE_BREAK)
+
+    def ended(self, item):
+        return self.now >= self.end
+
+
+def simulate(show, start):
+    output = VirtualOutput()
+    output.now = start
+    player = Director(show, start, output, notify=lambda *_: None)
+    while player.active:
+        player.tick(output.now)
+        item = player.current
+        if item is None:
+            break
+        yield output.now, item
+        output.now = item.at if item.kind == "wait" else output.end
+
+
+def main():
+    global director
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reset-program", action="store_true", help="Сбросить позицию программы и выйти")
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--simulate", action="store_true")
+    parser.add_argument("--program", type=Path, help="JSON программы вместо обычного плейлиста")
+    args = parser.parse_args()
+    state_file = BASE_DIR / "program-state.json"
+    if args.reset_program:
+        state_file.unlink(missing_ok=True)
+        print("Позиция программы сброшена")
+        return
+    cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig")) if CONFIG_FILE.exists() else {}
+    configure(cfg)
+    if cfg.get("player", "obs") not in ("mpc", "obs"):
+        raise ValueError("player должен быть obs или mpc")
+    file = args.program or (BASE_DIR / cfg["program"] if cfg.get("program") else None)
+    if args.check or args.simulate:
+        start, show = load(file or BASE_DIR / "program.json", cfg, fake=args.simulate)
+        print("МСК       Длит.   Источник  Название")
+        for now, item in simulate(show, start):
+            minutes, seconds = divmod(round(item.seconds), 60)
+            marker = " [якорь]" if item.at is not None and item.kind != "wait" else ""
+            print(f"{stamp(now)}  {minutes:02}:{seconds:02}   {item.kind:8}  {item.title}{marker}")
+            if args.check and item.path:
+                print(" " * 27 + item.path)
+        print(stamp(now + item.seconds), " Конец")
+        return
+    BASE_DIR.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.FileHandler(LOG_FILE, encoding="utf-8"), logging.StreamHandler(sys.stdout)])
+    if cfg.get("player") != "mpc":
+        if file:
+            raise ValueError("Для программы необходим player=mpc")
+        return run_legacy()
+
+    check_after_playback()
+    output = Output(cfg)
+    if file:
+        start, show = load(file, cfg)
+        director = Director(show, start, output, state_file=state_file)
+        director.boot(time.time())
+    else:
+        show = Show([Item(path, episode_name(path), "episode", 0) for path in episode_list()],
+                    break_deck(BREAK_DIR))
+        index = load_state()["episode_idx"] if STATE_FILE.exists() else 0
+        show.seek(min(index, len(show.items) - 1))
+        director = Director(show, 0, output, regular=True)
+        director.active = False
+    threading.Thread(target=obs_events_loop, daemon=True).start()
+    threading.Thread(target=director.run, daemon=True).start()
+    listen()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError) as error:
+        sys.exit(str(error))
