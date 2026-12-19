@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const labels = { stale: 'устарело', low_votes: 'мало оценок', unknown: 'данные отсутствуют' };
+    const labels = { stale: 'устарело', low_votes: 'мало оценок', unrated: 'нет оценки', unknown: 'данные отсутствуют' };
     function element(tag, text, attrs = {}) {
         const node = document.createElement(tag);
         if (text !== null) node.textContent = String(text);

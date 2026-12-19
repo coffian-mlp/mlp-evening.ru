@@ -35,7 +35,7 @@ foreach(['histogram','votes','source_url','retrieved_at','scope','provenance','r
  try{EpisodeRatingSnapshot::validate($bad,$catalog,$mapping,$now);verifyRating(false,'reject invalid '.$field);}catch(Core\UserError $error){verifyRating(true,'reject invalid '.$field);}
 }
 $stale=$input;$stale['records'][0]['source_asof']='2026-01-01T00:00:00Z';
-verifyRating(EpisodeRatingSnapshot::validate($stale,$catalog,$mapping,$now)['coverage']['eligible_rating']===0,'known stale publication cannot be refreshed by observation date');
+verifyRating(EpisodeRatingSnapshot::validate($stale,$catalog,$mapping,$now)['coverage']['eligible_rating']===1,'archived source dates remain eligible');
 $unknown=$input;$unknown['records'][0]['histogram']=null;
 verifyRating(EpisodeRatingSnapshot::validate($unknown,$catalog,$mapping,$now)['records'][0]['sd']===null,'absent histogram remains unknown');
 $rejectSlice=static function($data,$map,$label)use($catalog,$now){try{EpisodeRatingSnapshot::validate($data,$catalog,$map,$now);verifyRating(false,$label);}catch(Core\UserError $error){verifyRating(true,$label);}};
@@ -49,7 +49,7 @@ verifyRating(EpisodeRatingSnapshot::validate($low,$catalog,$mapping,$now)['cover
 $boundary=$input;$boundary['records'][0]['retrieved_at']=gmdate('Y-m-d\TH:i:s\Z',$now-EpisodeRatingSnapshot::FRESH_SECONDS);
 verifyRating(EpisodeRatingSnapshot::validate($boundary,$catalog,$mapping,$now)['coverage']['eligible_rating']===1,'45-day observed boundary remains eligible');
 $boundary['records'][0]['retrieved_at']=gmdate('Y-m-d\TH:i:s\Z',$now-EpisodeRatingSnapshot::FRESH_SECONDS-1);
-verifyRating(EpisodeRatingSnapshot::validate($boundary,$catalog,$mapping,$now)['coverage']['eligible_rating']===0,'45-days plus one second is stale');
+verifyRating(EpisodeRatingSnapshot::validate($boundary,$catalog,$mapping,$now)['coverage']['eligible_rating']===1,'45-days plus one second is still searchable');
 $specialCatalog=[['ID'=>77,'TITLE'=>'My Little Pony: The Movie (2017)','TWOPART_ID'=>null,'LENGTH'=>2]];
 $specialFp=EpisodeRatingSnapshot::catalogFingerprint($specialCatalog);$specialMap=$mapping;$specialMap['catalog_fingerprint']=$specialFp;$specialMap['records'][0]=array_replace($specialMap['records'][0],['episode_id'=>77,'kind'=>'special','season'=>null,'episode'=>null]);
 $special=$input;$special['catalog_fingerprint']=$specialFp;$special['scope']['ids']=[77];$special['records'][0]['episode_id']=77;

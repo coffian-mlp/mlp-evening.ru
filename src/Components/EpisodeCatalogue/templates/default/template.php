@@ -16,7 +16,7 @@ if ($quotaValid) {
 }
 $exhausted = $quotaValid && $quota['remaining'] === 0;
 
-$states = ['stale' => 'устарело', 'low_votes' => 'мало оценок', 'unknown' => 'данные отсутствуют'];
+$states = ['stale' => 'устарело', 'low_votes' => 'мало оценок', 'unrated' => 'нет оценки', 'unknown' => 'данные отсутствуют'];
 ?>
 <section class="episode-catalogue" aria-label="Каталог эпизодов">
     <h<?= $admin ? '3' : '1' ?>><?= $admin ? 'Полный список эпизодов' : 'Эпизоды' ?></h<?= $admin ? '3' : '1' ?>>

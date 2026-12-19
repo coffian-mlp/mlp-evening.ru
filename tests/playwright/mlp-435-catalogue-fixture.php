@@ -11,7 +11,7 @@ if($mode==='setup') {
     $entries=json_decode(file_get_contents(dirname(__DIR__,2).'/resources/catalogue/equestria-girls.json'),true)['entries'];
     $m=new Domain\EpisodeRatingManager();$dry=$m->extendCatalogue($entries);$m->extendCatalogue($entries,true,$dry['expected_catalog'],$dry['expected_batch']);
     $state['ids']=[];
-    foreach($entries as $entry){$q=$db->prepare('SELECT ID FROM episode_list WHERE IMDB_ID=?');$id=$entry['observation']['imdb_id'];$q->bind_param('s',$id);$q->execute();$state['ids'][$id]=(int)$q->get_result()->fetch_assoc()['ID'];}
+    foreach($entries as $entry){$q=$db->prepare('SELECT ID FROM episode_list WHERE TITLE=?');$id=$entry['observation']['imdb_id']??'unrated';$q->bind_param('s',$entry['title']);$q->execute();$state['ids'][$id]=(int)$q->get_result()->fetch_assoc()['ID'];}
     file_put_contents($path,json_encode($state,JSON_THROW_ON_ERROR));echo "Fixture ready\n";
 } elseif($mode==='cleanup') {
     $state=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);extensionRestore($db,$state);unlink($path);echo "Fixture removed\n";

@@ -113,12 +113,16 @@ test('MLP-366 population SD differs from explicit love/hate; repeated refine and
   expect(inspect(f).events).toBe(0); expect(inspect(f).wishes).toBe(0);
 });
 
-test('MLP-366 stale observations yield clarification, never a fabricated or zero-valued winner', async ({ page, browserName }) => {
+test('MLP-366 archived observations yield a dated winner', async ({ page, browserName }) => {
   const f = await actor(page, `${browserName}_local_stale`); cli('stale', f.key);
   await send(page, '!хочу лучший эпизод по IMDb'); noRatingWeb(worker(f, 'best'));
-  const state = inspect(f); const row = state.interactions.findLast(r => r.state === 'clarifying');
-  expect(row).toBeTruthy(); expect(candidateIds(row)).toEqual([]); expect(state.events).toBe(0);
-  await refresh(page, row); await expect(page.locator(`.chat-message[data-id="${row.messageId}"]`)).toContainText('IMDb');
+  const row = pending(f);
+  expect(candidateIds(row)).toEqual([f.bestId]);
+  const date = row.handlerContext.resolution_snapshot.candidates[0].rating.retrieved_at.slice(0, 10).split('-').reverse().join('.');
+  await refresh(page, row);
+  const reply = page.locator(`.chat-message[data-id="${row.messageId}"]`);
+  await expect(reply).toContainText('IMDb');
+  await expect(reply).toContainText(date);
   await widget(page, row).getByRole('button', { name: 'Передумал', exact: true }).click();
   expect(inspect(f).wishes).toBe(0); expect(inspect(f).events).toBe(0);
 });

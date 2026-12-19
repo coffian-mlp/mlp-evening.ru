@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "removed": [
+    {
+      "id": 229,
+      "title": "My Little Pony: Equestria Girls - Dance Magic",
+      "runtime_minutes": 22,
+      "observation": {
+        "imdb_id": "tt6813786",
+        "rating": 7.4,
+        "votes": 192,
+        "histogram": [
+          61,
+          20,
+          0,
+          2,
+          10,
+          13,
+          22,
+          27,
+          15,
+          22
+        ],
+        "retrieved_at": "2026-10-24T17:54:12Z",
+        "source_asof": null,
+        "source_url": "https://www.imdb.com/title/tt6813786/ratings/",
+        "vote_scope": "all_countries",
+        "provenance": {
+          "channel": "ordinary_browser_dom",
+          "capture_hash": "d493a394e39dfcae69aca0683c9ee9cf699dbb5e1af2ecc495109d290556bece"
+        }
+      }
+    },
+    {
+      "id": 230,
+      "title": "My Little Pony: Equestria Girls - Movie Magic",
+      "runtime_minutes": 22,
+      "observation": {
+        "imdb_id": "tt6845656",
+        "rating": 6.7,
+        "votes": 183,
+        "histogram": [
+          59,
+          23,
+          4,
+          7,
+          8,
+          10,
+          29,
+          21,
+          6,
+          16
+        ],
+        "retrieved_at": "2026-10-24T17:54:14Z",
+        "source_asof": null,
+        "source_url": "https://www.imdb.com/title/tt6845656/ratings/",
+        "vote_scope": "all_countries",
+        "provenance": {
+          "channel": "ordinary_browser_dom",
+          "capture_hash": "d493a394e39dfcae69aca0683c9ee9cf699dbb5e1af2ecc495109d290556bece"
+        }
+      }
+    },
+    {
+      "id": 231,
+      "title": "My Little Pony: Equestria Girls - Mirror Magic",
+      "runtime_minutes": 22,
+      "observation": {
+        "imdb_id": "tt6845660",
+        "rating": 7.5,
+        "votes": 195,
+        "histogram": [
+          63,
+          21,
+          2,
+          4,
+          5,
+          7,
+          22,
+          35,
+          11,
+          25
+        ],
+        "retrieved_at": "2026-10-24T17:54:15Z",
+        "source_asof": null,
+        "source_url": "https://www.imdb.com/title/tt6845660/ratings/",
+        "vote_scope": "all_countries",
+        "provenance": {
+          "channel": "ordinary_browser_dom",
+          "capture_hash": "d493a394e39dfcae69aca0683c9ee9cf699dbb5e1af2ecc495109d290556bece"
+        }
+      }
+    }
+  ],
+  "added": [
+    {
+      "id": 238,
+      "title": "My Little Pony: Equestria Girls - Magical Movie Night",
+      "runtime_minutes": 66,
+      "observation": null
+    }
+  ]
+}

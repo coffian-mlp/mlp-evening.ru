@@ -122,9 +122,16 @@ $invalidLocal=$localResolver->resolve('рейтинговый запрос',$cat
 expect(empty($invalidLocal['resolution_snapshot']['intent'])&&count($llm->calls)===1,'oversized malformed v2 intent cannot inject arbitrary formatter metric');
 $nativeSd=$localCandidate;$nativeSd['title']="A Hearth's Warming Tail";$nativeSd['rating']['value']=3.497331324;$nativeSd['rating']['published_rating']=8.2;$nativeSd['rating']['votes']=752;
 $nativeSdOutcome=['status'=>'rejected','code'=>'confirmation_required','facts'=>['rating_intent'=>$localIntent,'candidates'=>[$nativeSd],'action'=>'wish']];
-$capturedSd="@sol_daybreaker, нашла по твоему запросу: самый спорный эпизод по разбросу оценок — это \"A Hearth's Warming Tail\" (6 сезон, 8 эпизод). По проверенному локальному снимку IMDb у него стандартное отклонение 3.497 — первое место по поляризации, при 752 голосах и опубликованной оценке 8.2. То есть мнения зрителей прямо-таки разошлись как сани на Хартсварминг! Хочешь добавить его в пожелания — жми кнопку выбора, я за тебя решать не буду :)";
+$capturedSd="@sol_daybreaker, нашла по твоему запросу: самый спорный эпизод по разбросу оценок — это \"A Hearth's Warming Tail\" (6 сезон, 8 эпизод). По проверенному локальному снимку IMDb на 07.10.2026 у него стандартное отклонение 3.497 — первое место по поляризации, при 752 голосах и опубликованной оценке 8.2. То есть мнения зрителей прямо-таки разошлись как сани на Хартсварминг! Хочешь добавить его в пожелания — жми кнопку выбора, я за тебя решать не буду :)";
 expect(!LLM\PlaylistCommand::replyIsValid($capturedSd,$nativeSdOutcome,''),'captured native SD reply cannot call dispersion rank polarization');
-$naturalSd="По IMDb у \"A Hearth's Warming Tail\" самый большой разброс оценок: стандартное отклонение 3.497, средняя оценка 8.2. Выбери кнопкой, если подходит.";
+$naturalSd="По данным IMDb на 07.10.2026 у \"A Hearth's Warming Tail\" самый большой разброс оценок: стандартное отклонение 3.497, средняя оценка 8.2. Выбери кнопкой, если подходит.";
+expect($localOut['resolution_snapshot']['candidates'][0]['rating']['retrieved_at']==='2026-10-07 00:00:00','resolver keeps IMDb date');
+$llm->live=str_replace(' на 07.10.2026','',$naturalSd);
+expect(!LLM\PlaylistCommand::replyIsValid($llm->live,$nativeSdOutcome,''),'undated rating cannot be published');
+expect(str_contains($command->replyText($nativeSdOutcome,time()+20),'07.10.2026'),'fallback includes observation date');
+$published=$nativeSdOutcome;
+$published['facts']['candidates'][0]['rating']['source_asof']='2026-09-29 00:00:00';
+expect(!LLM\PlaylistCommand::replyIsValid($naturalSd,$published,'') && LLM\PlaylistCommand::replyIsValid(str_replace('07.10.2026','29.09.2026',$naturalSd),$published,''),'known source date takes precedence over observation date');
 $llm->live=$naturalSd;$nativeReply=$command->replyText($nativeSdOutcome,time()+20);
 expect($nativeReply===$naturalSd,'native SD explanation and independently published8.2 remain freely worded');
 expect(str_contains($llm->liveRequest[4],'по разбросу всех оценок 1–10')&&str_contains($llm->liveRequest[4],'не является индексом поляризации')&&str_contains($llm->liveRequest[4],'только по разбросу'),'actual SD formatter trusted task distinguishes selected dispersion from tail metric despite polarized enum');

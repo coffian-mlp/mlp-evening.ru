@@ -362,7 +362,7 @@ namespace {
             $ratingCatalog=$db->query('SELECT ID,TITLE,TWOPART_ID,LENGTH FROM episode_list ORDER BY ID')->fetch_all(MYSQLI_ASSOC);
             $ratingFingerprint=Domain\EpisodeRatingSnapshot::catalogFingerprint($ratingCatalog);
             $ratingMapping=['schema_version'=>1,'source'=>'imdb','parent_series'=>'tt1751105','catalog_fingerprint'=>$ratingFingerprint,'records'=>[['episode_id'=>$ratingId,'imdb_id'=>$ratingImdb,'kind'=>'episode','season'=>91,'episode'=>25,'identity_url'=>'https://www.imdb.com/title/'.$ratingImdb.'/']]];
-            $ratingImport=['schema_version'=>1,'source'=>'imdb','parent_series'=>'tt1751105','catalog_fingerprint'=>$ratingFingerprint,'scope'=>['kind'=>'explicit_ids','ids'=>[$ratingId],'coverage'=>'complete'],'records'=>[['episode_id'=>$ratingId,'imdb_id'=>$ratingImdb,'rating'=>9.5,'votes'=>100,'histogram'=>[0,0,0,0,0,0,0,0,50,50],'retrieved_at'=>gmdate('Y-m-d\TH:i:s\Z'),'source_asof'=>null,'source_url'=>'https://www.imdb.com/title/'.$ratingImdb.'/ratings/','vote_scope'=>'all_countries','provenance'=>['channel'=>'ordinary_browser_dom']]]];
+            $ratingImport=['schema_version'=>1,'source'=>'imdb','parent_series'=>'tt1751105','catalog_fingerprint'=>$ratingFingerprint,'scope'=>['kind'=>'explicit_ids','ids'=>[$ratingId],'coverage'=>'complete'],'records'=>[['episode_id'=>$ratingId,'imdb_id'=>$ratingImdb,'rating'=>9.5,'votes'=>100,'histogram'=>[0,0,0,0,0,0,0,0,50,50],'retrieved_at'=>gmdate('Y-m-d\TH:i:s\Z',time()-60*86400),'source_asof'=>null,'source_url'=>'https://www.imdb.com/title/'.$ratingImdb.'/ratings/','vote_scope'=>'all_countries','provenance'=>['channel'=>'ordinary_browser_dom']]]];
             $ratingOwner=new Domain\EpisodeRatingManager();
             $previousRatingHeader=$config->getOptionDetails(Domain\EpisodeRatingManager::HEADER_KEY);
             $previousRatingHash=$previousRatingHeader?json_decode($previousRatingHeader['value'],true)['batch_hash']:null;
@@ -373,10 +373,11 @@ namespace {
             $rated=(new LLM\EpisodeResolver($manager))->resolve('самый лучший по рейтингу из S91E25',$ratingCatalog,time()+55,false);
             $ratingCalls=array_slice($GLOBALS['playlist_scoped_payloads'],$beforeRating);
             check($rated['status']==='found'&&$rated['candidates'][0]['rating']['value']===9.5&&$rated['candidates'][0]['episode_id']===$ratingId,'actual scoped normalizer and local owner select validated snapshot score');
-            check(count($ratingCalls)===1&&!isset($ratingCalls[0]['plugins']),'fresh local rating uses fast normalizer and zero WEB transports');
-            $GLOBALS['playlist_scoped_text']='IMDb: средняя оценка 9.5. Выбери вариант кнопкой.';
+            check(count($ratingCalls)===1&&!isset($ratingCalls[0]['plugins']),'archived local rating uses fast normalizer and zero WEB transports');
+            $ratingDate=gmdate('d.m.Y',strtotime($ratingImport['records'][0]['retrieved_at']));
+            $GLOBALS['playlist_scoped_text']="По данным IMDb на $ratingDate средняя оценка 9.5. Выбери вариант кнопкой.";
             $ratingReply=$command->replyText(['status'=>'rejected','code'=>'confirmation_required','facts'=>['candidates'=>$rated['candidates'],'rating_intent'=>$ratingIntent,'action'=>'wish']],time()+20,['actor_id'=>$actor,'data'=>['original_query'=>'самый лучший']]);
-            check(str_contains($ratingReply,'средняя оценка 9.5')&&str_starts_with($ratingReply,$manager->actionRecipientPrefix($actor)),'actual live formatter retains local rating value and trusted recipient');
+            check(str_contains($ratingReply,$GLOBALS['playlist_scoped_text'])&&str_starts_with($ratingReply,$manager->actionRecipientPrefix($actor)),'actual live formatter retains local rating value and trusted recipient');
             $ratingPayload=end($GLOBALS['playlist_scoped_payloads']);
             check(!isset($ratingPayload['plugins'])&&str_contains(json_encode($ratingPayload),'OWN_ACTION_CANARY')&&!str_contains(json_encode($ratingPayload),'FOREIGN_ACTION_CANARY'),'rating live context uses owner memory without foreign dossiers or WEB');
             $config->setOption('ai_live_confirm', '0');

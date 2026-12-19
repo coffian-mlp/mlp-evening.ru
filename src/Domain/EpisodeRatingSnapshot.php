@@ -46,7 +46,8 @@ final class EpisodeRatingSnapshot
         $mapping = self::mapping($approvedMapping, $catalog, $fingerprint);
         self::require(is_array($input['scope'] ?? null), 'invalid_import_scope');
         $scope = self::scope($input['scope'], $catalog);
-        self::require(is_array($input['records'] ?? null) && array_is_list($input['records']) && count($input['records']) === count($scope['ids']), 'incomplete_snapshot_scope');
+        self::require(is_array($input['records'] ?? null) && array_is_list($input['records']) && count($input['records']) === count($scope['ids']) - count($scope['unrated_ids']??[]), 'incomplete_snapshot_scope');
+        foreach ($scope['unrated_ids']??[] as $id) self::require(!isset($mapping[$id]), 'unrated_identity_conflict');
         $records = []; $seen = [];
         foreach ($input['records'] as $record) {
             self::require(is_array($record), 'invalid_snapshot_record');
@@ -72,7 +73,7 @@ final class EpisodeRatingSnapshot
 
     private static function scope(array $scope, array $catalog): array
     {
-        self::keys($scope, ['kind','ids','coverage']);
+        self::keys($scope, ['kind','ids','coverage','unrated_ids']);
         self::require(in_array($scope['kind'] ?? '', ['catalogue','explicit_ids'], true) && ($scope['coverage'] ?? '') === 'complete', 'invalid_import_scope');
         $ids = $scope['ids'] ?? null;
         self::require(is_array($ids) && array_is_list($ids) && count($ids) > 0 && count($ids) <= 256, 'invalid_import_ids');
@@ -80,7 +81,17 @@ final class EpisodeRatingSnapshot
         foreach ($ids as $id) self::require(is_int($id) && in_array($id, $catalogIds, true), 'unknown_scope_id');
         sort($ids); self::require(count(array_unique($ids)) === count($ids), 'duplicate_scope_id');
         if ($scope['kind'] === 'catalogue') self::require($ids === $catalogIds, 'incomplete_catalogue_scope');
-        return ['kind'=>$scope['kind'],'ids'=>$ids,'coverage'=>'complete'];
+        $normalized=['kind'=>$scope['kind'],'ids'=>$ids,'coverage'=>'complete'];
+        // Keep the canonical representation of all historical, fully rated batches.
+        if (array_key_exists('unrated_ids',$scope)) {
+            $unrated=$scope['unrated_ids'];
+            self::require(is_array($unrated) && array_is_list($unrated) && count($unrated)<count($ids), 'invalid_unrated_ids');
+            foreach ($unrated as $id) self::require(is_int($id) && in_array($id,$ids,true), 'invalid_unrated_ids');
+            self::require(count(array_unique($unrated))===count($unrated), 'invalid_unrated_ids');
+            sort($unrated);
+            if ($unrated) $normalized['unrated_ids']=$unrated;
+        }
+        return $normalized;
     }
 
     private static function mapping(array $input, array $catalog, string $fingerprint): array
@@ -179,7 +190,7 @@ final class EpisodeRatingSnapshot
     {
         $retrieved=strtotime($row['retrieved_at'].' UTC');
         $asof=$row['source_asof']===null ? null : strtotime($row['source_asof'].' UTC');
-        return $row['votes']>=self::MIN_VOTES && $retrieved>=$now-self::FRESH_SECONDS && ($asof===null || $asof>=$now-self::FRESH_SECONDS);
+        return $row['votes']>=self::MIN_VOTES && $retrieved!==false && $retrieved<=$now+300 && ($asof===null || ($asof!==false && $asof<=$now+300));
     }
 
     private static function encode(array $value): string

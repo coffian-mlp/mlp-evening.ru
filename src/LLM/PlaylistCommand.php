@@ -225,7 +225,7 @@ final class PlaylistCommand
         }
         if (!self::isOwnerDirectedClarification($text, $outcome)) $errors['clarification'] = 'Уточнять должен автор запроса. Не перекладывай выбор на других участников.';
         if (!self::isSearchPhaseConsistent($text, $outcome)) $errors['search_phase'] = 'Не объявляй пустой результат, когда новый поиск ещё не выполнялся или не завершился.';
-        if (!self::ratingReplyIsValid($text, $outcome)) $errors['rating'] = 'Перепутаны или пропущены источник рейтинга, метрика, значение, место либо область сравнения. Используй только подтверждённые данные рейтинга.';
+        if (!self::ratingReplyIsValid($text, $outcome)) $errors['rating'] = 'Перепутаны или пропущены источник рейтинга, дата данных IMDb, метрика, значение, место либо область сравнения. Используй только подтверждённые данные рейтинга.';
         return $errors;
     }
 
@@ -237,7 +237,25 @@ final class PlaylistCommand
         if (mb_stripos($text, $source) === false) return false;
         if (!$facts['candidates']) return !self::ratingKnownIntentQuestion($text, $outcome) && !self::claims($text, '/(?:сам(?:ая|ый|ое) (?:лучш|худш|спорн)|перв(?:ое|ом) мест|рейтинг.{0,10}\d)/iu');
         if (preg_match('/Rotten\s*Tomatoes|Metacritic|Кинопоиск/iu', $text)) return false;
+        $dates=self::ratingDates($facts);
+        if ($dates) {
+            preg_match_all('/(?<!\d)\d{2}\.\d{2}\.\d{4}(?!\d)/u',$text,$matches);
+            if (array_diff($dates,$matches[0]) || array_diff($matches[0],$dates)) return false;
+            if (self::claims($text,'/на сегодня|сегодняшн|свеж(?:ий|ие) (?:рейтинг|данные)|актуальн(?:ый|ые) (?:рейтинг|данные)/iu')) return false;
+        }
         return self::ratingCandidateClaims($text, $facts['candidates']);
+    }
+
+    private static function ratingDates(array $facts): array
+    {
+        if (($facts['rating_intent']['version']??1)!==2) return [];
+        $dates=[];
+        foreach ($facts['candidates']??[] as $candidate) {
+            $rating=$candidate['rating'];
+            $date=$rating['source_asof']??$rating['retrieved_at'];
+            $dates[]=implode('.',array_reverse(explode('-',substr($date,0,10))));
+        }
+        return array_unique($dates);
     }
 
     private static function ratingKnownIntentQuestion(string $text, array $outcome): bool
@@ -473,6 +491,8 @@ final class PlaylistCommand
         $directions = ['best'=>'наибольшее значение', 'worst'=>'наименьшее значение', 'negative_reception'=>'наибольшая доля низких оценок', 'polarized'=>'противоположные оценки'];
         $lines = ['Сериал уже установлен: My Little Pony: Friendship is Magic. Рейтинговый критерий ниже уже принят, он не является неясным запросом.', 'Источник оценок: ' . $source . '; метрика: ' . $metrics[$intent['metric']] . '; направление: ' . ($intent['metric']==='standard_deviation'?'наибольший разброс оценок':$directions[$intent['direction']])];
         if (($intent['version']??1)===2) $lines[] = 'Рейтинги взяты из проверенного локального снимка IMDb; WEB-поиск рейтингов не выполнялся. Если данных не хватает, это отсутствие пригодного снимка или покрытия области, а не неясность критерия.';
+        $dates=self::ratingDates($facts);
+        if ($dates) $lines[]='Даты данных IMDb для ответа (ДД.ММ.ГГГГ): '.implode(', ',$dates).'.';
         if (empty($facts['candidates'])) $lines[] = 'Доказательство рейтингового сравнения не подтверждено; сериал и критерий запроса уже известны. Это не доказывает отсутствие самого эпизода. Причина: ' . self::ratingReason($facts['rating_reason'] ?? '');
         foreach ($facts['candidates'] ?? [] as $row) {
             $r = $row['rating'];
@@ -489,7 +509,7 @@ final class PlaylistCommand
     {
         return ['unsupported_source'=>'запрошенный источник пока не поддерживается', 'missing_distribution'=>'нет достаточного распределения голосов',
             'incomplete_comparison'=>'нет сравнения по принятой области', 'inconsistent_evidence'=>'источники не дали согласованного сравнительного результата',
-            'stale_source'=>'данные устарели или дата не подтверждена', 'source_unavailable'=>'источник недоступен', 'missing_snapshot'=>'локальный снимок отсутствует', 'no_eligible_rows'=>'нет свежих данных с достаточным числом голосов', 'catalogue_changed'=>'каталог изменился после импорта', 'incomplete_snapshot'=>'снимок не покрывает принятую область', 'incomplete_metric_scope'=>'снимок не содержит свежую выбранную метрику для всей принятой области', 'membership_unavailable'=>'подходящие сюжетные эпизоды не подтверждены', 'empty_scope'=>'нет подтверждённых подходящих эпизодов в указанной области', 'invalid_scope'=>'указанная область не подтверждена', 'oversized_proof'=>'доказательство превышает допустимый размер'][$reason] ?? 'нет достаточного подтверждения рейтингов';
+            'stale_source'=>'данные устарели или дата не подтверждена', 'source_unavailable'=>'источник недоступен', 'missing_snapshot'=>'локальный снимок отсутствует', 'no_eligible_rows'=>'нет данных с достаточным числом голосов', 'catalogue_changed'=>'каталог изменился после импорта', 'incomplete_snapshot'=>'снимок не покрывает принятую область', 'incomplete_metric_scope'=>'снимок не содержит выбранную метрику для всей принятой области', 'membership_unavailable'=>'подходящие сюжетные эпизоды не подтверждены', 'empty_scope'=>'нет подтверждённых подходящих эпизодов в указанной области', 'invalid_scope'=>'указанная область не подтверждена', 'oversized_proof'=>'доказательство превышает допустимый размер'][$reason] ?? 'нет достаточного подтверждения рейтингов';
     }
 
     public function replyText(array $outcome, int $deadline, ?array $actionContext = null): string
@@ -514,6 +534,7 @@ final class PlaylistCommand
             $task .= ' Подтверждённых кандидатов и кнопок выбора нет. Не предлагай нажать кнопку и не обсуждай интерфейс. При уточнении попроси описать эпизод подробнее; при недоступном поиске предложи точный номер или название.';
         }
         if (isset($outcome['facts']['rating_intent'])) $task .= ' Обязательно назови фактический источник и понятную метрику: средняя оценка, доля низких оценок стандартное отклонение либо массовые противоположные оценки. Подтверждённые место/равенство/область не расширяй. При неизвестной дате не говори свежий рейтинг на сегодня. При неподтверждённом сравнении объясни ограничение, не объявляй отсутствие серий. Сохрани свободный естественный ответ и кнопки только при подтверждённых вариантах.';
+        if (self::ratingDates($outcome['facts']??[])) $task .= ' Обязательно укажи все даты данных IMDb из фактов в формате ДД.ММ.ГГГГ. Если дата публикации неизвестна, используй дату наблюдения. Сравнивай среди оценённых эпизодов. Не называй результаты текущими или свежими.';
         $ratingIntent=$outcome['facts']['rating_intent']??[];
         if (($ratingIntent['version']??1)===2 && ($ratingIntent['metric']??'')==='standard_deviation') $task .= ' Текущий критерий — стандартное отклонение по разбросу всех оценок 1–10. Оно не является индексом поляризации крайних голосов. Ранжирование и место — только по разбросу в выбранной области: не называй его местом по поляризации. Служебное направление polarized не меняет выбранную метрику. Сам разброс не доказывает массовые высокие и низкие оценки или любовь и ненависть одновременно; такие утверждения здесь не подтверждены. Опубликованная оценка IMDb является отдельным взвешенным рейтингом, а не величиной разброса.';
         if ($actionContext !== null) {
@@ -565,7 +586,8 @@ final class PlaylistCommand
         $metric = ['mean_score' => 'средняя оценка', 'negative_share' => 'доля низких оценок', 'polarization' => 'доли высоких и низких оценок', 'standard_deviation'=>'стандартное отклонение'][$facts['rating_intent']['metric']];
         $parts = [];
         foreach ($facts['candidates'] as $row) $parts[] = $metric . ' ' . $row['rating']['value'] . ' по ' . $source . ($row['rating']['rank'] ? ', место ' . $row['rating']['rank'] : '');
-        $text = ' ' . implode('; ', $parts) . '.';
+        $dates=self::ratingDates($facts);
+        $text = ($dates ? ' По данным IMDb на '.implode(', ',$dates).' среди оценённых эпизодов — ' : ' ') . implode('; ', $parts) . '.';
         if ($facts['candidates'][0]['rating']['tie_count'] > 1) $text .= ' Значения равны; показанные варианты не являются единственным победителем.';
         if (($facts['candidates'][0]['rating']['scope']['kind']??'')==='verified_subset') $text .= ' Среди найденных и подтверждённых подходящих эпизодов.';
         return $text;

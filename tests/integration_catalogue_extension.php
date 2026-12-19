@@ -28,7 +28,7 @@ try {
     $db->query('UPDATE episode_list SET TIMES_WATCHED=7,legacy_wanna_watch=2 WHERE ID='.(int)$state['rows'][0]['ID']);
     $base=$rows();$header=Infra\ConfigManager::getInstance()->getOptionDetails(Domain\EpisodeRatingManager::HEADER_KEY);
     $dry=$manager->extendCatalogue($entries);
-    check($dry['status']==='validated'&&$dry['added']===12&&$rows()===$base,'dry run validates full extension without inserting rows or altering observations');
+    check($dry['status']==='validated'&&$dry['added']===10&&$rows()===$base,'dry run validates full extension without inserting rows or altering observations');
     check(Infra\ConfigManager::getInstance()->getOptionDetails(Domain\EpisodeRatingManager::HEADER_KEY)===$header,'dry run preserves header including timestamp');
     $broken=$entries;$broken[0]['observation']['histogram'][0]++;
     check($fail(fn()=>$manager->extendCatalogue($broken),'histogram_votes_mismatch'),'inconsistent new histogram rejected');
@@ -52,10 +52,10 @@ try {
     if(!is_file($marker))throw new RuntimeException('extension worker timeout');
     $during=$manager->getCatalogueProjection();
     $result=json_decode(stream_get_contents($pipes[1]),true);$errors=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
-    check(proc_close($child)===0&&$errors===''&&$result['status']==='applied'&&$result['added']===12,'separate writer commits complete extension');
+    check(proc_close($child)===0&&$errors===''&&$result['status']==='applied'&&$result['added']===10,'separate writer commits complete extension');
     check(count($during['rows'])===count($base)&&$during['ratings']['status']==='available','reader during write sees complete previous catalogue and ratings');
     $after=$rows();$projection=$manager->getCatalogueProjection(null,true);$public=array_column($projection['rows'],null,'id');
-    check(count($after)===count($base)+12&&$projection['ratings']['status']==='available','all old and new rows expose ratings after one commit');
+    check(count($after)===count($base)+10&&$projection['ratings']['status']==='partial','partial coverage visible after one commit');
     $old=array_column($after,null,'ID');
     foreach ($base as $row) {
         $new=$old[$row['ID']];
@@ -63,8 +63,8 @@ try {
     }
     check(true,'existing counters, content, scores, distributions and original observation dates preserved exactly');
     $newRows=array_slice($after,count($base));$lengths=[];
-    foreach($newRows as $row){$lengths[]=(int)$row['LENGTH'];$p=$public[$row['ID']];if($p['rating']['sd']===null||count($p['rating']['histogram'])!==10||$p['views']||$p['wishes'])throw new RuntimeException('New observation unavailable');}
-    check($lengths===[3,3,3,3,1,1,1,2,2,2,2,2],'new durations use 24-minute slots with five-minute tolerance');
+    foreach($newRows as $row){$lengths[]=(int)$row['LENGTH'];$p=$public[$row['ID']];if ($row['IMDB_ID']===null) {check($p['rating']['status']==='unrated','explicit unrated entry');continue;}if($p['rating']['sd']===null||count($p['rating']['histogram'])!==10||$p['views']||$p['wishes'])throw new RuntimeException('New observation unavailable');}
+    check($lengths===[3,3,3,3,3,2,2,2,2,2],'new durations use 24-minute slots with five-minute tolerance');
     $selected=Domain\PlaylistSelector::select(Domain\EpisodeCatalog::normalize($newRows),8,static fn()=>0.0);
     check(array_sum(array_column($selected,'length'))===8,'mixed films and specials fit an eight-slot playlist');
     $db->query('UPDATE episode_list SET TIMES_WATCHED=4,legacy_wanna_watch=1 WHERE ID='.(int)$newRows[0]['ID']);$after=$rows();
@@ -72,9 +72,9 @@ try {
     check($rerun['status']==='unchanged'&&$rerun['added']===0&&$rows()===$after,'exact replay with old tokens is read-only and creates no duplicates');
     $changed=$entries;$changed[0]['runtime_minutes']=100;
     check($fail(fn()=>$manager->extendCatalogue($changed),'catalogue_entry_conflict'),'existing title customization not overwritten');
-    $changed=$entries;array_pop($changed);$changed[]=['title'=>'New standalone fixture','runtime_minutes'=>24,'observation'=>$entries[11]['observation']];
+    $changed=$entries;array_pop($changed);$changed[]=['title'=>'New standalone fixture','runtime_minutes'=>24,'observation'=>$entries[9]['observation']];
     check($fail(fn()=>$manager->extendCatalogue($changed),'catalogue_entry_conflict'),'same IMDb identity cannot be rebound to a new title');
-    $changed[11]['observation']['imdb_id']='tt9999999999';$changed[11]['observation']['source_url']='https://www.imdb.com/title/tt9999999999/ratings/';
+    $changed[9]['observation']['imdb_id']='tt9999999999';$changed[9]['observation']['source_url']='https://www.imdb.com/title/tt9999999999/ratings/';
     check($fail(fn()=>$manager->extendCatalogue($changed),'partial_catalogue_extension'),'partially present extension fails closed');
 } finally {extensionRestore($db,$state);if(is_file($marker))unlink($marker);}
 it_done();

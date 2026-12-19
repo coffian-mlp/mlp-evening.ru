@@ -25,11 +25,11 @@ function extensionSeed(mysqli $db,array $state): array
     return (new Domain\EpisodeRatingManager())->apply($input,$mapping,$header['batch_hash']??null);
 }
 
-function extensionRestore(mysqli $db,array $state): void
+function extensionRestore(mysqli $db,array $state,array $extraEntries=[]): void
 {
     $original=array_map(static fn($row)=>(int)$row['ID'],$state['rows']);
     $entries=json_decode(file_get_contents(dirname(__DIR__).'/resources/catalogue/equestria-girls.json'),true)['entries'];
-    foreach ($entries as $entry) {
+    foreach (array_merge($entries,$extraEntries) as $entry) {
         $q=$db->prepare('SELECT ID FROM episode_list WHERE TITLE=?');$q->bind_param('s',$entry['title']);$q->execute();
         foreach ($q->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
             $id=(int)$row['ID'];if(in_array($id,$original,true))continue;

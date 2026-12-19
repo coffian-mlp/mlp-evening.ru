@@ -119,12 +119,16 @@ try {
     foreach(['IMDB_RETRIEVED_AT','IMDB_SOURCE_ASOF'] as $field) {
         $db->query("UPDATE episode_list SET $field='".gmdate('Y-m-d H:i:s',$now+301)."' WHERE ID=".$ids[0]);
         check($manager->select($intent,$scope,$now)['reason']==='incomplete_metric_scope','future '.$field.' cannot produce unrestricted winner');
+        if ($db->query('SELECT @@SESSION.sql_mode')->fetch_row()[0]==='') {
+            $db->query("UPDATE episode_list SET $field='0000-00-00 00:00:00' WHERE ID=".$ids[0]);
+            check($manager->select($intent,$scope,$now)['reason']==='incomplete_metric_scope','zero '.$field.' cannot be archived');
+        }
         $s=$db->prepare("UPDATE episode_list SET $field=? WHERE ID=?");$v=$field==='IMDB_SOURCE_ASOF'?null:gmdate('Y-m-d H:i:s',$now);$s->bind_param('si',$v,$ids[0]);$s->execute();
     }
     $db->query('UPDATE episode_list SET IMDB_HISTOGRAM=NULL WHERE ID='.$ids[0]);
     check($manager->select(array_replace($intent,['metric'=>'standard_deviation','direction'=>'polarized']),$scope,$now)['reason']==='incomplete_metric_scope','missing histogram blocks unrestricted SD winner');
     $s=$db->prepare('UPDATE episode_list SET IMDB_HISTOGRAM=? WHERE ID=?');$json=json_encode($bins[0]);$s->bind_param('si',$json,$ids[0]);$s->execute();
-    check($manager->select($intent,$scope,$now+45*86400+1)['reason']==='incomplete_metric_scope','stale observation is excluded without claiming full coverage');
+    check($manager->select($intent,$scope,$now+45*86400+1)['status']==='found','archive remains searchable');
     $db->begin_transaction();ratingFails(fn()=>$manager->apply($input,$mapping,$applied['batch_hash'],$now),'rating_import_nested_transaction','manual outer transaction rejected');$db->rollback();
     Infra\Transaction::run($db,function()use($manager,$input,$mapping,$applied,$now){ratingFails(fn()=>$manager->apply($input,$mapping,$applied['batch_hash'],$now),'rating_import_nested_transaction','owner savepoint transaction rejected');});
     $changed=$input;$changed['records'][0]['rating']=8.0;
@@ -144,7 +148,7 @@ try {
     $currentHash=json_decode($config->getOptionDetails(EpisodeRatingManager::HEADER_KEY)['value'],true)['batch_hash'];
     $stale=$input;foreach($stale['records'] as &$record)$record['retrieved_at']=gmdate('Y-m-d\TH:i:s\Z',$now-45*86400-1);unset($record);
     $staleResult=$manager->apply($stale,$mapping,$currentHash,$now);
-    check($staleResult['coverage']['eligible_rating']===0&&$manager->select($intent,$scope,$now)['reason']==='incomplete_metric_scope','archived old facts remain stored with original dates but never fresh eligible');
+    check($staleResult['coverage']['eligible_rating']===5&&$manager->select($intent,$scope,$now)['candidates'][0]['rating']['retrieved_at']===gmdate('Y-m-d H:i:s',$now-45*86400-1),'archived old facts keep original dates and vote threshold');
     $restored=$manager->apply($next,$mapping,$staleResult['batch_hash'],$now);
     check($restored['batch_hash']===$currentHash,'validated archive restoration restores same data hash');
     $oldMeta=$config->getOptionDetails(EpisodeRatingManager::HEADER_KEY);
