@@ -15,7 +15,8 @@ $reject=static function(callable $action,string $reason): bool {
 };
 $entries=json_decode(file_get_contents(__DIR__.'/../resources/catalogue/equestria-girls.json'),true,64,JSON_THROW_ON_ERROR)['entries'];
 $manifest=json_decode(file_get_contents(__DIR__.'/../resources/catalogue/equestria-girls-replacement.json'),true,64,JSON_THROW_ON_ERROR);
-check($manifest['added']===[['id'=>238]+$entries[4]] && array_column($manifest['removed'],'id')===[229,230,231],'manifest matches resource and original IDs');
+$unrated=array_replace($entries[4],['observation'=>null]);
+check($manifest['added']===[['id'=>238]+$unrated] && array_column($manifest['removed'],'id')===[229,230,231],'manifest matches resource and original IDs');
 $original=extensionBackup($db);
 $baseIds=array_column($original['rows'],'ID');
 foreach (['STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION',''] as $mode) {
@@ -33,9 +34,7 @@ foreach (['STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION',''] as $mode) {
             $removed[]=['id'=>(int)$id]+$old[$i];
             $db->query('DELETE FROM episode_list WHERE ID='.(int)$id);
         }
-        $new=$entries[3];
-        $new['title']=$entries[4]['title'];
-        $new['runtime_minutes']=66;
+        $new=$entries[4];
         $q=$db->prepare('INSERT INTO episode_list(TITLE,LENGTH) VALUES(?,3)');
         $q->bind_param('s',$new['title']);
         $q->execute();
@@ -95,7 +94,7 @@ foreach (['STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION',''] as $mode) {
         check($manager->select($intent,['kind'=>'catalogue'])['status']==='found','fresh catalogue can be ranked');
         check($manager->select($intent,['kind'=>'catalogue'],time()+EpisodeRatingSnapshot::FRESH_SECONDS)['status']==='found','archived observations can be ranked');
         check($reject(fn()=>$manager->replaceCatalogue(...$apply),'catalogue_replacement_already_applied'),'replay rejected explicitly');
-        check($manager->extendCatalogue([$entries[4]])['status']==='unchanged' && $after===extensionBackup($db),'updated import is a no-op');
+        check($manager->extendCatalogue([$unrated])['status']==='unchanged' && $after===extensionBackup($db),'updated import is a no-op');
         check($manager->select($intent,['kind'=>'explicit_ids','ids'=>[$added[0]['id']]])['reason']==='no_eligible_rows','unrated ID cannot win');
         $first=(int)$baseIds[0];
         $db->query('UPDATE episode_list SET IMDB_VOTES=NULL WHERE ID='.$first);
@@ -104,7 +103,12 @@ foreach (['STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION',''] as $mode) {
         $attach=$manager->replaceCatalogue([],$rated);
         $manager->replaceCatalogue([],$rated,true,$attach['catalog_fingerprint'],$attach['expected_batch'],$attach['batch_hash']);
         $rows=array_column($manager->getCatalogueProjection()['rows'],null,'id');
-        check($rows[$added[0]['id']]['rating']['score']==$new['observation']['rating'],'attach to explicitly unrated ID');
+        $rating=$rows[$added[0]['id']]['rating'];
+        check($rating['score']===6.9 && $rating['votes']===895 && $rating['observed_at']==='2026-12-19 18:51:44','attach published score to explicitly unrated ID');
+        $header=json_decode(extensionBackup($db)['header']['value'],true,64,JSON_THROW_ON_ERROR);
+        check(empty($header['scope']['unrated_ids']) && $header['coverage']['records']===count($baseIds)+1,'attachment restores complete coverage');
+        $selected=$manager->select($intent,['kind'=>'explicit_ids','ids'=>[$added[0]['id']]]);
+        check($selected['status']==='found' && $selected['candidates'][0]['rating']['published_rating']===6.9,'attached rating is searchable');
         check($manager->extendCatalogue([$new])['status']==='unchanged','attachment can be reconstructed');
     } finally {
         if (is_file($file)) unlink($file);

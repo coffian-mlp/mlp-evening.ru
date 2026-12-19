@@ -120,7 +120,31 @@
     {
       "title": "My Little Pony: Equestria Girls - Magical Movie Night",
       "runtime_minutes": 66,
-      "observation": null
+      "observation": {
+        "imdb_id": "tt6800902",
+        "rating": 6.9,
+        "votes": 895,
+        "histogram": [
+          170,
+          17,
+          22,
+          25,
+          55,
+          104,
+          138,
+          94,
+          53,
+          217
+        ],
+        "retrieved_at": "2026-12-19T18:51:44Z",
+        "source_asof": null,
+        "source_url": "https://www.imdb.com/title/tt6800902/ratings/",
+        "vote_scope": "all_countries",
+        "provenance": {
+          "channel": "ordinary_browser_dom",
+          "capture_hash": "5f5d2a2417185db103efb3c3ad865c03989fc747f964779efa69f3767369294a"
+        }
+      }
     },
     {
       "title": "My Little Pony: Equestria Girls - Forgotten Friendship",

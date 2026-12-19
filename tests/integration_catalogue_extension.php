@@ -6,6 +6,8 @@ require_once __DIR__.'/catalogue_extension_helpers.php';
 $db=Infra\Database::getInstance()->getConnection();
 $path=dirname(__DIR__).'/resources/catalogue/equestria-girls.json';
 $entries=json_decode(file_get_contents($path),true,64,JSON_THROW_ON_ERROR)['entries'];
+// Exercise initial import before the separate IMDb attachment.
+$entries[4]['observation']=null;
 class ExtensionFaultManager extends Domain\EpisodeRatingManager {
     protected function writeRecord(array $row,array $slice): void {parent::writeRecord($row,$slice);throw new RuntimeException('extension-write-fault');}
 }
