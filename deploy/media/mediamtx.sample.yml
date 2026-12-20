@@ -39,7 +39,7 @@ hlsTrustedProxies: [127.0.0.1]
 hlsAlwaysRemux: false
 hlsVariant: fmp4
 hlsSegmentCount: 5
-hlsSegmentDuration: 2s
+hlsSegmentDuration: 1s
 hlsSegmentMaxSize: 8M
 hlsMuxerCloseAfter: 30s
 webrtc: false
