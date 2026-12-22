@@ -13,6 +13,10 @@ try {
  $v=Domain\AnnouncementSettings::values();
  check($v['announcements_next_number']==='180' && $v['announcements_token']==='123456:'.str_repeat('a',35),'save writes fields and preserves blank token');
  check($v['announcements_proxy_url']==='socks5h://telegram.example:1080' && $c->getOption('ai_proxy_url')==='socks5h://llm.example:1080','Telegram proxy independent from LLM proxy');
+ $db->query("UPDATE site_options SET updated_at='2020-01-01 00:00:00' WHERE key_name='announcements_channel'");
+ Domain\AnnouncementSettings::save(['announcements_main_days'=>'1']);
+ check(Domain\AnnouncementSettings::values()['announcements_main_days']==='1'
+     && $c->getOptionDetails('announcements_channel')['updated_at']==='2020-01-01 00:00:00','schedule change leaves unrelated option timestamps intact');
  try {Domain\AnnouncementSettings::save(['announcements_next_number'=>'181','announcements_prepare_time'=>'26:30']);check(false,'invalid time rejected');}catch(InvalidArgumentException $e){check(Domain\AnnouncementSettings::values()['announcements_next_number']==='180','invalid input leaves all settings unchanged');}
  Domain\AnnouncementSettings::save(['announcements_clear_proxy'=>'1']);check(Domain\AnnouncementSettings::values()['announcements_proxy_url']==='','direct connection stored explicitly');
  try{Domain\AnnouncementSettings::save(['announcements_enabled'=>'1','announcements_owner_id'=>'0']);check(false,'incomplete activation rejected');}catch(InvalidArgumentException $e){check(Domain\AnnouncementSettings::values()['announcements_enabled']==='0' && Domain\AnnouncementSettings::values()['announcements_owner_id']==='42','failed activation leaves all settings unchanged');}

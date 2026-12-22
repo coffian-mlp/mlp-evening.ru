@@ -56,7 +56,7 @@ final class AnnouncementLog
         foreach (['id'=>'revision_id','post_id'=>'post_id','stream_number'=>'stream_number','version'=>'version'] as $key=>$name) {
             if (isset($revision[$key])) $entry[$name]=(int)$revision[$key];
         }
-        if (in_array($revision['kind']??null,['main','reminder'],true)) $entry['kind']=$revision['kind'];
+        if (in_array($revision['kind']??null,['main','reminder','manual'],true)) $entry['kind']=$revision['kind'];
         foreach (['stage','next_state'] as $key) {
             if (in_array($outcome[$key]??null,['sending','preview_sending','controls_sending','approved','preview_pending','controls_pending','failed','uncertain'],true)) $entry[$key]=$outcome[$key];
         }

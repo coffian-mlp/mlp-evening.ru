@@ -18,6 +18,7 @@ namespace Infra {
 namespace Domain {
     final class AnnouncementStore {}
     final class AnnouncementSettings {
+        public static function fingerprint(array $settings): string {return 'synthetic';}
         public static function values(): array {return ['announcements_token'=>'synthetic','announcements_enabled'=>'0'];}
         public static function client(array $settings): \stdClass {return new \stdClass();}
     }

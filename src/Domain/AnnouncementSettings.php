@@ -93,9 +93,11 @@ final class AnnouncementSettings
     public static function ready(array $v): string
     {
         if ((int)$v['announcements_owner_id']<=0 || $v['announcements_token']==='') throw new \InvalidArgumentException('Для включения нужны токен и Telegram ID владельца.');
-        $event=null;
-        foreach ((new EventManager())->getAllRaw() as $row) if ((int)$row['id']===(int)$v['announcements_event_id']) $event=$row;
-        if (!$event || empty($event['use_playlist']) || empty($event['is_recurring']) || ($event['recurrence_rule']??'')!=='weekly') throw new \InvalidArgumentException('Выбери еженедельное событие с плейлистом.');
+        if ((int)$v['announcements_event_id']>0) {
+            $event=null;
+            foreach ((new EventManager())->getAllRaw() as $row) if ((int)$row['id']===(int)$v['announcements_event_id']) $event=$row;
+            if (!$event || empty($event['use_playlist']) || empty($event['is_recurring']) || ($event['recurrence_rule']??'')!=='weekly') throw new \InvalidArgumentException('Выбери еженедельное событие с плейлистом.');
+        }
         $c=self::client($v); $me=$c->request('getMe');
         if (empty($me['is_bot']) || empty($me['id'])) throw new \RuntimeException('Telegram не подтвердил учётную запись бота.');
         if (!empty($c->request('getWebhookInfo')['url'])) throw new \RuntimeException('У бота уже настроен webhook. Нужен отдельный бот для анонсов.');
@@ -113,19 +115,26 @@ final class AnnouncementSettings
         if (!(int)$db->query("SELECT GET_LOCK('telegram_announcements',5) AS n")->fetch_assoc()['n']) throw new \RuntimeException('Бот сейчас обрабатывает анонс. Попробуй сохранить настройки чуть позже.');
         try {
             $c->flushCache(); $old=self::values(); $v=self::normalize($post,$old);
-            $bindingChanged=false;
-            foreach (['announcements_token','announcements_owner_id','announcements_channel','announcements_event_id'] as $key) if ($v[$key]!==$old[$key]) $bindingChanged=true;
-            if ($bindingChanged && $db->query("SELECT r.id FROM telegram_announcement_revisions r JOIN telegram_announcement_posts p ON p.current_revision=r.id WHERE r.state NOT IN ('published','cancelled','expired') LIMIT 1")->num_rows) throw new \RuntimeException('Сначала заверши или отмени текущие анонсы в Telegram. Затем можно менять бота, владельца, канал или событие.');
+            $destinationChanged=false;
+            foreach (['announcements_token','announcements_owner_id','announcements_channel'] as $key) if ($v[$key]!==$old[$key]) $destinationChanged=true;
+            $bindingChanged=$destinationChanged || $v['announcements_event_id']!==$old['announcements_event_id'];
+            $scope=$destinationChanged?'':" AND p.kind<>'manual'";
+            if ($bindingChanged && $db->query("SELECT r.id FROM telegram_announcement_revisions r JOIN telegram_announcement_posts p ON p.current_revision=r.id WHERE r.state NOT IN ('published','cancelled','expired')$scope LIMIT 1")->num_rows) throw new \RuntimeException('Сначала заверши или отмени текущие анонсы в Telegram. Затем можно менять бота, владельца, канал или событие.');
             $store=new AnnouncementStore($db);
             if ((int)$v['announcements_next_number'] < $store->numberFloor()) throw new \InvalidArgumentException('Следующий номер должен быть больше уже созданных вечерков. Обнови страницу и проверь номер.');
             $event=null;
             foreach (EventManager::expandOccurrences((new EventManager())->getAllRaw(),21,time()) as $candidate) {
                 if ((int)$candidate['id']===(int)$v['announcements_event_id'] && (int)$candidate['real_start_time']>time()) { $event=$candidate; break; }
             }
-            if (!$event && $v['announcements_enabled']==='1') throw new \InvalidArgumentException('Выбери активное еженедельное событие с ближайшим показом.');
+            if (!$event && (int)$v['announcements_event_id']>0 && $v['announcements_enabled']==='1') throw new \InvalidArgumentException('Выбери активное еженедельное событие с ближайшим показом.');
             if ($event && !AnnouncementSchedule::calculate($event,$v)) throw new \InvalidArgumentException('Выбери еженедельное событие с плейлистом.');
             if ($v['announcements_enabled']==='1' && ($old['announcements_enabled']!=='1' || $bindingChanged || $v['announcements_proxy_url']!==$old['announcements_proxy_url'])) self::ready($v);
-            Transaction::run($db,static function () use ($c,$v) { foreach ($v as $key=>$value) $c->setOption($key,$value); (new AnnouncementStore())->reschedule($v); });
+            Transaction::run($db,static function () use ($c,$v) {
+                foreach ($v as $key=>$value) {
+                    if ($c->getOption($key)!==$value) $c->setOption($key,$value);
+                }
+                (new AnnouncementStore())->reschedule($v);
+            });
         } finally { $c->flushCache(); $db->query("SELECT RELEASE_LOCK('telegram_announcements')"); }
     }
 }

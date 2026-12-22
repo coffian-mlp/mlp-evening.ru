@@ -6,8 +6,8 @@ $lastRun = $arResult['config']->getOption('announcements_heartbeat', '');
 ?>
 <div class="card" id="telegram-announcements-settings">
     <h3 class="dashboard-title">Настройки анонсов</h3>
-    <p>Лира готовит два поста с картинками. Каждый пост публикуется только после твоего одобрения в личке бота.</p>
-    <p>Одна еженедельная серия связана с событием календаря. Сроки рассчитываются заново для каждого показа.</p>
+    <p>Каждый пост нужно одобрить в дашборде или в личке бота. Если анонсы выключены, генерация и отправка приостановлены.</p>
+    <p>Для еженедельного события Лира готовит основной пост и напоминание. Без события доступны только ручные анонсы.</p>
     <form method="post" action="/api.php" id="announcement-settings-form" autocomplete="off">
         <input type="hidden" name="action" value="update_announcements">
         <div class="form-group">
@@ -35,9 +35,9 @@ $lastRun = $arResult['config']->getOption('announcements_heartbeat', '');
             <label><input type="checkbox" name="announcements_clear_proxy" value="1"> Удалить прокси и подключаться напрямую</label>
         </div>
         <div class="form-group">
-            <label class="form-label" for="announcements_event_id">Событие</label>
+            <label class="form-label" for="announcements_event_id">Событие для еженедельной серии</label>
             <select id="announcements_event_id" name="announcements_event_id" class="form-input" required>
-                <option value="0">Выбери событие</option>
+                <option value="0">Без еженедельной серии</option>
                 <?php foreach ($events as $event): ?>
                     <option value="<?= (int)$event['id'] ?>" <?= (int)$settings['announcements_event_id']===(int)$event['id'] ? 'selected' : '' ?>><?= $escape($event['title']) ?></option>
                 <?php endforeach; ?>
@@ -99,7 +99,7 @@ $lastRun = $arResult['config']->getOption('announcements_heartbeat', '');
                     <textarea class="form-input" style="width:100%;box-sizing:border-box;resize:vertical" rows="5" maxlength="6000" required id="announcements_prompt_<?= $key ?>" name="announcements_prompt_<?= $key ?>"><?= $escape($settings['announcements_prompt_'.$key]) ?></textarea>
                 </div>
             <?php endforeach; ?>
-            <p>Дата, время, ссылка и номер обязательны для текста; описание события и ночной показ можно отключить. Характер Лиры остаётся, дополнительная память включается отдельно. Выключенные источники не передаются, старый вариант текста при смене состава контекста не используется. Источники могут пересекаться: например, включённый текст поста может содержать названия серий для картинки. Общий художественный стиль применяется только при включённом флажке.</p>
+            <p>Для постов еженедельной серии обязательны дата, время, ссылка и номер. Описание события и ночной показ можно отключить. Характер Лиры остаётся, дополнительная память включается отдельно. Выключенные источники не передаются, старый вариант текста при смене состава контекста не используется. Источники могут пересекаться: например, включённый текст поста может содержать названия серий для картинки. Общий художественный стиль применяется только при включённом флажке.</p>
         </details>
         <button type="submit" class="btn btn-primary">Сохранить настройки анонсов</button>
     </form>

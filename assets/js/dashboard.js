@@ -129,25 +129,127 @@ $(document).ready(function() {
     $('#announcement-journal').on('toggle',function(){if(this.open)loadAnnouncementJournal();});
     $('#announcement-journal-refresh').on('click',loadAnnouncementJournal);
     $('#announcement-errors-only').on('change',loadAnnouncementJournal);
+
+    $('.announcement-edit-post').on('click', function () {
+        var editor = document.getElementById(this.getAttribute('aria-controls'));
+        editor.hidden = !editor.hidden;
+        this.setAttribute('aria-expanded', String(!editor.hidden));
+        $(this).closest('form').find('[value=approve], .announcement-regenerate').prop('hidden', !editor.hidden);
+        if (!editor.hidden) editor.elements.due_date.focus();
+    });
+
+    $('.announcement-editor').each(function () {
+        var form = this;
+        var fields = form.elements;
+        var preview = form.querySelector('img');
+        var fileError = form.querySelector('.announcement-upload-error');
+        var counter = form.querySelector('output');
+        var fileReady = false;
+
+        function refreshEditor() {
+            var textMode = fields.text_mode.value;
+            var imageMode = fields.image_mode.value;
+            form.querySelectorAll('[data-text], [data-image]').forEach(function (panel) {
+                panel.hidden = panel.dataset.text ? panel.dataset.text !== textMode : panel.dataset.image !== imageMode;
+                panel.querySelectorAll('input, textarea').forEach(function (field) {field.disabled = panel.hidden;});
+            });
+            fields.expires_date.required = !!fields.expires_time.value;
+            fields.expires_time.required = !!fields.expires_date.value;
+            var textReady = textMode === 'manual' || (form.dataset.textReady === '1'
+                && fields.text_prompt.value === fields.text_prompt.defaultValue);
+            var caption = textMode === 'manual' ? fields.caption.value : fields.caption.defaultValue;
+            // JavaScript string length is measured in UTF-16 code units.
+            var limit = imageMode === 'none' ? 4096 : 1024;
+            var left = limit - caption.length;
+            counter.parentNode.hidden = !textReady;
+            counter.textContent = left < 0 ? 'Сократи текст на ' + (-left) : 'Осталось ' + left + ' из ' + limit;
+            counter.classList.toggle('announcement-too-long', left < 0);
+
+            var imageReady = imageMode === 'none' || (imageMode === 'upload' && (fields.image.files.length ? fileReady : !fields.image.required))
+                || (imageMode === 'generate' && form.dataset.imageReady === '1'
+                    && fields.image_prompt.value === fields.image_prompt.defaultValue);
+            var canSave = !form.dataset.saving && fields.due_date.value && fields.due_time.value
+                && (textReady ? caption.trim() && left >= 0 : fields.text_prompt.value.trim())
+                && (imageMode !== 'upload' || imageReady);
+            form.querySelector('[value=manual_save]').disabled = !canSave;
+            form.querySelector('[value=manual_schedule]').disabled = !(canSave && textReady && imageReady);
+        }
+
+        function showUploadError(message) {
+            fileError.textContent = message;
+            fileError.hidden = false;
+            refreshEditor();
+        }
+
+        fields.image.addEventListener('change', function () {
+            fileReady = false;
+            fileError.hidden = true;
+            preview.hidden = true;
+            preview.removeAttribute('src');
+            var file = fields.image.files[0];
+            if (!file) return;
+            if (file.size > 10 * 1024 * 1024) return showUploadError('Размер файла превышает 10 МБ.');
+            var url = URL.createObjectURL(file);
+            var image = new Image();
+            image.onload = function () {
+                if (fields.image.files[0] !== file) return URL.revokeObjectURL(url);
+                var w = image.naturalWidth, h = image.naturalHeight;
+                if (w + h > 10000 || Math.max(w,h) > 20 * Math.min(w,h)) {
+                    URL.revokeObjectURL(url);
+                    return showUploadError('Размеры или пропорции картинки превышают лимит Telegram.');
+                }
+                preview.onload = function () {URL.revokeObjectURL(url);};
+                preview.src = url;
+                preview.hidden = false;
+                fileReady = true;
+                refreshEditor();
+            };
+            image.onerror = function () {
+                URL.revokeObjectURL(url);
+                if (fields.image.files[0] === file) showUploadError('Не удалось прочитать картинку. Выбери JPEG, PNG или WebP.');
+            };
+            image.src = url;
+        });
+        $(form).on('input change', refreshEditor);
+        refreshEditor();
+    });
+
     $('.announcement-action-form').on('submit', function(e) {
         e.preventDefault();
         var form = this;
         var button = e.originalEvent && e.originalEvent.submitter;
         if (!button) return;
         var operation = button.value;
-        if (operation === 'approve' && !window.confirm('Одобрить публикацию по указанному расписанию? Если время уже наступило, пост будет опубликован при ближайшей проверке.')) return;
+        if ((operation === 'approve' || operation === 'manual_schedule') && !window.confirm('Одобрить публикацию по указанному расписанию? Если время уже наступило, пост будет опубликован при ближайшей проверке.')) return;
         if (operation === 'cancel' && !window.confirm('Отменить этот пост?')) return;
         var data = new FormData(form);
         data.set('operation', operation);
-        var buttons = $(form).find('button');
+        if (form.classList.contains('announcement-editor')) {
+            ['due','expires'].forEach(function (prefix) {
+                var date = data.get(prefix + '_date');
+                data.set(prefix + '_at', date ? date + 'T' + data.get(prefix + '_time') : '');
+                data.delete(prefix + '_date');
+                data.delete(prefix + '_time');
+            });
+        }
+        var post = $(form).closest('.announcement-manual-post');
+        var scope = post.length ? post : $(form);
+        var buttons = scope.find('button');
+        var editors = scope.is('.announcement-editor') ? scope : scope.find('.announcement-editor');
+        editors.attr('data-saving', '1');
+        var saved = false;
         buttons.prop('disabled', true);
         $.ajax({url:'/api.php',type:'POST',data:data,processData:false,contentType:false,dataType:'json'})
             .done(function(response) {
                 window.showFlashMessage(response.message,response.type);
-                if (response.success) location.reload();
+                if (response.success) {saved = true; location.reload();}
             })
             .fail(function(){window.showFlashMessage('Не удалось выполнить действие. Обнови страницу и проверь статус поста перед повтором.','error');})
-            .always(function(){buttons.prop('disabled', false);});
+            .always(function(){
+                if (saved) return;
+                buttons.prop('disabled', false);
+                editors.removeAttr('data-saving').trigger('change');
+            });
     });
 
     // --- AJAX обработка форм (Dashboard + User Modal + Mod Modals) ---

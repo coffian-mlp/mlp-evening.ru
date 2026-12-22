@@ -29,7 +29,7 @@ The checks verify the bot identity, absence of an existing webhook, channel post
 * * * * * /usr/bin/php /var/www/fastuser/data/www/mlp-evening.ru/cron_announcements.php >/dev/null 2>&1
 ```
 
-## Operation
+## Weekly announcements
 
 Wednesday 19:00 Europe/Moscow starts draft generation for the next weekly playlist event. Text and image phases run separately; each post is delivered privately as a photo caption with approval controls. Main publication is two calendar days before the event at 19:00 Moscow; reminder publication is three hours before its start. For Saturday events these are Thursday 19:00 and Saturday 16:00. Delayed main approval remains valid only before the reminder time; delayed reminder approval only before the event starts. Pending posts expire thereafter.
 
@@ -50,9 +50,41 @@ Outbound sends checkpoint their state before HTTP. A network-ambiguous result or
 
 ## Dashboard settings
 
-The dedicated administrator-only form writes announcement settings atomically. Empty token/proxy fields preserve stored credentials; the explicit proxy-clear checkbox selects direct connection. Token and proxy values are never rendered into the form. Existing environment credentials remain fallback values until an option is stored. Enabling performs Telegram readiness checks before saving. Changing bot, owner, channel or event is blocked while unfinished posts exist. Configuration changes share the worker publication lock.
+The dedicated administrator-only form writes announcement settings atomically. Empty token/proxy fields preserve stored credentials; the explicit proxy-clear checkbox selects direct connection. Token and proxy values are never rendered into the form. Existing environment credentials remain fallback values until an option is stored. Enabling performs Telegram readiness checks before saving. Unfinished posts block changes to the bot, owner and channel. Only unfinished weekly posts block an event change. Configuration changes share the worker publication lock.
 
 The Telegram proxy is independent of ai_proxy_url. HTTP, HTTPS and SOCKS5 are supported; SOCKS DNS resolution is remote. VLESS uses src/LLM/bin/xray with a separate temporary configuration (mode600), random loopback SOCKS port and short-lived child process. It does not reuse or replace the LLM tunnel. Install the official Xray-core Linux binary at that path (mode755, owned by root); no automatic binary downloads occur in web requests. Temporary configuration/process are removed when the request/worker exits normally. Telegram TLS certificate validation remains enabled.
+
+## Отдельные посты без расписания (MLP-535)
+
+До создания ручных постов необходимо применить `2026_12_22_manual_announcements.sql` через `php migrate.php` и проверить `php migrate.php --status`. У кампании `manual:<16 hex>` номер выпуска равен `NULL`, а единственный пост имеет вид `manual`. Уникальный индекс по номеру сохраняется. Версия воркера до MLP-535 несовместима с ручными постами. Перед импортом или ручным вводом необходимо дождаться обновления воркера и обработчика команд Telegram.
+
+В разделе «Анонсы» сначала настраиваются бот, владелец и канал. Смена адресата при активных постах заблокирована. Вариант «Без еженедельной серии» оставляет только отдельные посты. Выключение Telegram-анонсов приостанавливает подготовку и доставку всех постов. Срок действия при этом не продлевается.
+
+1. Кнопка «Новый анонс» открывает форму. Публикация и крайний срок задаются по Москве независимо от часового пояса серии. В БД время хранится в UTC. Если срок не указан, окно публикации составляет 24 часа. Если время уже наступило, одобренный пост может уйти при ближайшем запуске. С наступлением крайнего срока отправка запрещена.
+2. Готовый текст сохраняется без добавления номера, даты, ссылки и разметки. Можно задать тему и факты для генерации. Для правки результата вручную следует переключиться на ручной ввод. В режиме генерации изменение задания запрашивает новый вариант. Текст без картинки ограничен 4096 единицами UTF-16, подпись к картинке — 1024. Некоторые эмодзи занимают две единицы.
+3. Поддерживается одна картинка JPEG, PNG или WebP до 10 МиБ. Сумма сторон не превышает 10 000 пикселей, отношение большей стороны к меньшей — 20. Требуется GD с поддержкой этих форматов. Загрузка доступна администратору с CSRF-токеном. Файл проверяется по содержимому и перекодируется в JPEG без метаданных в `upload/lyra/`. Генерация использует описание или текст поста, общий стиль и дневной лимит изображений.
+4. «Сохранить черновик» создаёт версию без одобрения. «Запланировать» сохраняет и одобряет готовую версию одной транзакцией. Одобрение также доступно на карточке и в личном чате владельца. Правка времени, текста, картинки и запрос нового варианта снимают прежнее одобрение. Кнопки старой версии недействительны. Для отмены служит «Отменить пост».
+5. Воркер отправляет владельцу тот же текст и ту же картинку, которые увидит канал. Для текста используется `sendMessage` без предпросмотра ссылок, для фото — `sendPhoto`. Перегенерация доступна только для частей, подготовленных моделью. При неопределённой доставке автоматические повторы запрещены. После проверки личной переписки команда `/retry ID` создаёт новую версию без одобрения. Если неизвестен результат отправки в канал, следует проверить канал и при наличии поста подтвердить его через `/sent ID MESSAGE_ID`.
+
+### Пакетный импорт
+
+Манифест — непустой массив JSON до 1 МиБ. Для каждой записи обязательны `text` и `due_at`. Поля `image` и `expires_at` необязательны. Путь к локальному файлу задаётся абсолютно или относительно каталога манифеста. Даты задаются в формате `YYYY-MM-DDTHH:MM` по Москве.
+
+```json
+[
+  {"text": "Зимняя программа", "image": "winter.png", "due_at": "2027-12-24T19:00"},
+  {"text": "С наступающим!", "due_at": "2027-12-31T16:00", "expires_at": "2027-12-31T23:59"}
+]
+```
+
+Запуск доступен только из CLI. Пользователю процесса необходимы доступ на запись в `upload/lyra/` и права на чтение исходных файлов. Манифест и исходники следует размещать вне веб-каталога.
+
+```sh
+php import_announcements.php --file /path/to/posts.json
+php import_announcements.php --file /path/to/posts.json --apply
+```
+
+По умолчанию выполняется проверка без записи файлов и обращения к БД. Режим `--apply` добавляет только черновики без одобрения и возвращает `created`, `skipped`, `revision_ids`. Импорт использует общую блокировку воркера и одну транзакцию. Повтор тех же значений текста, времени, срока и пути к файлу сохраняет уже созданную версию, даже после правок в редакторе. Замена содержимого файла под тем же именем не обновляет пост. Чтобы исправить существующий черновик, следует открыть его в редакторе.
 
 ## Диагностика доставки
 

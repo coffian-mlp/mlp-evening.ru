@@ -13,7 +13,8 @@ do {
             $pollMonitor??=new \LLM\TelegramPollMonitor();
             $store=new \Domain\AnnouncementStore();$client=\Domain\AnnouncementSettings::client($settings);$editor=null;
             if($settings['announcements_enabled']==='1')$editor=new \LLM\AnnouncementWorker($store,$client,new \LLM\AnnouncementContent(),(int)$settings['announcements_owner_id'],$settings['announcements_channel'],(int)$settings['announcements_event_id'],(int)$settings['announcements_next_number']);
-            (new \LLM\LyraBotPoller($store,$client,$editor,null,20,$pollMonitor))->tick();
+            // Keep the snapshot even when editing is disabled: it can be enabled during getUpdates.
+            (new \LLM\LyraBotPoller($store,$client,$editor,null,20,$pollMonitor,\Domain\AnnouncementSettings::fingerprint($settings)))->tick();
         }else{$pollMonitor=null;}
         \Infra\ConfigManager::getInstance()->setOption('lyra_bot_heartbeat',gmdate('Y-m-d H:i:s'));
     }catch(\LLM\BotPollBusy $e){ /* The durable update stays pending until the publisher releases its lock. */ }

@@ -49,6 +49,7 @@ final class AnnouncementJournal
         $post='';
         if (($number=self::number($row['stream_number']??null))!==null) $post='#'.$number;
         if (in_array($row['kind']??null,['main','reminder'],true)) $post.=($post?' · ':'').($row['kind']==='main'?'Основной анонс':'Напоминание');
+        if (($row['kind']??'')==='manual') $post='Вручную';
         $codes=[];
         foreach (['http_status'=>'HTTP','curl_errno'=>'cURL','api_code'=>'Telegram'] as $key=>$label) {
             $value=self::number($row[$key]??null,9999);
