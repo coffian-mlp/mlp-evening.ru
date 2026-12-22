@@ -4,12 +4,12 @@ $escape=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $tz=new \DateTimeZone($settings['announcements_timezone']);
 $when=static fn($v)=>(new \DateTimeImmutable(is_int($v)?'@'.$v:$v,new \DateTimeZone('UTC')))->setTimezone($tz)->format('d.m.Y H:i');
 $moscow=static fn($v)=>(new \DateTimeImmutable($v,new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('d.m.Y H:i');
-$labels=['text_pending'=>'В очереди: текст','text_generating'=>'Генерируется текст','image_pending'=>'В очереди: изображение','image_generating'=>'Генерируется изображение','preview_pending'=>'Готов, ожидает отправки в личку','preview_sending'=>'Отправляется в личку','controls_pending'=>'Ожидает кнопок в Telegram','controls_sending'=>'Отправляются кнопки','pending'=>'Ожидает одобрения','approved'=>'Одобрен, запланирован','published'=>'Опубликован','cancelled'=>'Отменён','expired'=>'Срок истёк','uncertain'=>'Доставку нужно проверить','failed'=>'Ошибка','feedback_text'=>'Ожидает замечаний к тексту','feedback_image'=>'Ожидает замечаний к изображению','feedback_both'=>'Ожидает замечаний','sending'=>'Публикуется'];
+$labels=['auto_waiting'=>'Ожидает автоматической подготовки','text_pending'=>'В очереди: текст','text_generating'=>'Генерируется текст','image_pending'=>'В очереди: изображение','image_generating'=>'Генерируется изображение','preview_pending'=>'Готов, ожидает отправки в личку','preview_sending'=>'Отправляется в личку','controls_pending'=>'Ожидает кнопок в Telegram','controls_sending'=>'Отправляются кнопки','pending'=>'Ожидает одобрения','approved'=>'Одобрен, запланирован','published'=>'Опубликован','cancelled'=>'Отменён','expired'=>'Срок истёк','uncertain'=>'Доставку нужно проверить','failed'=>'Ошибка','feedback_text'=>'Ожидает замечаний к тексту','feedback_image'=>'Ожидает замечаний к изображению','feedback_both'=>'Ожидает замечаний','sending'=>'Публикуется'];
 ?>
 <section class="card announcement-overview">
     <h2 class="dashboard-title">Анонсы</h2>
     <button type="button" class="btn btn-primary announcement-edit-post" aria-expanded="false" aria-controls="announcement-new-editor">Новый анонс</button>
-    <p>Создай отдельный пост на любую дату. Одобрить его можно здесь или в Telegram.</p>
+    <p>Создай отдельный пост или выбери вечерок. Одобрить его можно здесь или в Telegram.</p>
     <?php if ($settings['announcements_token']==='' || (int)$settings['announcements_owner_id']<=0): ?>
         <p class="announcement-warning">Сначала задай бота, владельца и канал в настройках. Пока есть активные посты, эти настройки изменить нельзя.</p>
     <?php endif; ?>
@@ -41,26 +41,29 @@ $labels=['text_pending'=>'В очереди: текст','text_generating'=>'Г�
     <?php if (!$arResult['posts']): ?><p>Постов пока нет.</p><?php endif; ?>
     <?php foreach ($arResult['posts'] as $r):
         $manual=$r['kind']==='manual';
+        $author=\Domain\ManualAnnouncement::isManual($r);
+        $linked=!$manual && $author;
         $canText=\Domain\ManualAnnouncement::canRegenerate($r,'text');
         $canImage=\Domain\ManualAnnouncement::canRegenerate($r,'image');
         $canBoth=\Domain\ManualAnnouncement::canRegenerate($r,'both');
         $editable=in_array($r['state'],['pending','approved','preview_pending','failed','feedback_text','feedback_image','feedback_both'],true) && time()<strtotime($r['expires_at'].' UTC');
-        $cancelable=$editable || (in_array($r['state'],['text_pending','image_pending','controls_pending'],true) && time()<strtotime($r['expires_at'].' UTC'));
+        $cancelable=$editable || (in_array($r['state'],['text_pending','image_pending','controls_pending','auto_waiting'],true) && time()<strtotime($r['expires_at'].' UTC'));
         $restorable=!$manual && $r['state']==='cancelled' && time()<strtotime($r['expires_at'].' UTC');
         $ready=$editable && \Domain\ManualAnnouncement::ready($r) && in_array($r['state'],['pending','preview_pending','failed'],true);
-        $manualEditor=$manual && $cancelable && $r['state']!=='controls_pending';
+        $manualEditor=($cancelable || ($linked && $restorable)) && $r['state']!=='controls_pending' && ($manual || isset($arResult['events'][$r['run_id']]));
+        $automaticEditor=$manualEditor && !$author;
     ?>
-        <article class="announcement-post<?= $manual ? ' announcement-manual-post' : '' ?>" data-revision="<?= (int)$r['id'] ?>">
+        <article class="announcement-post<?= $author ? ' announcement-manual-post' : '' ?>" data-revision="<?= (int)$r['id'] ?>">
             <?php if ($manual): ?>
             <h4>Вручную · <?= $escape(\Domain\ManualAnnouncement::title($r)) ?> · версия <?= (int)$r['version'] ?></h4>
             <p><strong><?= $escape($labels[$r['state']]??$r['state']) ?></strong> · публикация <?= $moscow($r['due_at']) ?> МСК · не позже <?= $moscow($r['expires_at']) ?> МСК</p>
             <?php else: ?>
-            <h4>#<?= (int)$r['stream_number'] ?> · <?= $r['kind']==='main'?'Основной анонс':'Напоминание' ?> · версия <?= (int)$r['version'] ?></h4>
+            <h4>#<?= (int)$r['stream_number'] ?> · <?= $r['kind']==='main'?'Основной анонс':'Напоминание' ?><?= $linked ? ' · Вручную' : '' ?> · версия <?= (int)$r['version'] ?></h4>
             <p><strong><?= $escape($labels[$r['state']]??$r['state']) ?></strong> · публикация <?= $escape($when($r['due_at'])) ?> · показ <?= $escape($when($r['start_at'])) ?></p>
             <p>Публикация доступна до <?= $escape($when($r['expires_at'])) ?> · <?= $escape($settings['announcements_timezone']) ?></p>
             <?php endif; ?>
             <?php if ($r['state']==='uncertain'): ?><p class="announcement-warning">Telegram не подтвердил доставку. Автоматического повтора нет. Проверь личку и канал, затем используй /help в боте для подтверждения доставки.</p><?php endif; ?>
-            <?php if ($r['last_error']): ?><p class="announcement-error">Последняя ошибка: <?= $escape(\Domain\AnnouncementError::describe($r['last_error'],json_decode($r['facts_json'],true)??[])) ?><?php if ($r['state']==='failed'): ?> Автоматические попытки закончились. <?= $manual ? 'Проверь пост и сохрани черновик ещё раз.' : 'Используй «Переделать текст», «Переделать картинку» или «Переделать оба» ниже.' ?><?php elseif ($r['retry_at'] && in_array($r['state'],['text_pending','image_pending','preview_pending','controls_pending','approved'],true)): ?> Следующая попытка: <?= $escape($manual ? $moscow($r['retry_at']).' МСК' : $when($r['retry_at'])) ?><?php endif; ?></p><?php endif; ?>
+            <?php if ($r['last_error']): ?><p class="announcement-error">Последняя ошибка: <?= $escape(\Domain\ManualAnnouncement::error($r,$r['last_error'])) ?><?php if ($r['state']==='failed'): ?> Автоматические попытки закончились. <?= $author ? 'Проверь пост и сохрани черновик ещё раз.' : 'Используй «Переделать текст», «Переделать картинку» или «Переделать оба» ниже.' ?><?php elseif ($r['retry_at'] && in_array($r['state'],['text_pending','image_pending','preview_pending','controls_pending','approved'],true)): ?> Следующая попытка: <?= $escape($manual ? $moscow($r['retry_at']).' МСК' : $when($r['retry_at'])) ?><?php endif; ?></p><?php endif; ?>
             <div class="announcement-preview">
                 <?php if ($r['image_path'] && preg_match('~\A/upload/lyra/[A-Za-z0-9_-]+\.jpg\z~D',$r['image_path'])): ?><img src="<?= $escape($r['image_path']) ?>" alt="Изображение анонса" loading="lazy"><?php endif; ?>
                 <div class="announcement-caption"><?= $escape($r['caption']??'Текст ещё не подготовлен.') ?></div>
@@ -72,16 +75,10 @@ $labels=['text_pending'=>'В очереди: текст','text_generating'=>'Г�
                     <input type="hidden" name="nonce" value="<?= $escape($r['nonce']) ?>">
                     <div class="announcement-actions">
                         <?php if ($ready): ?><button type="submit" class="btn btn-primary" name="operation" value="approve">Одобрить публикацию</button><?php endif; ?>
-                        <?php if ($manualEditor): ?><button type="button" class="btn btn-secondary announcement-edit-post" aria-expanded="false" aria-controls="announcement-edit-<?= (int)$r['id'] ?>">Изменить пост</button><?php endif; ?>
-                        <?php if ($restorable): ?><button type="submit" class="btn btn-secondary" name="operation" value="both">Создать черновик заново</button><?php else: ?><button type="submit" class="btn btn-secondary" name="operation" value="cancel">Отменить пост</button><?php endif; ?>
+                        <?php if ($manualEditor && $author): ?><button type="button" class="btn btn-secondary announcement-edit-post" aria-expanded="false" aria-controls="announcement-edit-<?= (int)$r['id'] ?>">Изменить пост</button><?php endif; ?>
+                        <?php if ($linked): ?><button type="submit" class="btn btn-secondary" name="operation" value="delegate">Поручить Лире</button><?php endif; ?>
+                        <?php if ($restorable && !$linked): ?><button type="submit" class="btn btn-secondary" name="operation" value="both">Создать черновик заново</button><?php elseif (!$restorable): ?><button type="submit" class="btn btn-secondary" name="operation" value="cancel">Отменить пост</button><?php endif; ?>
                     </div>
-                    <?php if ($editable && !$manual): ?><details class="announcement-details announcement-manual-edit">
-                        <summary>Изменить текст вручную <span aria-hidden="true">▾</span></summary>
-                        <p>Текст сохранится как есть, без перегенерации. Картинка останется прежней. Новую версию нужно одобрить заново.</p>
-                        <label class="form-label">Текст поста<textarea name="caption" class="form-input" rows="8"><?= $escape($r['caption']??'') ?></textarea></label>
-                        <p>Сохрани дату и время показа в формате «дд.мм.гггг чч:мм МСК» и ссылку https://mlp-evening.ru/. Лимит — 1024 символа вместе с номером; некоторые эмодзи занимают два символа. Номер добавится автоматически.</p>
-                        <button type="submit" class="btn btn-secondary" name="operation" value="edit">Сохранить текст без генерации</button>
-                    </details><?php endif; ?>
                     <?php if ($editable && ($canText || $canImage)): ?>
                     <details class="announcement-details announcement-regenerate">
                         <summary>Попросить Лиру переделать <span aria-hidden="true">▾</span></summary>
@@ -93,7 +90,13 @@ $labels=['text_pending'=>'В очереди: текст','text_generating'=>'Г�
                         </div>
                     </details><?php endif; ?>
                 </form>
-                <?php if ($manualEditor) { $editorPost=$r; include __DIR__.'/manual.php'; } ?>
+                <?php if ($manualEditor): ?>
+                    <?php if ($automaticEditor): ?><details class="announcement-details announcement-manual-edit">
+                        <summary>Изменить пост вручную <span aria-hidden="true">▾</span></summary>
+                    <?php endif; ?>
+                    <?php $editorPost=$r; include __DIR__.'/manual.php'; ?>
+                    <?php if ($automaticEditor): ?></details><?php endif; ?>
+                <?php endif; ?>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

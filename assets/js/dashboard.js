@@ -135,7 +135,7 @@ $(document).ready(function() {
         editor.hidden = !editor.hidden;
         this.setAttribute('aria-expanded', String(!editor.hidden));
         $(this).closest('form').find('[value=approve], .announcement-regenerate').prop('hidden', !editor.hidden);
-        if (!editor.hidden) editor.elements.due_date.focus();
+        if (!editor.hidden) (editor.elements.event || editor.elements.due_date).focus();
     });
 
     $('.announcement-editor').each(function () {
@@ -145,8 +145,47 @@ $(document).ready(function() {
         var fileError = form.querySelector('.announcement-upload-error');
         var counter = form.querySelector('output');
         var fileReady = false;
+        var events = JSON.parse(form.dataset.events || '{}');
+        var selected = null;
+        var standalone = {};
+        var numberPreview = form.querySelector('.announcement-number-preview');
+
+        function refreshBinding() {
+            if (!fields.event) return null;
+            var entry = events[fields.event.value];
+            var role = fields.namedItem('role');
+            var binding = entry && entry[role.value];
+            if (selected === binding) return binding;
+            form.querySelectorAll('[data-bound]').forEach(function (node) {node.hidden = !binding;});
+            role.disabled = fields.number.disabled = !binding;
+            fields.number.value = binding ? entry.number : '';
+            form.querySelector('.announcement-selected-event').textContent = binding ? fields.event.selectedOptions[0].text : '';
+            var confirm = fields.confirm_replace;
+            confirm.disabled = confirm.parentElement.hidden = !binding || !binding.confirm;
+            confirm.value = binding ? binding.confirm : '';
+            confirm.checked = false;
+            var warning = form.querySelector('[data-blocked]');
+            warning.hidden = !binding || !binding.reason;
+            warning.textContent = binding ? binding.reason : '';
+            form.querySelector('[data-expiry]').textContent = binding
+                ? 'Если оставить поля пустыми, действует срок этой роли.'
+                : 'Оставь поля пустыми, чтобы дать на публикацию сутки.';
+            if (form.id === 'announcement-new-editor') {
+                ['due','expires'].forEach(function (key) {
+                    var date = fields[key + '_date'];
+                    var time = fields[key + '_time'];
+                    if (!selected) standalone[key] = [date.value,time.value];
+                    var values = binding ? binding.times[key + '_at'].split('T') : standalone[key];
+                    date.value = values[0];
+                    time.value = values[1];
+                });
+            }
+            selected = binding;
+            return binding;
+        }
 
         function refreshEditor() {
+            var binding = refreshBinding();
             var textMode = fields.text_mode.value;
             var imageMode = fields.image_mode.value;
             form.querySelectorAll('[data-text], [data-image]').forEach(function (panel) {
@@ -160,7 +199,10 @@ $(document).ready(function() {
             var caption = textMode === 'manual' ? fields.caption.value : fields.caption.defaultValue;
             // JavaScript string length is measured in UTF-16 code units.
             var limit = imageMode === 'none' ? 4096 : 1024;
-            var left = limit - caption.length;
+            var prefix = binding ? binding.prefix : '';
+            numberPreview.hidden = !binding;
+            numberPreview.textContent = binding ? prefix + (textReady ? caption : '') : '';
+            var left = limit - prefix.length - caption.length;
             counter.parentNode.hidden = !textReady;
             counter.textContent = left < 0 ? 'Сократи текст на ' + (-left) : 'Осталось ' + left + ' из ' + limit;
             counter.classList.toggle('announcement-too-long', left < 0);
@@ -168,7 +210,8 @@ $(document).ready(function() {
             var imageReady = imageMode === 'none' || (imageMode === 'upload' && (fields.image.files.length ? fileReady : !fields.image.required))
                 || (imageMode === 'generate' && form.dataset.imageReady === '1'
                     && fields.image_prompt.value === fields.image_prompt.defaultValue);
-            var canSave = !form.dataset.saving && fields.due_date.value && fields.due_time.value
+            var canSave = (!binding || (!binding.reason && (!binding.confirm || fields.confirm_replace.checked)))
+                && !form.dataset.saving && fields.due_date.value && fields.due_time.value
                 && (textReady ? caption.trim() && left >= 0 : fields.text_prompt.value.trim())
                 && (imageMode !== 'upload' || imageReady);
             form.querySelector('[value=manual_save]').disabled = !canSave;
@@ -222,9 +265,15 @@ $(document).ready(function() {
         var operation = button.value;
         if ((operation === 'approve' || operation === 'manual_schedule') && !window.confirm('Одобрить публикацию по указанному расписанию? Если время уже наступило, пост будет опубликован при ближайшей проверке.')) return;
         if (operation === 'cancel' && !window.confirm('Отменить этот пост?')) return;
+        if (operation === 'delegate' && !window.confirm('Вернуть автоматическую подготовку этой роли? Ручной пост останется в истории.')) return;
         var data = new FormData(form);
         data.set('operation', operation);
         if (form.classList.contains('announcement-editor')) {
+            if (form.closest('.announcement-manual-edit')) {
+                var card = form.closest('.announcement-post');
+                data.set('revision_id',card.dataset.revision);
+                data.set('nonce',card.querySelector('[name=nonce]').value);
+            }
             ['due','expires'].forEach(function (prefix) {
                 var date = data.get(prefix + '_date');
                 data.set(prefix + '_at', date ? date + 'T' + data.get(prefix + '_time') : '');
@@ -232,7 +281,7 @@ $(document).ready(function() {
                 data.delete(prefix + '_time');
             });
         }
-        var post = $(form).closest('.announcement-manual-post');
+        var post = $(form).closest('.announcement-post');
         var scope = post.length ? post : $(form);
         var buttons = scope.find('button');
         var editors = scope.is('.announcement-editor') ? scope : scope.find('.announcement-editor');

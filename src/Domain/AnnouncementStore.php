@@ -70,20 +70,52 @@ final class AnnouncementStore
         foreach ($this->rows('SELECT * FROM telegram_announcement_campaigns WHERE stream_number IS NOT NULL AND start_at>UTC_TIMESTAMP()') as $campaign) {
             $facts=json_decode($campaign['facts_json'],true,512,JSON_THROW_ON_ERROR);
             $schedule=AnnouncementSchedule::calculate($facts['occurrence'],$settings);
-            if ($schedule) $this->updateTimes((int)$campaign['id'],$schedule,(int)$facts['occurrence']['real_start_time']);
+            if ($schedule) $this->updateTimes((int)$campaign['id'],$schedule,$facts);
         }
     }
 
-    private function updateTimes(int $campaignId, array $schedule, int $start): void
+    public function eventCampaigns(int $eventId, int $now): array
     {
-        foreach ($this->rows('SELECT p.*,r.state,r.caption,r.image_path,r.preview_photo_id,r.preview_controls_id FROM telegram_announcement_posts p JOIN telegram_announcement_revisions r ON r.id=p.current_revision WHERE p.campaign_id=? AND p.kind IN ("main","reminder")',[$campaignId]) as $post) {
-            $due=gmdate('Y-m-d H:i:s',$schedule[$post['kind'].'_at']);
-            $expires=gmdate('Y-m-d H:i:s',$post['kind']==='main'?$schedule['reminder_at']:$start);
-            if ($post['due_at']===$due && $post['expires_at']===$expires) continue;
-            if (in_array($post['state'],['uncertain','sending','preview_sending','controls_sending'],true)) throw new \RuntimeException('Сначала проверь неопределённую доставку в Telegram; сроки такого поста пока менять нельзя.');
-            if (in_array($post['state'],['published','expired','cancelled'],true)) continue;
-            $this->sql('UPDATE telegram_announcement_posts SET due_at=?,expires_at=? WHERE id=?',[$due,$expires,$post['id']]);
-            if ($post['caption'] || $post['image_path'] || $post['preview_photo_id'] || $post['preview_controls_id']) $this->newRevision((int)$post['id'],'Сроки публикации изменились. Требуется повторное согласование.',$post['caption'],$post['image_path']);
+        $campaigns=[];
+        foreach ($this->rows('SELECT id,run_id,stream_number,start_at,fingerprint,facts_json FROM telegram_announcement_campaigns
+            WHERE stream_number IS NOT NULL AND SUBSTRING_INDEX(run_id,"_",1)=? AND start_at>=?',
+            [$eventId,gmdate('Y-m-d H:i:s',$now-86400)]) as $row) {
+            $row['facts']=json_decode($row['facts_json'],true,512,JSON_THROW_ON_ERROR);
+            unset($row['facts_json']);
+            $row['posts']=array_column($this->rows('SELECT p.kind,r.id,r.nonce,r.state FROM telegram_announcement_posts p
+                JOIN telegram_announcement_revisions r ON p.current_revision=r.id WHERE p.campaign_id=?',[$row['id']]),null,'kind');
+            $campaigns[$row['run_id']]=$row;
+        }
+        return $campaigns;
+    }
+
+    private function updateTimes(int $campaignId, array $schedule, array $facts, bool $changed=false,
+        bool $playlistEdited=false, ?string $replacing=null, bool $refreshLinked=false): void
+    {
+        foreach ($this->rows('SELECT p.*,r.state,r.caption,r.image_path,r.preview_photo_id,r.preview_controls_id FROM telegram_announcement_posts p JOIN telegram_announcement_revisions r ON r.id=p.current_revision WHERE p.campaign_id=? AND p.kind IN ("main","reminder") FOR UPDATE',[$campaignId]) as $post) {
+            $kind=$post['kind'];
+            if ($kind===$replacing || in_array($post['state'],['published','expired','cancelled'],true)) continue;
+            $manual=$facts['manual_roles'][$kind]??null;
+            $times=AnnouncementEvents::times(['schedule'=>$schedule,'event'=>$facts['occurrence']],$kind);
+            foreach ($times as $key=>$ts) $times[$key]=isset($manual['overrides'][$key])?$post[$key]:gmdate('Y-m-d H:i:s',$ts);
+            $moved=$post['due_at']!==$times['due_at'] || $post['expires_at']!==$times['expires_at'];
+            if (!$moved && !$changed && !($manual && $playlistEdited)) continue;
+            if (in_array($post['state'],['uncertain','sending','preview_sending','controls_sending'],true)) {
+                if ($moved && !$refreshLinked) throw new \RuntimeException('Сначала проверь неопределённую доставку в Telegram; сроки такого поста пока менять нельзя.');
+                continue;
+            }
+            $id=(int)$post['id'];
+            if ($moved) $this->sql('UPDATE telegram_announcement_posts SET due_at=?,expires_at=? WHERE id=?',[$times['due_at'],$times['expires_at'],$id]);
+            if ($post['state']==='auto_waiting') continue;
+            if ($manual) {
+                $this->newRevision($id,'Расписание или плейлист изменились. Проверь текст и одобри пост заново.',
+                    $post['caption'],$post['image_path'],$manual['image_mode']==='none');
+            } elseif ($changed) {
+                $next=$this->newRevision($id,'Расписание или плейлист изменились. Требуется новый черновик и повторное согласование.',null,null);
+                if (!empty($facts['reserved'])) $this->change($next,'text_pending','auto_waiting');
+            } elseif ($post['caption'] || $post['image_path'] || $post['preview_photo_id'] || $post['preview_controls_id']) {
+                $this->newRevision($id,'Сроки публикации изменились. Требуется повторное согласование.',$post['caption'],$post['image_path']);
+            }
         }
     }
 
@@ -139,6 +171,7 @@ final class AnnouncementStore
             if (!$r || (int)$r['current_revision']!==$id || !hash_equals($r['nonce'],$nonce)) return 'stale';
             if ($now>=strtotime($r['expires_at'].' UTC')) return 'expired';
             if (!in_array($r['state'],['pending','approved','preview_pending','failed','feedback_text','feedback_image','feedback_both'],true)) return 'unavailable';
+            if ($r['kind']!=='manual' && ManualAnnouncement::isManual($r)) return 'unavailable';
             if ($r['kind']==='manual') {
                 $facts=json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR);
                 if (!ManualAnnouncement::validCaption($caption,$facts['image_mode'])) throw new \InvalidArgumentException('Проверь текст и его длину.');
@@ -198,35 +231,91 @@ final class AnnouncementStore
         });
     }
 
-    public function ensure(array $facts, string $fingerprint, array $schedule, int $initialNumber): int
+    /** Reserve earlier shows and replace exactly one role in the same transaction. */
+    public function saveLinked(array $entries, string $run, string $role, array $facts, array $parsed, bool $approve,
+        ?array $current, ?string $importKey): int
     {
-        return Transaction::run($this->db, function () use ($facts,$fingerprint,$schedule,$initialNumber) {
+        return Transaction::run($this->db,function () use ($entries,$run,$role,$facts,$parsed,$approve,$current,$importKey) {
+            foreach ($entries as $key=>$entry) {
+                if ($key===$run) break;
+                if ($entry['old']) continue;
+                $reserve=AnnouncementEvents::reservation($entry['event']);
+                $this->ensure($reserve,\LLM\AnnouncementContent::fingerprint($reserve),$entry['schedule'],$entry['number'],false);
+            }
+            $entry=$entries[$run];
+            $campaign=$this->ensure($facts,\LLM\AnnouncementContent::fingerprint($facts),$entry['schedule'],$entry['number'],false,null,$role);
+            $row=$this->rows('SELECT stream_number,facts_json FROM telegram_announcement_campaigns WHERE id=? FOR UPDATE',[$campaign])[0];
+            $data=json_decode($row['facts_json'],true,512,JSON_THROW_ON_ERROR);
+            $post=$this->rows('SELECT id,current_revision FROM telegram_announcement_posts WHERE campaign_id=? AND kind=? FOR UPDATE',[$campaign,$role])[0]??null;
+            $expected=$entry['old']['posts'][$role]??null;
+            $actual=$post?$this->revision((int)$post['current_revision'],true):null;
+            if ((int)$row['stream_number']!==$entry['number'] || ($actual['id']??null)!==($expected['id']??null)
+                || ($actual['state']??null)!==($expected['state']??null)
+                || ($current && (!$actual || $actual['id']!==$current['id'] || !hash_equals($actual['nonce'],$current['nonce'])))) {
+                throw new \RuntimeException('Пост или номер уже изменился. Обнови страницу.');
+            }
+            if ($actual && AnnouncementEvents::blockedReason($actual['state'])) throw new \RuntimeException('Замена этой версии недоступна.');
+            if ($approve && !ManualAnnouncement::ready(['kind'=>'manual','facts_json'=>json_encode($parsed['facts'],JSON_THROW_ON_ERROR)]+$parsed)) {
+                throw new \InvalidArgumentException('Сначала подготовь текст и выбранную картинку.');
+            }
+            $data['manual_roles'][$role]=$parsed['facts'];
+            if ($importKey) $data['imports'][$importKey]=true;
+            $this->sql('UPDATE telegram_announcement_campaigns SET facts_json=? WHERE id=?',[json_encode($data,JSON_THROW_ON_ERROR),$campaign]);
+            if ($post) {
+                $postId=(int)$post['id'];
+                $this->sql('UPDATE telegram_announcement_posts SET due_at=?,expires_at=? WHERE id=?',[$parsed['due_at'],$parsed['expires_at'],$postId]);
+            } else {
+                $this->sql('INSERT INTO telegram_announcement_posts(campaign_id,kind,due_at,expires_at) VALUES(?,?,?,?)',
+                    [$campaign,$role,$parsed['due_at'],$parsed['expires_at']]);
+                $postId=(int)$this->db->insert_id;
+            }
+            $id=$this->newRevision($postId,'',$parsed['caption'],$parsed['image_path'],$parsed['facts']['image_mode']==='none');
+            if ($approve) $this->sql('UPDATE telegram_announcement_revisions SET state="approved",approved_at=UTC_TIMESTAMP() WHERE id=?',[$id]);
+            return $id;
+        });
+    }
+
+    public function ensure(array $facts, string $fingerprint, array $schedule, int $initialNumber,
+        bool $prepare=true, ?string $previousRun=null, ?string $replacing=null): int
+    {
+        return Transaction::run($this->db, function () use ($facts,$fingerprint,$schedule,$initialNumber,$prepare,$previousRun,$replacing) {
             $this->sql('INSERT IGNORE INTO site_options(key_name,value) VALUES("announcements_counter","0")');
-            $counter = (int)$this->rows('SELECT value FROM site_options WHERE key_name="announcements_counter" FOR UPDATE')[0]['value'];
-            $run = (string)$facts['occurrence']['run_id'];
-            $old = $this->rows('SELECT * FROM telegram_announcement_campaigns WHERE run_id=? FOR UPDATE', [$run])[0] ?? null;
+            $counter=(int)$this->rows('SELECT value FROM site_options WHERE key_name="announcements_counter" FOR UPDATE')[0]['value'];
+            $run=(string)$facts['occurrence']['run_id'];
+            $start=gmdate('Y-m-d H:i:s',(int)$facts['occurrence']['real_start_time']);
+            $old=$this->rows('SELECT * FROM telegram_announcement_campaigns WHERE run_id=? FOR UPDATE',[$previousRun??$run])[0]??null;
             if ($old) {
                 if ($old['stream_number']===null) throw new \InvalidArgumentException('Ручной пост не относится к событию.');
-                if (!hash_equals($old['fingerprint'],$fingerprint)) {
-                    $this->sql('UPDATE telegram_announcement_campaigns SET fingerprint=?,facts_json=?,start_at=? WHERE id=?', [$fingerprint,json_encode($facts,JSON_THROW_ON_ERROR),gmdate('Y-m-d H:i:s',(int)$facts['occurrence']['real_start_time']),$old['id']]);
-                    foreach ($this->rows('SELECT p.*,r.* FROM telegram_announcement_posts p JOIN telegram_announcement_revisions r ON r.id=p.current_revision WHERE p.campaign_id=?', [$old['id']]) as $row) {
-                        if (in_array($row['state'],['published','uncertain','sending','cancelled','expired'],true)) continue;
-                        $this->newRevision((int)$row['post_id'],'Расписание или плейлист изменились. Требуется новый черновик и повторное согласование.',null,null);
-                    }
+                $id=(int)$old['id'];
+                $saved=json_decode($old['facts_json'],true,512,JSON_THROW_ON_ERROR);
+                foreach (['manual_roles','imports'] as $key) if (isset($saved[$key])) $facts[$key]=$saved[$key];
+                $changed=!hash_equals($old['fingerprint'],$fingerprint);
+                $edited=($saved['playlist_revision']??null)!==($facts['playlist_revision']??null);
+                if ($changed || ($edited && ($replacing || !empty($facts['manual_roles'])))) {
+                    $this->sql('UPDATE telegram_announcement_campaigns SET run_id=?,fingerprint=?,facts_json=?,start_at=? WHERE id=?',
+                        [$run,$fingerprint,json_encode($facts,JSON_THROW_ON_ERROR),$start,$id]);
                 }
-                $this->updateTimes((int)$old['id'],$schedule,(int)$facts['occurrence']['real_start_time']);
-                return (int)$old['id'];
+                $this->updateTimes($id,$schedule,$facts,$changed,$edited,$replacing,!empty($facts['manual_roles']));
+            } else {
+                $last=(int)$this->rows('SELECT MAX(stream_number) AS n FROM telegram_announcement_campaigns')[0]['n'];
+                $number=max($initialNumber,$last+1,$counter+1,(int)$this->option('announcements_next_number','0'));
+                if ($number<1 || $number>3999) throw new \RuntimeException('Stream number outside supported range');
+                $this->sql('INSERT INTO telegram_announcement_campaigns(run_id,stream_number,start_at,fingerprint,facts_json) VALUES(?,?,?,?,?)',
+                    [$run,$number,$start,$fingerprint,json_encode($facts,JSON_THROW_ON_ERROR)]);
+                $id=(int)$this->db->insert_id;
+                $this->setOption('announcements_counter',(string)$number);
+                $this->setOption('announcements_next_number',(string)($number+1));
             }
-            $last = (int)($this->rows('SELECT MAX(stream_number) AS n FROM telegram_announcement_campaigns')[0]['n'] ?? 0);
-            $number = max($initialNumber,$last+1,$counter+1,(int)$this->option('announcements_next_number','0'));
-            if ($number < 1 || $number > 3999) throw new \RuntimeException('Stream number outside supported range');
-            $this->sql('INSERT INTO telegram_announcement_campaigns(run_id,stream_number,start_at,fingerprint,facts_json) VALUES(?,?,?,?,?)', [$run,$number,gmdate('Y-m-d H:i:s',(int)$facts['occurrence']['real_start_time']),$fingerprint,json_encode($facts,JSON_THROW_ON_ERROR)]);
-            $id = (int)$this->db->insert_id;
-            $this->setOption('announcements_counter',(string)$number);
-            $this->setOption('announcements_next_number',(string)($number+1));
+            if (!$prepare || !empty($facts['reserved'])) return $id;
+            $posts=array_column($this->rows('SELECT kind,current_revision FROM telegram_announcement_posts WHERE campaign_id=? FOR UPDATE',[$id]),'current_revision','kind');
             foreach (['main','reminder'] as $kind) {
-                $expires = $kind==='main' ? $schedule['reminder_at'] : (int)$facts['occurrence']['real_start_time'];
-                $this->sql('INSERT INTO telegram_announcement_posts(campaign_id,kind,due_at,expires_at) VALUES(?,?,?,?)', [$id,$kind,gmdate('Y-m-d H:i:s',$schedule[$kind.'_at']),gmdate('Y-m-d H:i:s',$expires)]);
+                if (isset($posts[$kind])) {
+                    $this->change((int)$posts[$kind],'auto_waiting','text_pending');
+                    continue;
+                }
+                $times=AnnouncementEvents::times(['event'=>$facts['occurrence'],'schedule'=>$schedule],$kind);
+                $this->sql('INSERT INTO telegram_announcement_posts(campaign_id,kind,due_at,expires_at) VALUES(?,?,?,?)',
+                    [$id,$kind,gmdate('Y-m-d H:i:s',$times['due_at']),gmdate('Y-m-d H:i:s',$times['expires_at'])]);
                 $this->newRevision((int)$this->db->insert_id,'',null,null);
             }
             return $id;
@@ -265,15 +354,30 @@ final class AnnouncementStore
             $r = $this->revision($id);
             if (!$r || (int)$r['current_revision']!==$id || !hash_equals($r['nonce'],$nonce)) return 'stale';
             if ($now >= strtotime($r['expires_at'].' UTC')) return 'expired';
+            $manual=ManualAnnouncement::isManual($r);
+            if ($dashboard && $action==='delegate' && $manual && $r['kind']!=='manual') {
+                if (AnnouncementEvents::blockedReason($r['state'])) return 'unavailable';
+                $data=json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR);
+                unset($data['manual_roles'][$r['kind']]);
+                $schedule=AnnouncementSchedule::calculate($data['occurrence'],AnnouncementSettings::values());
+                $times=AnnouncementEvents::times(['event'=>$data['occurrence'],'schedule'=>$schedule],$r['kind']);
+                if ($now>=$times['expires_at']) return 'expired';
+                $this->sql('UPDATE telegram_announcement_campaigns SET facts_json=? WHERE run_id=?',[json_encode($data,JSON_THROW_ON_ERROR),$r['run_id']]);
+                $this->sql('UPDATE telegram_announcement_posts SET due_at=?,expires_at=? WHERE id=?',
+                    [gmdate('Y-m-d H:i:s',$times['due_at']),gmdate('Y-m-d H:i:s',$times['expires_at']),$r['post_id']]);
+                $next=$this->newRevision((int)$r['post_id'],'',null,null);
+                $this->change($next,'text_pending','auto_waiting');
+                return 'delegated';
+            }
             $states=['pending','approved','failed','feedback_text','feedback_image','feedback_both'];
             if ($dashboard) {
                 $states[]='preview_pending';
-                if ($action==='cancel') $states=array_merge($states,['text_pending','image_pending','controls_pending']);
-                if ($r['kind']!=='manual' && in_array($action,['text','image','both'],true)) $states[]='cancelled';
+                if ($action==='cancel') $states=array_merge($states,['text_pending','image_pending','controls_pending','auto_waiting']);
+                if (!$manual && in_array($action,['text','image','both'],true)) $states[]='cancelled';
             }
             if (!in_array($r['state'],$states,true)) return 'unavailable';
-            if ($r['kind']==='manual' && $action==='retry' && $r['state']==='failed') {
-                $facts=json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR);
+            if ($manual && $action==='retry' && $r['state']==='failed') {
+                $facts=ManualAnnouncement::settings($r);
                 $this->newRevision((int)$r['post_id'],$r['feedback'],$r['caption'],$r['image_path'],$facts['image_mode']==='none');
                 return 'regenerating';
             }
@@ -295,7 +399,7 @@ final class AnnouncementStore
             }
             if (in_array($action,['text','image','both'],true)) {
                 $this->newRevision((int)$r['post_id'],mb_substr($feedback,0,2000),$action==='image'?$r['caption']:null,$action==='text'?$r['image_path']:null,
-                    $r['kind']==='manual' && json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR)['image_mode']==='none');
+                    $manual && ManualAnnouncement::settings($r)['image_mode']==='none');
                 return 'regenerating';
             }
             return 'unavailable';

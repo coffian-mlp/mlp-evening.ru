@@ -68,6 +68,8 @@ class AnnouncementContent {
         if ($frozen && $validationSnapshot) $validationSnapshot['stories'] = $frozen['stories'];
         if (!self::validateBinding($live, $binding, $validationSnapshot)) return null;
         // A normal regeneration replaces the binding id and releases this content.
+        // Author posts must be checked against the live programme even when automatic copy is frozen.
+        $revision=$frozen ? hash('sha256',json_encode([$snapshot['id'],$snapshot['stories']],JSON_THROW_ON_ERROR)) : null;
         if ($frozen) $snapshot = $frozen;
         $previous = null;
         foreach ($bindings as $row) {
@@ -95,7 +97,7 @@ class AnnouncementContent {
                 $chat[] = ['id'=>(int)$row['id'],'name'=>mb_substr((string)$row['username'],0,80),'text'=>$text];
             }
         }
-        return ['occurrence'=>$live,'snapshot'=>$snapshot,'night'=>self::followingNight($events,(int)$live['real_start_time']+60*(int)$live['duration_minutes']), 'previous'=>$previous,'chat'=>$chat];
+        return ['occurrence'=>$live,'snapshot'=>$snapshot,'playlist_revision'=>$revision,'night'=>self::followingNight($events,(int)$live['real_start_time']+60*(int)$live['duration_minutes']), 'previous'=>$previous,'chat'=>$chat];
     }
 
     /** Completed persisted windows survive later edits to the repeating night event. */
@@ -226,7 +228,7 @@ class AnnouncementContent {
         if (($facts['manual']??false)!==true || ($facts['text_mode']??'')!=='generate' || trim($facts['text_prompt']??'')==='') {
             throw new \InvalidArgumentException('Missing manual announcement text assignment');
         }
-        $limit=ManualAnnouncement::limit($facts['image_mode']);
+        $limit=ManualAnnouncement::limit($facts['image_mode'])-self::captionUnits($facts['prefix']??'');
         $data=['assignment'=>$facts['text_prompt'],'feedback'=>mb_substr($feedback,0,2000)];
         if ($feedback!=='' && $previous!==null) $data['previous_draft']=$previous;
         $task='Подготовь публичный пост в характере Лиры. Единственные источники фактов — задание владельца (assignment) и его правки (feedback). '.
@@ -241,7 +243,7 @@ class AnnouncementContent {
             $body=VisionFormatter::withPlainText(fn() => $llm->withAddressedMessages([$facts['text_prompt'],$feedback],
                 fn() => $llm->liveTextBounded($prompt,null,$deadline,90,$task)));
             if ($body===null) { $this->lastError='text_unavailable'; return null; }
-            if (ManualAnnouncement::validCaption($body,$facts['image_mode'])) return $body;
+            if (self::captionUnits($body)<=$limit && ManualAnnouncement::validCaption($body,$facts['image_mode'])) return $body;
             $data['validation_error']='Предыдущий вариант пуст или слишком длинный. Перепиши короче, сохрани факты.';
         }
         $this->lastError='text_invalid';

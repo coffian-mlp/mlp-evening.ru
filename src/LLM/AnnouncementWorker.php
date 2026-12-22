@@ -2,8 +2,8 @@
 namespace LLM;
 
 use Domain\AnnouncementStore;
+use Domain\AnnouncementEvents;
 use Domain\ManualAnnouncement;
-use Domain\EventManager;
 use Infra\Database;
 use Infra\AnnouncementLog;
 use Social\TelegramBotClient;
@@ -46,7 +46,7 @@ final class AnnouncementWorker
 
     private static function needsPreview(array $r): bool
     {
-        return $r['kind']==='manual' && $r['state']==='approved' && !$r['preview_photo_id'];
+        return ManualAnnouncement::isManual($r) && $r['state']==='approved' && !$r['preview_photo_id'];
     }
 
     private function sendPost(array $r, int|string $recipient, ?array $keyboard=null): array
@@ -116,14 +116,35 @@ final class AnnouncementWorker
     private function discoverWeekly(int $now): bool
     {
         try {
-            $events = $this->eventId>0 ? EventManager::expandOccurrences((new EventManager())->getAllRaw(),14,$now) : [];
-            foreach ($events as $event) {
-                if ((int)$event['id']!==$this->eventId || (int)$event['real_start_time'] <= $now) continue;
-                $schedule = AnnouncementContent::schedule($event,$this->scheduleSettings);
-                if (!$schedule || $now < $schedule['prepare_at']) continue;
-                $facts = $this->content->facts($event,$now);
-                if ($facts) $this->store->ensure($facts,AnnouncementContent::fingerprint($facts),$schedule,$this->initialNumber);
-                break;
+            if ($this->eventId<=0) return true;
+            $settings=['announcements_event_id'=>$this->eventId]+$this->scheduleSettings;
+            $missing=$this->store->eventCampaigns($this->eventId,$now);
+            $entries=AnnouncementEvents::upcoming($this->store,$settings,$now,22,$missing);
+            foreach ($entries as $run=>$entry) {
+                $old=$entry['old'];
+                $due=$now>=$entry['schedule']['prepare_at'];
+                $linked=!empty($old['facts']['manual_roles']);
+                $moved=$old && $old['run_id']!==$run;
+                if (!$due && !$linked && !$moved) {
+                    unset($missing[$run]);
+                    continue;
+                }
+                $event=$entry['event'];
+                $facts=($linked || $moved) ? AnnouncementEvents::source($this->content,$event,$now) : $this->content->facts($event,$now);
+                if (!$facts) continue;
+                $this->store->ensure($facts,AnnouncementContent::fingerprint($facts),$entry['schedule'],$this->initialNumber,
+                    $due,$old['run_id']??null);
+                unset($missing[$old['run_id']??$run]);
+            }
+            // Including pending previews and already approved posts, well before their send window.
+            foreach ($missing as $campaign) {
+                if (empty($campaign['facts']['manual_roles']) || strtotime($campaign['start_at'].' UTC')<=$now) continue;
+                foreach ($campaign['posts'] as $post) {
+                    if (AnnouncementEvents::blockedReason($post['state']) || $post['state']==='cancelled') continue;
+                    if ($this->store->change((int)$post['id'],$post['state'],'cancelled',['last_error'=>'source_unavailable'])) {
+                        $this->notify('Пост #'.$campaign['stream_number'].' ('.$post['kind'].') отменён. Событие больше недоступно.');
+                    }
+                }
             }
             return true;
         } catch (\InvalidArgumentException|\RuntimeException|\JsonException $error) {
@@ -153,7 +174,7 @@ final class AnnouncementWorker
                 $r = $this->store->revision((int)$row['id']);
                 $label=$r['kind']==='manual'?'Вручную · '.ManualAnnouncement::title($r):'#'.$r['stream_number'].' '.$r['kind'];
                 $lines[] = $label.' v'.$r['version'].' — '.$r['state'].'; '.(new \DateTimeImmutable($r['due_at'],new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('d.m H:i').' МСК; ID '.$r['id'];
-                if ($r['last_error']) $lines[]=\Domain\AnnouncementError::describe($r['last_error'],json_decode($r['facts_json'],true)??[]);
+                if ($r['last_error']) $lines[]=ManualAnnouncement::error($r,$r['last_error']);
             }
             return $lines ? implode("\n",$lines) : 'Активных черновиков нет. Они появятся в среду после 19:00 МСК, когда готов плейлист.';
         }
@@ -170,7 +191,7 @@ final class AnnouncementWorker
             $r = $this->store->revision((int)$m[1]);
             if ($r && ($r['state']==='failed' || ($r['state']==='uncertain' && !$r['approved_at']))) {
                 $this->store->change((int)$r['id'],$r['state'],'failed');
-                $status = $this->store->action((int)$r['id'],$r['nonce'],$r['kind']==='manual'?'retry':'both','Повтор после сбоя подготовки или доставки черновика.',$now);
+                $status = $this->store->action((int)$r['id'],$r['nonce'],ManualAnnouncement::isManual($r)?'retry':'both','Повтор после сбоя подготовки или доставки черновика.',$now);
                 return $this->statusText($status,$r);
             }
             return 'Повторная публикация в канал после неопределённого ответа запрещена. Проверь канал; если пост появился, используй /sent ID НОМЕР_СООБЩЕНИЯ.';
@@ -180,7 +201,7 @@ final class AnnouncementWorker
         if (!$preview || $text==='') return 'Ответь текстом на нужный черновик, чтобы я поняла, какой пост править. /help — подсказка.';
         $r = $this->store->revision((int)$preview['id']);
         $action = str_starts_with($r['state'],'feedback_') ? substr($r['state'],9) : 'text';
-        if ($r['kind']==='manual' && !ManualAnnouncement::canRegenerate($r,$action)) {
+        if (ManualAnnouncement::isManual($r) && !ManualAnnouncement::canRegenerate($r,$action)) {
             if (!ManualAnnouncement::canRegenerate($r,'image')) return 'Для правки авторского поста открой редактор в админке.';
             $action='image';
         }
@@ -251,13 +272,28 @@ final class AnnouncementWorker
 
     private function freshWeekly(array $r, array $old, int $now): ?array
     {
-        $fresh = $this->content->facts($old['occurrence'],$now);
+        $manual=$old['manual_roles'][$r['kind']]??null;
+        if ($manual) {
+            $settings=['announcements_event_id'=>$this->eventId]+$this->scheduleSettings;
+            $entry=AnnouncementEvents::upcoming($this->store,$settings,$now,22)[$r['run_id']]??null;
+            if (!$entry) return null;
+            $fresh=AnnouncementEvents::source($this->content,$entry['event'],$now);
+        } else {
+            $fresh=$this->content->facts($old['occurrence'],$now);
+        }
         if (!$fresh) {
             if ($this->store->change((int)$r['id'],$r['state'],'cancelled',['last_error'=>'source_unavailable'])) $this->notify('Пост ID '.$r['id'].' отменён: событие или закреплённый плейлист больше недоступны.');
             return null;
         }
         $fingerprint = AnnouncementContent::fingerprint($fresh);
         $schedule=AnnouncementContent::schedule($fresh['occurrence'],$this->scheduleSettings);
+        if ($manual) {
+            if (!hash_equals($r['fingerprint'],$fingerprint) || ($old['playlist_revision']??null)!==($fresh['playlist_revision']??null)) {
+                $this->store->ensure($fresh,$fingerprint,$schedule,$this->initialNumber,false);
+                return null;
+            }
+            return $manual+['prefix'=>ManualAnnouncement::prefix($r['kind'],(int)$r['stream_number'])];
+        }
         $due=gmdate('Y-m-d H:i:s',$schedule[$r['kind'].'_at']);
         $expires=gmdate('Y-m-d H:i:s',$r['kind']==='main'?$schedule['reminder_at']:(int)$fresh['occurrence']['real_start_time']);
         if (!hash_equals($r['fingerprint'],$fingerprint) || $r['due_at']!==$due || $r['expires_at']!==$expires) {
@@ -273,17 +309,26 @@ final class AnnouncementWorker
         $facts = $this->fresh($r,$now);
         if (!$facts) return false;
         $id = (int)$r['id'];
+        $kind=ManualAnnouncement::isManual($r)?'manual':$r['kind'];
         if ($r['state']==='text_pending') {
             if (!$this->store->change($id,'text_pending','text_generating')) return true;
             $error='text_unavailable';
-            try { $caption = $this->content->generateText($facts,$r['kind'],(int)$r['stream_number'],$r['feedback'],$r['previous_caption']); }
+            try {
+                $previous=$r['previous_caption'];
+                if (isset($facts['prefix']) && $previous!==null) $previous=ManualAnnouncement::body(['caption'=>$previous]+$r);
+                $caption=$this->content->generateText($facts,$kind,(int)$r['stream_number'],$r['feedback'],$previous);
+                if (isset($facts['prefix']) && $caption!==null) {
+                    $caption=trim($caption)===''?null:$facts['prefix'].$caption;
+                    if (!ManualAnnouncement::validCaption($caption??'',$facts['image_mode'])) $caption=null;
+                }
+            }
             catch (\Throwable $e) { $caption=null; $error='text_exception'; error_log('Announcement text generation failed: '.get_class($e)); }
             if ($caption===null || $caption==='') { $this->generationFailure($r,'text_generating','text_pending',$error==='text_exception'?$error:($this->content->lastError()??$error)); return true; }
-            $this->store->change($id,'text_generating',($r['image_path'] || ($r['kind']==='manual' && $facts['image_mode']==='none'))?'preview_pending':'image_pending',['caption'=>$caption,'attempts'=>0,'retry_at'=>null,'last_error'=>null]);
+            $this->store->change($id,'text_generating',($r['image_path'] || ($kind==='manual' && $facts['image_mode']==='none'))?'preview_pending':'image_pending',['caption'=>$caption,'attempts'=>0,'retry_at'=>null,'last_error'=>null]);
         } elseif ($r['state']==='image_pending') {
             if (!$this->store->change($id,'image_pending','image_generating')) return true;
             $error='image_unavailable';
-            try { $image = $this->content->generateImage($facts,$r['kind'],$r['caption'],$r['feedback']); }
+            try { $image = $this->content->generateImage($facts,$kind,$r['caption'],$r['feedback']); }
             catch (\Throwable $e) { $image=null; $error='image_exception'; error_log('Announcement image generation failed: '.get_class($e)); }
             if (!$image) { $this->generationFailure($r,'image_generating','image_pending',$error==='image_exception'?$error:($this->content->lastError()??$error)); return true; }
             $this->store->change($id,'image_generating','preview_pending',['image_path'=>$image,'attempts'=>0,'retry_at'=>null,'last_error'=>null]);
@@ -297,6 +342,12 @@ final class AnnouncementWorker
                 if ($r['kind']==='manual') {
                     $this->notify('Версия '.$r['version'].'. Публикация '.$due.' МСК. '.($r['approved_at']?'Пост уже одобрен.':'Требуется одобрение.'),
                         'Черновик · '.ManualAnnouncement::title($r));
+                    return true;
+                }
+                if ($kind==='manual') {
+                    $reason=str_starts_with($r['feedback'],'Расписание или плейлист изменились') ? ' Расписание или плейлист изменились. Проверь текст.' : '';
+                    $this->notify('Версия '.$r['version'].'. Публикация '.$due.' МСК.'.($r['approved_at']?' Пост уже одобрен.':' Требуется одобрение.'),
+                        'Черновик #'.$r['stream_number'].' ('.$r['kind'].')'.$reason);
                     return true;
                 }
                 $reason = (str_starts_with($r['feedback'],'Расписание или плейлист изменились') || str_starts_with($r['feedback'],'Сроки публикации изменились')) ? ' Расписание или плейлист изменились; прежнее одобрение снято.' : '';
@@ -331,7 +382,7 @@ final class AnnouncementWorker
         $attempts = (int)$r['attempts']+1;
         $this->store->change((int)$r['id'],$expected,$attempts>=3?'failed':$retry,['attempts'=>$attempts,'retry_at'=>$attempts>=3?null:gmdate('Y-m-d H:i:s',($this->explicitNow ?? time())+600),'last_error'=>$error]);
         $label=$r['kind']==='manual'?'вручную':'#'.$r['stream_number'].' ('.$r['kind'].')';
-        if ($attempts>=3) $this->notify('Не удалось подготовить пост '.$label.', ID '.$r['id'].'. '.\Domain\AnnouncementError::describe($error,json_decode($r['facts_json'],true)??[]).' Автоматические попытки закончились. Повтори подготовку в дашборде или через /retry '.$r['id'].'.');
+        if ($attempts>=3) $this->notify('Не удалось подготовить пост '.$label.', ID '.$r['id'].'. '.ManualAnnouncement::error($r,$error).' Автоматические попытки закончились. Повтори подготовку в дашборде или через /retry '.$r['id'].'.');
     }
 
     private function deliveryFailure(array $r, string $expected, string $retry, TelegramBotException $e): void

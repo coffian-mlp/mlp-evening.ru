@@ -6,6 +6,35 @@ use LLM\AnnouncementContent;
 /** Plain Telegram posts. Only the server can supply the author and stored image path. */
 final class ManualAnnouncement
 {
+    public static function prefix(string $kind, int $number): string
+    {
+        return ($kind==='main'?'#'.$number:'Notificatio '.AnnouncementContent::roman($number))."\n\n";
+    }
+
+    public static function settings(array $r): array
+    {
+        $facts=json_decode($r['facts_json']??'{}',true,512,JSON_THROW_ON_ERROR);
+        return ($r['kind']??'')==='manual' ? $facts : ($facts['manual_roles'][$r['kind']??'']??[]);
+    }
+
+    public static function isManual(array $r): bool
+    {
+        return ($r['kind']??'')==='manual' || self::settings($r)!==[];
+    }
+
+    public static function error(array $r, string $code): string
+    {
+        return AnnouncementError::describe($code,self::settings($r) ?: json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR));
+    }
+
+    public static function body(array $r): string
+    {
+        $text=$r['caption']??'';
+        if ($r['kind']==='manual') return $text;
+        $prefix=self::prefix($r['kind'],(int)$r['stream_number']);
+        return str_starts_with($text,$prefix)?substr($text,strlen($prefix)):$text;
+    }
+
     public static function limit(string $imageMode): int
     {
         return $imageMode==='none' ? 4096 : 1024;
@@ -50,13 +79,14 @@ final class ManualAnnouncement
         if (max(AnnouncementContent::captionUnits($assignment),AnnouncementContent::captionUnits($description))>2000) {
             throw new \InvalidArgumentException('Сократи каждое задание до 2000 единиц UTF-16.');
         }
-        $old=$currentRevision ? json_decode($currentRevision['facts_json'],true,512,JSON_THROW_ON_ERROR) : [];
+        $old=$currentRevision ? self::settings($currentRevision) : [];
+        if ($currentRevision && !$old && $currentRevision['image_path']) $old['image_mode']='upload';
         $facts=['manual'=>true,'text_mode'=>$text,'text_prompt'=>$assignment,'image_mode'=>$image,
             'image_prompt'=>$description,'author_id'=>$old['author_id']??$authorId,'editor_id'=>$authorId];
         // Reuse only the server-side result of an unchanged assignment.
         $caption=$input['caption']??'';
         if ($text==='generate') {
-            $caption=($old['text_mode']??'')===$text && $old['text_prompt']===$assignment ? $currentRevision['caption'] : null;
+            $caption=($old['text_mode']??'')===$text && $old['text_prompt']===$assignment && $currentRevision['caption']!==null ? self::body($currentRevision) : null;
         }
         if ($caption!==null && !self::validCaption($caption,$image)) {
             throw new \InvalidArgumentException('Заполни текст поста. Лимит Telegram — '.self::limit($image).' единиц UTF-16.');
@@ -74,8 +104,9 @@ final class ManualAnnouncement
 
     public static function ready(array $r): bool
     {
-        if (($r['kind']??'')!=='manual') return !empty($r['caption']) && !empty($r['image_path']);
-        $facts=json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR);
+        if (!self::isManual($r)) return !empty($r['caption']) && !empty($r['image_path']);
+        $facts=self::settings($r);
+        if ($r['kind']!=='manual' && (self::body($r)===$r['caption'] || !preg_match('/\S/u',self::body($r)))) return false;
         $mode=$facts['image_mode']??'';
         return ($facts['manual']??false)===true && self::validCaption($r['caption']??'',$mode)
             && match ($mode) {
@@ -93,8 +124,8 @@ final class ManualAnnouncement
 
     public static function canRegenerate(array $r, string $part): bool
     {
-        if (($r['kind']??'')!=='manual') return true;
-        $facts=json_decode($r['facts_json'],true,512,JSON_THROW_ON_ERROR);
+        if (!self::isManual($r)) return true;
+        $facts=self::settings($r);
         $text=$facts['text_mode']==='generate';
         $image=$facts['image_mode']==='generate';
         return match ($part) {

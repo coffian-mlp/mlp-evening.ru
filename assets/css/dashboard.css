@@ -594,6 +594,20 @@ option:checked {
     gap: 18px;
 }
 .announcement-editor-content { margin-top: 14px; }
+.announcement-binding { margin-bottom: 14px; }
+.announcement-binding select { width: 100%; max-width: 100%; text-overflow: ellipsis; appearance: auto; }
+.announcement-number-preview {
+    margin-top: 12px;
+    padding: 12px;
+    white-space: pre-wrap;
+    background: #fcf9fd;
+    color: #35233f;
+    border: 1px solid var(--border-color, #cdbad6);
+    border-radius: 8px;
+}
+.announcement-number-preview::before { content: "Предпросмотр"; display: block; margin-bottom: 8px; color: #60476f; font-weight: 600; }
+.announcement-editor [data-quick-edit] { margin-top: 14px; }
+.announcement-editor [data-quick-edit] small { margin-bottom: 6px; }
 .announcement-datetime { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; }
 .announcement-editor fieldset {
     min-width: 0;
@@ -615,6 +629,8 @@ option:checked {
 }
 .announcement-editor textarea { resize: vertical; line-height: 1.4; }
 .announcement-editor small { display: block; margin-top: 6px; color: var(--text-muted); }
+.announcement-editor .announcement-selected-event { display: none; }
+@media (max-width: 800px) { .announcement-editor .announcement-selected-event { display: block; } }
 .announcement-editor img { display: block; max-width: 100%; max-height: 170px; border-radius: 8px; margin: 12px auto 0; }
 .announcement-upload-error, .announcement-too-long { color: var(--danger-text); font-weight: bold; }
 .announcement-modes { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
