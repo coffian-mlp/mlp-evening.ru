@@ -7,6 +7,7 @@ namespace LLM {
         public static string $answer = 'Синтетический объект перемещается по кадру.';
         public function __construct(...$args) {}
         public function withConfiguredReasoning(): self { return $this; }
+        public function withReasoningEffort(string $effort): self { return $this; }
         public function withTimeout(int $seconds): self { return $this; }
         public function askChat(array $messagesContext, string $systemPrompt): ?string {
             self::$calls[] = ['messages'=>$messagesContext,'system'=>$systemPrompt];
@@ -65,7 +66,7 @@ try {
     $animated=[['role'=>'user','content'=>'![анимация]('.$lengthUrl.')']];
     $textContext=LLM\VisionFormatter::maybeExpand($animated,false)[0]['content'];
     $directContext=LLM\VisionFormatter::maybeExpand($animated,true)[0]['content'];
-    check(count(LLM\RouterAIProvider::$calls)===$before+1 && !str_contains($textContext,'Ошибки:')
+    check(count(LLM\RouterAIProvider::$calls)===$before+1 && $textContext==='[Картинка: '.$text754.']'
         && in_array($hint,array_column($directContext,'text'),true),
         'обе модели чата пропускают проверку анатомии раскадровки, текстовая получает обычное описание');
     $director=LLM\LyraArtist::directorTask($context,'',[],'','synthetic framing');
@@ -81,6 +82,14 @@ try {
     check(end(LLM\RouterAIProvider::$calls)['system']==='Still prompt','single frame has no animation hint');
     LLM\RouterAIProvider::$answer=$text754;
     check(LLM\VisionDescriber::describe($url.'?single-length=754',null,$cache)===$text754,'single-frame GIF preserves all 754 characters');
+    $still=[['role'=>'user','content'=>'![фото]('.$url.'?still)']];
+    $before=count(LLM\RouterAIProvider::$calls);
+    $direct=LLM\VisionFormatter::maybeExpand($still,true)[0]['content'];
+    check(count(LLM\RouterAIProvider::$calls)===$before && is_array($direct) && !empty(end($direct)['image_url']['url']),
+        'однокадровый GIF передаётся напрямую без запроса проверки');
+    $description=LLM\VisionFormatter::maybeExpand($still,false)[0]['content'];
+    check(count(LLM\RouterAIProvider::$calls)===$before+1 && $description==='[Картинка: '.$text754.']',
+        'для однокадрового GIF запрашивается только описание');
     $pngUrl='/upload/chat/'.$tag.'.png'; $png=dirname(__DIR__).$pngUrl; $files[]=$png;
     $im=imagecreatetruecolor(48,48);imagepng($im,$png);
     LLM\VisionDescriber::describeWith($pngUrl,'PNG prompt');
@@ -106,6 +115,7 @@ try {
     check($remoteDescription === null && count(LLM\RouterAIProvider::$calls) === $before,
         'failed remote GIF uses neither legacy first-frame description nor provider');
 } finally {
+    if (isset($still)) (new Core\FileCache('vision'))->delete(md5($url.'?still'));
     if (isset($lengthUrl)) (new Core\FileCache('vision'))->delete(md5($lengthUrl.'|gif-storyboard-v1'));
     foreach ($saved as $k=>$v) {
         if ($v===null) { $stmt=$db->prepare('DELETE FROM site_options WHERE key_name=?');$stmt->bind_param('s',$k);$stmt->execute(); } else $cfg->setOption($k,$v);

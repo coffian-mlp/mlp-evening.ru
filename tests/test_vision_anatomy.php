@@ -134,12 +134,9 @@ try {
             ini_set('error_log', $oldLog);
         }
 
-        AddressedTransport::reset([['text' => $badPony, 'seconds' => 10], ['text' => $again, 'seconds' => 10]]);
-        $note = AddressedTransport::run(fn() => RequestDeadline::within(1029,
-            fn() => VisionDescriber::chatAnatomyNote($url . '?chat-time', null, 0, $cache)));
-        check($note === 'Ошибки: пятая нога' && count(AddressedTransport::$calls) === 2
-            && AddressedTransport::$now === 1020.0 && AddressedTransport::$calls[1]['timeout'] <= 11,
-            'две длительные проверки укладываются в общий дедлайн чата с резервом восьми секунд');
+        check(VisionDescriber::ANATOMY_PAIR_SECONDS === 60, 'на два просмотра отведено 60 секунд');
+        check($callsHttp[0]['timeout'] === 30.0 && $callsHttp[1]['timeout'] === 30.0,
+            'оба HTTP-запроса проверки анатомии ограничены 30 секундами каждый');
     }
 } finally {
     foreach (glob($dir . '/*') ?: [] as $file) unlink($file);

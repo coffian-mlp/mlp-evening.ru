@@ -16,7 +16,7 @@ namespace LLM {
         public static function bumpToday(): void { $GLOBALS['charged']++; }
     }
     final class VisionDescriber {
-        public const ANATOMY_PAIR_SECONDS = 30;
+        public const ANATOMY_PAIR_SECONDS = 60;
         public static function checkAnatomy(string $url): array {
             $GLOBALS['checks'][] = $url;
             return array_shift($GLOBALS['answers']);
@@ -57,8 +57,9 @@ namespace {
         ['generation exception', [$issue], 360, 0, 'throw', 2, 1, 1, true],
         ['generation failed', [$issue], 360, 0, false, 2, 1, 1, true],
         ['short job deadline', [$issue], 100, 0, true, 1, 1, 1, true],
-        ['no room for confirmation', [$issue,$clean], 139, 0, true, 1, 1, 1, true],
-        ['slow first image', [$issue], 1000, 260, true, 1, 1, 1, true],
+        ['no room for confirmation', [$issue,$clean], 169, 0, true, 1, 1, 1, true],
+        ['exact redraw budget', [$issue,$clean], 1000, 190, true, 2, 2, 2, false],
+        ['slow first image', [$issue], 1000, 191, true, 1, 1, 1, true],
     ] as [$name, $answers, $budget, $firstSeconds, $canGenerate, $expectedCalls, $expectedChecks, $selected, $captionIssue]) {
         $llm = new LLM\LLMManager();
         $GLOBALS['answers'] = $answers;

@@ -2,7 +2,7 @@
 namespace LLM {
     /** External vision dependency only; text generation and handlers remain real. */
     class VisionDescriber {
-        public const ANATOMY_PAIR_SECONDS = 30;
+        public const ANATOMY_PAIR_SECONDS = 60;
         public static function describe($url): ?string { return 'Синтетический рисунок: пони читает книгу.'; }
         public static function checkAnatomy(string $url): array { return ['gross' => false, 'issues' => [], 'checked' => true]; }
     }

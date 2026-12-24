@@ -29,8 +29,8 @@ class VisionDescriber {
     const PROMPT = 'Опиши изображение подробно и по делу: что изображено, какой текст виден (процитируй), обстановка. 2–4 предложения на русском. Без вступлений, оценок и вопросов.';
 
     private const DEFAULT_CHECK_MODEL = 'google/gemini-3.8-flash';
-    // В исследовании p95 одного просмотра составил 9,05 с, максимум успешного — 13,98 с.
-    private const ANATOMY_CALL_SECONDS = 15;
+    // На каждый просмотр рисунка отводится до 30 с, включая запрос подтверждения.
+    private const ANATOMY_CALL_SECONDS = 30;
     public const ANATOMY_PAIR_SECONDS = 2 * self::ANATOMY_CALL_SECONDS;
     private const ANATOMY_PROMPT = <<<'PROMPT'
 Ты проверяешь анатомию персонажей на рисунке. Ответишь одной строкой JSON, без Markdown и пояснений.
@@ -45,7 +45,7 @@ PROMPT;
      * не-строковым content (мультимодальные) не трогаются — это же исключает
      * рекурсию при вызове самого помощника через общие провайдеры.
      */
-    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null, int $budget = self::MAX_IMAGES, bool $checkAnatomy = false): array {
+    public static function maybeDescribe(array $messages, ?callable $model = null, ?FileCache $cache = null, int $budget = self::MAX_IMAGES): array {
         $n = count($messages);
         $from = max(0, $n - self::RECENT_MSGS);
         for ($i = $n - 1; $i >= $from && $budget > 0; $i--) {
@@ -53,9 +53,8 @@ PROMPT;
             if (!is_string($content) || $content === '') {
                 continue;
             }
-            $checkMessage = $checkAnatomy && ($messages[$i]['role'] ?? '') !== 'system';
             $messages[$i]['content'] = VisionFormatter::mapImages($content,
-                function ($alt, $url, $original) use (&$budget, $model, $cache, $checkMessage) {
+                function ($alt, $url, $original) use (&$budget, $model, $cache) {
                     if ($budget <= 0) {
                         return $original;
                     }
@@ -63,9 +62,7 @@ PROMPT;
                     // Даже неудачная внешняя загрузка расходует одну попытку из бюджета сообщения.
                     $remote = !$sticker && VisionFormatter::remoteAnimationLink($url);
                     if ($remote) $budget--;
-                    $imagePart = null;
-                    $frames = 0;
-                    $desc = self::describe($url, $model, $cache, $imagePart, $frames, !$sticker);
+                    $desc = self::describe($url, $model, $cache, newAnimations: !$sticker);
                     if ($desc === null) {
                         return $original; // не смогли — оставляем markdown как раньше
                     }
@@ -73,24 +70,11 @@ PROMPT;
                     // MLP-292: alt «стикер …» приходит из expandStickers — метим отдельно,
                     // чтобы Лира отличала стикер от присланной картинки.
                     $label = $sticker ? 'Стикер' : 'Картинка';
-                    if ($checkMessage && $label === 'Картинка') {
-                        $note = self::chatAnatomyNote($url, $imagePart, $frames, $cache);
-                        if ($note !== null) $desc .= "\n" . $note;
-                    }
                     return '[' . $label . ': ' . $desc . ']';
                 }
             );
         }
         return $messages;
-    }
-
-    /** Помощник не должен расходовать остаток времени, отведённый на сам ответ в чате. */
-    public static function chatAnatomyNote(string $url, ?string $imagePart, int $frames, ?FileCache $cache = null): ?string {
-        if ($frames > 1) return null;
-        $deadline = min(RequestDeadline::now() + self::ANATOMY_PAIR_SECONDS, (RequestDeadline::at() ?? INF) - 8);
-        $result = RequestDeadline::within($deadline,
-            fn() => self::checkAnatomy($url, null, $cache, $imagePart, $frames));
-        return $result['gross'] ? 'Ошибки: ' . implode('; ', $result['issues']) : null;
     }
 
     /** Описание картинки: кеш → vision-модель. null = не смогли (НЕ кешируется). */
@@ -109,7 +93,7 @@ PROMPT;
         $cache = $cache ?? new FileCache('vision');
         $boardKey = md5($url . '|animation-storyboard-v1');
         if ($remote) {
-            // Запись раскадровки хранит число кадров, чтобы на попадании пропустить загрузку и анатомию.
+            // Запись раскадровки хранит число кадров, чтобы на попадании пропустить повторную загрузку.
             $hit = $cache->get($boardKey, self::CACHE_TTL);
             if (isset($hit['d']) && $hit['d'] !== '' && ($hit['frames'] ?? 0) > 1) {
                 $frames = $hit['frames'];
