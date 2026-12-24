@@ -42,6 +42,9 @@ try {
         $optionList = "'" . implode("','", $sampleOptions) . "'";
         $historical->query("INSERT INTO site_options SELECT * FROM `{$schemas[count($schemas)-2]}`.site_options WHERE key_name IN ($optionList)");
         foreach ($dml as $item) $historical->query($item['sql']);
+        // MLP-516 added one disabled command after the 43-migration baseline.
+        $historical->query("INSERT INTO bot_commands(command_prefix,description,handler_type,system_prompt,is_active)
+            VALUES('/чтонового','Список новых функций и справки для зрителей','whats_new','',0)");
         foreach ($tables as $table) {
             $actual = historicalSeedRows($fresh, $table);
             $expected = historicalSeedRows($historical, $table);

@@ -27,7 +27,12 @@ try{
 
  $measure=function($work)use($db){$n=(int)$db->query("SHOW GLOBAL STATUS LIKE 'Questions'")->fetch_row()[1];$work();return(int)$db->query("SHOW GLOBAL STATUS LIKE 'Questions'")->fetch_row()[1]-$n-1;};
  if(in_array($case,['all','erasure'],true)){
-  foreach([0,1]as$flag)foreach(['cold','warm']as$cache){$out=[];foreach(['baseline','current']as$mode){$pipes=[];$p=proc_open([PHP_BINARY,__DIR__.'/helpers/conversation_erasure_probe.php',$mode,(string)$flag,$cache],[1=>['pipe','w'],2=>['pipe','w']],$pipes);$o=stream_get_contents($pipes[1]);$e=stream_get_contents($pipes[2]);foreach($pipes as$x)fclose($x);if(proc_close($p)||$e!=='')throw new RuntimeException('Erasure child failed');$out[$mode]=json_decode($o,true,512,JSON_THROW_ON_ERROR);}$cfg->flushCache();echo json_encode($out),"\n";$ok($out['baseline']['sql']===59&&$out['current']['sql']===59&&$out['current']['result'],"erasure flags$flag initial-cache$cache equals baseline59 SQL");}
+  foreach([0,1]as$flag)foreach(['cold','warm']as$cache){$out=[];foreach(['baseline','current']as$mode){$pipes=[];$p=proc_open([PHP_BINARY,__DIR__.'/helpers/conversation_erasure_probe.php',$mode,(string)$flag,$cache],[1=>['pipe','w'],2=>['pipe','w']],$pipes);$o=stream_get_contents($pipes[1]);$e=stream_get_contents($pipes[2]);foreach($pipes as$x)fclose($x);if(proc_close($p)||$e!=='')throw new RuntimeException('Erasure child failed');$out[$mode]=json_decode($o,true,512,JSON_THROW_ON_ERROR);}$cfg->flushCache();echo json_encode($out),"\n";
+   // MLP-516: cancelForActor updates queued whats_new_entries before deleting the actor's jobs.
+   $ok($out['baseline']['result'] && $out['current']['result']
+       && $out['baseline']['sql'] === 59 && $out['current']['sql'] === $out['baseline']['sql'] + 1,
+       "erasure flags$flag initial-cache$cache baseline 59 SQL plus one announcement cancellation");
+  }
  }
  if(in_array($case,['all','user'],true)){
   $set('ai_evening_summary_enabled',0);$set('ai_return_memory_enabled',1);$jobs[]=$job=$q->enqueue('evening_summary',[],3600);$peer->begin_transaction();$peer->query("SELECT id FROM llm_jobs WHERE id=$job FOR UPDATE")->fetch_all();$db->query('SET SESSION innodb_lock_wait_timeout=1');$start=microtime(true);$err=null;try{Domain\Privacy::setAccountConsent($uid,false,false);}catch(Throwable $e){$err=$e;}finally{$peer->rollback();$db->query('SET SESSION innodb_lock_wait_timeout=50');Domain\Privacy::unlockAccount($uid);}$ok($err===null&&microtime(true)-$start<0.8,'user withdrawal never calls waiting phase3 cleanup');Domain\Privacy::setAccountConsent($uid,true,false);Domain\Privacy::unlockAccount($uid);

@@ -174,5 +174,3 @@ final class WhatsNewCommand
         return $reply;
     }
 }
-
-final class WhatsNewReplyCancelled extends \RuntimeException {}
