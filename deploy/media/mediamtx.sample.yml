@@ -49,6 +49,6 @@ pathDefaults:
   source: publisher
   overridePublisher: false
   record: false
-  maxReaders: 30
+  maxReaders: 200
 paths:
   evening:
