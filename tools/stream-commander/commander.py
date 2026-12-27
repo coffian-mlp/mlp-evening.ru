@@ -88,7 +88,7 @@ director = None
 def configure(cfg):
     global OBS_HOST
     global SCENE_START, SCENE_BREAK, SCENE_MOVIE, SCENE_END, SCENE_YOUTUBE
-    global MOVIE_SOURCE, BREAK_SOURCE, EPISODES_DIR, BREAK_DIR
+    global MOVIE_SOURCE, BREAK_SOURCE, BREAK_OVERLAY, EPISODES_DIR, BREAK_DIR
     OBS_HOST = cfg.get("obs_host", "127.0.0.1")
     mpc = cfg.get("player") == "mpc"
     SCENE_START = cfg.get("scene_start", "Начало")
@@ -98,6 +98,7 @@ def configure(cfg):
     SCENE_YOUTUBE = cfg.get("scene_youtube", "youtube")
     MOVIE_SOURCE = cfg.get("movie_source", "Кино")
     BREAK_SOURCE = cfg.get("break_source", "Перерыв видео")
+    BREAK_OVERLAY = cfg.get("break_overlay", "")
     EPISODES_DIR = cfg.get("episodes_dir", "/Volumes/KINGSTON/downloads/Stargate SG-1 S07 DVDrip-AVC (AXN Sci-Fi)")
     BREAK_DIR = cfg.get("breaks_dir", "/Volumes/KINGSTON/downloads/All Songs Warhammer 40k")
 
@@ -291,8 +292,28 @@ def break_scene():
     log.info("OBS: перерыв (кино на паузе)")
 
 
-# (регулярка, действие, описание) — проверяются по порядку, первое совпадение
+def movie_pause():
+    """Пауза на месте: сцена остаётся, «кино» продолжает с того же кадра."""
+    obs_client().trigger_media_input_action(
+        MOVIE_SOURCE, "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PAUSE")
+    log.info("OBS: кино на паузе")
+
+
+# (регулярка, действие, описание) — проверяются по порядку, первое совпадение.
+# Пауза и её отмена стоят до «кино»: иначе «поставь кино на паузу» включит кино.
+# Формы перечислены явно: «извини за паузу» и «давай без пауз» показ не трогают.
+SHOW = r"(кино|фильм|сери[июя]|показ|видео)"
+LEAD = r"^[\s—–-]*((ну|а|давай|сделай|поставь|включи|нужна)[\s,]+)*"
+TAIL = r"[\s,!.]*(пожалуйста[\s!.]*)?$"
+RESUME = (rf"{LEAD}продолж(ай|и|аем)\b([\s,!.]+{SHOW}|{TAIL})"
+          r"|\b(сними|снимай|включи|верни|запусти|продолж(ай|и|аем))\b.*\b(с|после)\s+паузы\b"
+          r"|\b(сними|убери|отмени)\s+паузу\b")
+PAUSE = (rf"{LEAD}пауз[ау]{TAIL}|\bна\s+паузу\b"
+         rf"|{LEAD}(стоп|(при)?останови(ть)?){TAIL}|\bстоп[\s,!.]+{SHOW}|\b{SHOW}[\s,!.]+стоп\b"
+         rf"|\b(при)?останови(ть)?([\s,]+(пожалуйста|эт[оу]|текущ\w+|наше))*[\s,]+{SHOW}")
 COMMANDS = [
+    (RESUME, movie_play, "кино"),
+    (PAUSE, movie_pause, "пауза"),
     (r"перерыв", break_scene, "перерыв"),
     (r"следующ", lambda: movie_shift(+1), "следующая серия"),
     (r"предыдущ", lambda: movie_shift(-1), "предыдущая серия"),
@@ -635,7 +656,12 @@ class Output:
                 self.mpc.play()
             else:
                 self.mpc.open(item.path)
+        elif resume and self.paused_clip(item):
+            self.scene(SCENE_BREAK)
+            self.action("PLAY")
+            self.overlay(item.kind == "break")
         else:
+            before = self.position() if resume and self.cursor else 0
             self.obs.set_input_settings(BREAK_SOURCE, {
                 "local_file": item.path, "is_local_file": True, "looping": False,
                 "restart_on_activate": False, "close_when_inactive": False,
@@ -644,7 +670,50 @@ class Output:
             self.scene(SCENE_BREAK)
             self.action("RESTART")
             if resume and self.cursor:
-                self.obs.set_media_input_cursor(BREAK_SOURCE, self.cursor)
+                self.seek(self.cursor, before)
+            self.overlay(item.kind == "break")
+
+    def paused_clip(self, item):
+        """Ролик ещё открыт и стоит на паузе: RESTART начал бы его сначала."""
+        settings = self.obs.get_input_settings(BREAK_SOURCE).input_settings
+        return (settings.get("local_file") == item.path and
+                self.obs.get_media_input_status(BREAK_SOURCE).media_state
+                == "OBS_MEDIA_STATE_PAUSED")
+
+    def position(self):
+        return self.obs.get_media_input_status(BREAK_SOURCE).media_cursor or 0
+
+    def seek(self, cursor, before):
+        """Перемотка сразу после RESTART теряется: файл ещё не открыт.
+
+        Первые мгновения OBS отдаёт позицию прошлого ролика (before), новая меньше неё.
+        У доигравшего ролика before нет: тогда ждём позицию около начала."""
+        for _ in range(10):
+            time.sleep(0.1)
+            position = self.position()
+            if 0 < position < (before or 3000):
+                break
+        self.obs.set_media_input_cursor(BREAK_SOURCE, cursor)
+
+    def reconnect(self):
+        """Обновить соединение, если OBS перезапускали, пока показ стоял на паузе."""
+        try:
+            self.obs.get_current_program_scene()
+        except Exception:
+            self.client = None
+
+    def overlay(self, shown):
+        """Заставка поверх роликов видна только на перерыве.
+
+        Вызывается после запуска ролика: сбой или задержка не сдвигают куранты."""
+        if not BREAK_OVERLAY:
+            return
+        try:
+            item = self.obs.get_scene_item_id(SCENE_BREAK, BREAK_OVERLAY).scene_item_id
+            self.obs.set_scene_item_enabled(SCENE_BREAK, item, shown)
+        except Exception as exc:
+            self.client = None
+            log.warning("Заставка «%s» не переключена: %s", BREAK_OVERLAY, exc)
 
     def pause(self, item):
         if item.kind == "episode":
@@ -817,6 +886,7 @@ class Director:
 
     def command(self, label):
         with self.lock:
+            self.output.reconnect()
             self._command(label, time.time())
             self.wake.set()
 
@@ -837,6 +907,15 @@ class Director:
             self.current = self.manual = self.held = None
             self.show.seek(self.show.index)
             self._advance(now)
+            return
+        if label == "пауза":
+            # Ожидание якоря и куранты не останавливаются: «кино» после них ушло бы дальше.
+            if self.active and item and item.kind != "wait" and not item.strike:
+                self._pause(now)
+                self._save()
+                log.info("Показ на паузе: %s", item.title)
+            else:
+                log.info("Пауза сейчас не действует")
             return
         if label == "перерыв":
             if item and item.kind == "break" and self.active:
@@ -859,8 +938,13 @@ class Director:
         playing = self.held or item
         in_program = playing and playing.kind in ("episode", "clip")
         if label == "кино" and in_program and (not self.active or self.held):
+            # Остаток серии не должен съесть речь и куранты.
+            late = playing.kind == "episode" and now + self.remaining > self.show.deadline()
+            if late:
+                log.warning("Остаток «%s» не помещается до %s и пропущен",
+                            playing.title, stamp(self.show.deadline()))
             # После остановки владельцем старый курсор курантов больше не синхронен.
-            if playing.strike or now >= self.show.deadline():
+            if playing.strike or late or now >= self.show.deadline():
                 if self.active and item:
                     self._pause(now)
                 self.current = self.held = self.manual = None

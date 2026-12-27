@@ -288,6 +288,158 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(d.current.kind, "episode")
         self.assertEqual(d.current.title, "A")
 
+    def test_pause_words(self):
+        def label(text):
+            body = text[cmd.TRIGGER.match(text).end():].lower()
+            if not cmd.looks_like_command(body):
+                return None
+            return next((name for pattern, _, name in cmd.COMMANDS
+                         if cmd.re.search(pattern, body)), None)
+        for text, expected in {
+            "Клод, пауза": "пауза", "Клод пауза!": "пауза", "Лира, поставь на паузу": "пауза",
+            "Клод, пауза, пожалуйста": "пауза", "Клод, сделай паузу": "пауза",
+            "Клод, поставь кино на паузу": "пауза", "Клод, стоп": "пауза",
+            "Клод — стоп": "пауза", "Клод, давай стоп": "пауза", "Клод, кино стоп": "пауза",
+            "Клод, останови кино": "пауза", "Клод, приостанови серию": "пауза",
+            "Клод, останови, пожалуйста, кино": "пауза", "Клод, продолжай": "кино",
+            "Клод, ну продолжай": "кино", "Клод, продолжи серию": "кино",
+            "Клод, сними с паузы": "кино", "Клод, отмени паузу": "кино",
+            "Клод, включи кино после паузы": "кино", "Клод, кино": "кино",
+            "Клод, перерыв": "перерыв", "Клод, останови перерыв": "перерыв",
+            "Клод, извини за паузу": None, "Клод, какая долгая пауза": None,
+            "Клод, давай без пауз": None, "Клод, не надо паузы": None,
+            "Клод, останови это кино": "пауза", "Клод, запусти кино после паузы": "кино",
+            "Клод, останови музыку, включи кино": "кино",
+            "Клод, продолжим после паузы": None, "Клод, вернёмся после паузы": None,
+            "Клод, давай обсудим это после паузы": None,
+            "Клод, стоп, ты это серьёзно?": None, "Клод, продолжим завтра": None,
+            "Клод, продолжай рисовать": None, "Клод, а долгая будет пауза?": None,
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(label(text), expected)
+
+    def test_pause_and_resume(self):
+        show = Show([episode("A"), episode("B")], Deck([[clip(300)]]))
+        out = Mock()
+        d = cmd.Director(show, 0, out)
+        d._command("пауза", 0)
+        out.pause.assert_not_called()
+        d.tick(0)
+        out.scene.reset_mock()
+        d._command("пауза", 100)
+        out.pause.assert_called_once_with(episode("A"))
+        out.scene.assert_not_called()
+        self.assertFalse(d.active)
+        self.assertEqual(d.remaining, 500)
+        d._command("пауза", 110)
+        out.pause.assert_called_once()
+        d.tick(5000)
+        self.assertEqual(d.current.title, "A")
+        d._command("кино", 5000)
+        out.start.assert_called_with(episode("A"), True)
+        self.assertTrue(d.active)
+
+    def test_pause_does_not_stop_waiting(self):
+        show = Show([episode("A"), Item("речь", "речь", "clip", 60, at=700)], Deck([[clip(300)]]))
+        d = cmd.Director(show, 0, Mock())
+        d.tick(0)
+        d.tick(600)
+        self.assertEqual(d.current.kind, "wait")
+        d._command("пауза", 650)
+        self.assertTrue(d.active)
+        d.tick(700)
+        self.assertEqual(d.current.title, "речь")
+
+    def test_pause_does_not_stop_strike(self):
+        d = self.boot(self.midnight())
+        d.tick(100)
+        self.obs_status("speech", "ENDED")
+        d.tick(200)
+        self.assertTrue(d.current.strike)
+        cmd.obs_client().trigger_media_input_action.reset_mock()
+        d._command("пауза", 201)
+        self.assertTrue(d.active)
+        cmd.obs_client().trigger_media_input_action.assert_not_called()
+
+    def test_resume_keeps_anchor(self):
+        for resumed, kind in ((350, "episode"), (450, "wait")):
+            with self.subTest(resumed=resumed):
+                speech = Item("речь", "речь", "clip", 60, at=1000)
+                show = Show([episode("A", no_break=True), speech], Deck([[clip(2000)]]))
+                d = cmd.Director(show, 0, Mock())
+                d.tick(0)
+                d._command("пауза", 0)
+                d._command("кино", resumed)
+                self.assertEqual(d.current.kind, kind)
+                d.tick(1000)
+                self.assertEqual(d.current.title, "речь")
+
+    def test_command_after_obs_restart(self):
+        obs = cmd.obs_client()
+        out = cmd.Output({})
+        d = cmd.Director(Show([episode()], Deck([[clip()]])), 0, out)
+        first = out.obs
+        cmd.obs_client.reset_mock()
+        d.command("начало")
+        cmd.obs_client.assert_not_called()
+        obs.get_current_program_scene.side_effect = ConnectionError()
+        d.command("начало")
+        cmd.obs_client.assert_called_once()
+        obs.get_current_program_scene.side_effect = None
+        self.assertIs(first, obs)
+
+    def test_pause_without_program(self):
+        with patch.object(cmd, "MOVIE_SOURCE", "Кино"):
+            cmd.movie_pause()
+        cmd.obs_client().trigger_media_input_action.assert_called_once_with(
+            "Кино", "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PAUSE")
+
+    def test_resume_clip(self):
+        obs = cmd.obs_client()
+        obs.get_input_settings.return_value.input_settings = {"local_file": "речь"}
+        status = obs.get_media_input_status.return_value
+        status.media_state, status.media_cursor = "OBS_MEDIA_STATE_PLAYING", 20000
+        speech = Item("речь", "речь", "clip", 60)
+        out = cmd.Output({})
+        out.pause(speech)
+        status.media_state = "OBS_MEDIA_STATE_PAUSED"
+        obs.trigger_media_input_action.reset_mock()
+        out.start(speech, resume=True)
+        obs.set_input_settings.assert_not_called()
+        obs.set_media_input_cursor.assert_not_called()
+        obs.trigger_media_input_action.assert_called_once_with(
+            cmd.BREAK_SOURCE, "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PLAY")
+
+        # Ручной перерыв открыл другой файл: ролик загружается заново и перематывается.
+        obs.get_input_settings.return_value.input_settings = {"local_file": "перерыв"}
+        obs.get_media_input_status.side_effect = [
+            Mock(media_cursor=cursor) for cursor in (1200, 1250, None, 40)]
+        with patch.object(cmd.time, "sleep"):
+            out.start(speech, resume=True)
+        self.assertEqual(obs.get_media_input_status.side_effect.__length_hint__(), 0)
+        obs.set_media_input_cursor.assert_called_once_with(cmd.BREAK_SOURCE, 20000)
+
+    def test_break_overlay(self):
+        obs = cmd.obs_client()
+        obs.get_scene_item_id.return_value.scene_item_id = 7
+        out = cmd.Output({})
+        out.start(clip())
+        obs.set_scene_item_enabled.assert_not_called()
+        with patch.object(cmd, "BREAK_OVERLAY", "loading"):
+            out.start(clip())
+            obs.get_scene_item_id.assert_called_with(cmd.SCENE_BREAK, "loading")
+            obs.set_scene_item_enabled.assert_called_with(cmd.SCENE_BREAK, 7, True)
+            speech = Item("речь", "речь", "clip", 60)
+            out.start(speech)
+            obs.set_scene_item_enabled.assert_called_with(cmd.SCENE_BREAK, 7, False)
+            obs.set_scene_item_enabled.reset_mock()
+            out.start(episode())
+            obs.set_scene_item_enabled.assert_not_called()
+            obs.get_scene_item_id.side_effect = RuntimeError("нет источника")
+            obs.trigger_media_input_action.reset_mock()
+            out.start(speech)
+            obs.trigger_media_input_action.assert_called_once()
+
     def test_change_scene(self):
         show = Show([episode("A"), episode("B")], Deck([[clip(300)]]))
         out = Mock()
