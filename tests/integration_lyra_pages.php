@@ -49,7 +49,11 @@ $keys = (new ReflectionClassConstant(SettingsController::class, 'KEYS'))->getVal
 $secrets = ['ai_openai_key','ai_openrouter_key','ai_routerai_key','ai_yandex_key','ai_gigachat_key','ai_proxy_url','smtp_pass','telegram_bot_token'];
 $fake = [];
 foreach ($secrets as $key) $fake[$key] = 'fake551_' . bin2hex(random_bytes(12));
-$clean = fn($body) => !array_filter($fake, fn($v) => str_contains($body, $v));
+$announcementSecrets = [
+    'announcements_token' => '123456:' . bin2hex(random_bytes(16)),
+    'announcements_proxy_url' => 'https://user:' . bin2hex(random_bytes(16)) . '@proxy.invalid',
+];
+$clean = fn($body) => !array_filter($fake + $announcementSecrets, fn($v) => str_contains($body, $v));
 $save = function ($fields) use ($clean) {
     $body = request551('save', $fields);
     check($clean($body) && (json_decode($body,true)['success'] ?? false), 'Ответ сохранения');
@@ -69,11 +73,25 @@ try {
     $before = $snapshot();
     $edit = request551('edit', ['__pk_value'=>'smtp_pass', 'value'=>'']);
     check($clean($edit) && $snapshot() === $before, 'Старая карточка БД не изменяет секрет');
+    foreach ($announcementSecrets as $key => $value) {
+        Infra\ConfigManager::getInstance()->setOption($key, $value);
+        check(($snapshot()[$key] ?? null) === $value, "Подготовлена строка $key");
+        $table = request551('section=system&tab=database&db_action=view&table=site_options&filter_column=key_name&filter_value=' . $key);
+        check($clean($table) && str_contains($table, 'id="tab-database"') && str_contains($table, 'Нет данных'), "Скрыта строка $key в таблице");
+    }
     $csv = request551('csv');
+    foreach ($announcementSecrets as $key => $_) {
+        check(!str_contains($csv, $key), "Нет строки $key в CSV");
+    }
     check($clean($csv) && str_contains($csv, 'key_name') && str_contains($csv, 'value'), 'Экспорт CSV');
-    foreach ($secrets as $key) {
+    foreach (array_keys($fake + $announcementSecrets) as $key) {
         $row = request551('row', ['id'=>$key]);
         check($clean($row) && (json_decode($row,true)['success'] ?? null) === false, "Закрыта строка $key");
+    }
+    foreach ($announcementSecrets as $key => $value) {
+        $edit = request551('edit', ['__pk_value'=>$key, 'value'=>'changed']);
+        check($clean($edit) && ($snapshot()[$key] ?? null) === $value, "Защищена запись $key");
+        Infra\ConfigManager::getInstance()->setOption($key, $value);
     }
     $owners = [];
     $forms = [];
@@ -182,7 +200,7 @@ try {
         check($snapshot() === $before, "Удаление $key");
     }
 } finally {
-    foreach ($keys + $announcement + $stream as $key=>$_) {
+    foreach ($keys + $announcement + $announcementSecrets + $stream as $key=>$_) {
         if (array_key_exists($key, $original)) {
             $db->execute_query('UPDATE site_options SET value=? WHERE key_name=?', [$original[$key],$key]);
         } else {

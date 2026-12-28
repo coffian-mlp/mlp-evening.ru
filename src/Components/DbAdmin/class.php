@@ -203,7 +203,7 @@ class DbAdminComponent extends Component {
     private static function visibleRows(string $table, array $filter): array {
         if ($table !== 'site_options') return $filter;
         [$where, $types, $values] = $filter;
-        $keys = [...ConfigManager::SECRET_KEYS, 'announcements_token'];
+        $keys = [...ConfigManager::SECRET_KEYS, 'announcements_token', 'announcements_proxy_url'];
         $marks = implode(',', array_fill(0, count($keys), '?'));
         $where .= ($where ? ' AND ' : 'WHERE ') . "key_name NOT IN ($marks)";
         return [$where, $types . str_repeat('s', count($keys)), array_merge($values, $keys)];

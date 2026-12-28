@@ -4,8 +4,8 @@ const fs=require('fs'),path=require('path');
 const BASE=process.env.MLP_BASE_URL;
 const received=new WeakMap();
 test.beforeEach(async({page})=>{received.set(page,[]);await page.route('**/api.php',async route=>{const response=await route.fetch();const data=await response.json();received.get(page).push([route.request().postData(),data]);await route.fulfill({response});});});
-// После перехода на другую страницу дождаться уже начатых запросов до закрытия контекста.
-test.afterEach(async ({page}) => page.unrouteAll({behavior:'wait'}));
+// Сценарий завершён: фоновые запросы страницы не должны ронять его при закрытии контекста.
+test.afterEach(async ({page}) => page.unrouteAll({behavior:'ignoreErrors'}));
 test.use({serviceWorkers:'block',launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}},viewport:{width:1280,height:900}});
 test.setTimeout(60000);
 async function login(page){const c=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../docs/private/daybreaker-test-account.json'),'utf8'));await page.goto(BASE+'/login.php',{waitUntil:'domcontentloaded'});await page.fill('#ajax-login-form input[name="username"]',c.login||c.username);await page.fill('#ajax-login-form input[name="password"]',c.password);await page.click('#ajax-login-form button[type="submit"]');await page.waitForURL(u=>!u.pathname.includes('login.php'),{waitUntil:'domcontentloaded'});}

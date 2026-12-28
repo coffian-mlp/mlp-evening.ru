@@ -1,8 +1,8 @@
 const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const fs=require('fs'),path=require('path');const BASE=process.env.MLP_BASE_URL;
-// После перехода на другую страницу дождаться уже начатых запросов до закрытия контекста.
-test.afterEach(async ({page}) => page.unrouteAll({behavior:'wait'}));
+// Сценарий завершён: фоновые запросы страницы не должны ронять его при закрытии контекста.
+test.afterEach(async ({page}) => page.unrouteAll({behavior:'ignoreErrors'}));
 test.use({serviceWorkers:'block',viewport:{width:1280,height:900},launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
 test('MLP-389 independent image prompts and source switches survive saving',async({page,browserName})=>{
  const received=[];await page.route('**/api.php',async route=>{const response=await route.fetch();received.push(await response.json());await route.fulfill({response});});

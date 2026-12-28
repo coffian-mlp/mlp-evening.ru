@@ -5,8 +5,8 @@ const BASE=process.env.MLP_BASE_URL;
 const received=new WeakMap();
 test.beforeEach(async({page})=>{received.set(page,[]);await page.route('**/api.php',async route=>{const response=await route.fetch();const data=await response.json();received.get(page).push(data);await route.fulfill({response});});});
 
-// После перехода на другую страницу дождаться уже начатых запросов до закрытия контекста.
-test.afterEach(async ({page}) => page.unrouteAll({behavior:'wait'}));
+// Сценарий завершён: фоновые запросы страницы не должны ронять его при закрытии контекста.
+test.afterEach(async ({page}) => page.unrouteAll({behavior:'ignoreErrors'}));
 test.use({serviceWorkers:'block',launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
 test('MLP-387 administrator saves generation prompts and validates text limits',async({page,browserName})=>{
  const c=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../docs/private/daybreaker-test-account.json'),'utf8'));

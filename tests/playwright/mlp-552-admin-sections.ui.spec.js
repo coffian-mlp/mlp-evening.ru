@@ -36,7 +36,14 @@ for (const width of [390,1366,1920]) test('MLP-552 разделы при 150% ' 
     page.on('console', m => { if (m.type() === 'error') errors.push(page.url() + ' ' + m.text()); });
     for (const [panel,selector] of Object.entries(sections)) {
         await page.goto(base + dashboard(panel));
-        await page.evaluate(() => window.applyFontScale(150));
+        // Как в MLP-550, сначала завершаем отрисовку при обычном масштабе.
+        // WebKit может аварийно завершить WebContent при смене шрифта во время загрузки.
+        await page.evaluate(async () => {
+            window.applyFontScale(100);
+            await new Promise(resolve => setTimeout(resolve,400));
+            await document.fonts.ready;
+            window.applyFontScale(150);
+        });
         if (panel === 'prompts') await page.locator('#announcement-generation-settings summary').click();
         await expect(page.locator(selector)).toBeVisible();
         await expect(page.locator(Object.values(sections).join(','))).toHaveCount(1);
