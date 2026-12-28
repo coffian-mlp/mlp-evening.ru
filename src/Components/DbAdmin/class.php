@@ -3,6 +3,7 @@ namespace Components\DbAdmin;
 
 use Core\Component;
 use Infra\Database;
+use Infra\ConfigManager;
 use Domain\Auth;
 
 class DbAdminComponent extends Component {
@@ -198,6 +199,16 @@ class DbAdminComponent extends Component {
         return "ORDER BY `$col` $dir";
     }
 
+    // Секреты меняются в формах настроек. Не выдаём строки ни в таблице, ни в JSON, ни в CSV.
+    private static function visibleRows(string $table, array $filter): array {
+        if ($table !== 'site_options') return $filter;
+        [$where, $types, $values] = $filter;
+        $keys = [...ConfigManager::SECRET_KEYS, 'announcements_token'];
+        $marks = implode(',', array_fill(0, count($keys), '?'));
+        $where .= ($where ? ' AND ' : 'WHERE ') . "key_name NOT IN ($marks)";
+        return [$where, $types . str_repeat('s', count($keys)), array_merge($values, $keys)];
+    }
+
     /** MLP-255: public + $id параметром — зовётся из Api\DbAdminController (POST). */
     public function ajaxGetRow($db, $table, $id = null) {
         if (!$this->isValidTable($db, $table)) {
@@ -215,9 +226,9 @@ class DbAdminComponent extends Component {
             return;
         }
 
-        $sql = "SELECT * FROM `$table` WHERE `$pk` = ?";
-        $stmt = $db->prepare($sql);
-        $stmt->bind_param("s", $id);
+        [$where, $types, $values] = self::visibleRows($table, ["WHERE `$pk` = ?", 's', [$id]]);
+        $stmt = $db->prepare("SELECT * FROM `$table` $where");
+        $stmt->bind_param($types, ...$values);
         $stmt->execute();
         $result = $stmt->get_result();
         $row = $result->fetch_assoc();
@@ -289,9 +300,9 @@ class DbAdminComponent extends Component {
             $values[] = ($val === '') ? null : $val;
         }
 
-        $sql = "UPDATE `$table` SET " . implode(', ', $setParts) . " WHERE `$pk` = ?";
-        $types .= "s";
-        $values[] = $id;
+        // Не позволяем переименовать скрытую строку через ранее открытую карточку.
+        [$where, $types, $values] = self::visibleRows($table, ["WHERE `$pk` = ?", $types . 's', [...$values, $id]]);
+        $sql = "UPDATE `$table` SET " . implode(', ', $setParts) . " $where";
 
         try {
             $stmt = $db->prepare($sql);
@@ -338,7 +349,7 @@ class DbAdminComponent extends Component {
         }
 
         // MLP-257: мультифильтр + сортировка — единые построители (те же, что у CSV)
-        list($where, $types, $values) = self::buildWhere($this->result['filters'], $this->result['columns']);
+        list($where, $types, $values) = self::visibleRows($table, self::buildWhere($this->result['filters'], $this->result['columns']));
         $orderBy = self::buildOrderBy($this->result['sort']['col'], $this->result['sort']['dir'], $this->result['columns']);
 
         // MLP-257: несовместимая пара оператор/значение больше не роняет страницу
@@ -403,7 +414,7 @@ class DbAdminComponent extends Component {
         // Компромисс: get_result() буферизует результат — для admin-масштаба
         // приемлемо, зато без интерполяции значений в SQL.
         $validCols = $this->validColumns($db, $table);
-        list($where, $types, $values) = self::buildWhere(self::parseFilters($params), $validCols);
+        list($where, $types, $values) = self::visibleRows($table, self::buildWhere(self::parseFilters($params), $validCols));
         // sort/dir строго строками (массив не должен ронять экспорт — ревью)
         $sortCol = $params['sort'] ?? null;
         $sortDir = $params['dir'] ?? null;

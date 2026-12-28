@@ -65,7 +65,7 @@ test('MLP-550 все вкладки, темы и масштаб', async ({page, 
 test('MLP-550 закладки, ссылки и история', async ({page}) => {
     test.setTimeout(90000);
     await page.goto(base + '/dashboard/');
-    await page.locator('.dashboard-tabs a').last().press('Enter');
+    await page.locator('.dashboard-tabs a[href*="tab=playlist"]').press('Enter');
     await expect(page).toHaveURL(base + dashboard('playlist'));
     await page.goBack();
     await expect(page.locator('#tab-events')).toBeVisible();

@@ -5,7 +5,7 @@ use Domain\Auth;
  */
 ?>
 <div class="dashboard-columns">
-    
+
     <!-- Левая колонка: Форма -->
     <div style="flex: 1; max-width: 400px;">
         <div class="card" id="command-form-card">
@@ -14,7 +14,7 @@ use Domain\Auth;
                 <input type="hidden" name="action" value="save_bot_command">
                 <input type="hidden" name="csrf_token" value="<?= Auth::generateCsrfToken() ?>">
                 <input type="hidden" name="id" id="command-id" value="0">
-                
+
                 <div class="form-group">
                     <label class="form-label">Команда (например /joke)</label>
                     <input type="text" name="command_prefix" id="command_prefix" class="form-input" required>
@@ -62,7 +62,7 @@ use Domain\Auth;
                         <span>Активна (включена)</span>
                     </label>
                 </div>
-                
+
                 <div style="display: flex; gap: 10px;">
                     <button type="submit" class="btn-primary" style="flex: 1;">Сохранить</button>
                     <button type="button" class="btn-secondary" onclick="resetCommandForm()" id="cancel-edit-btn" style="display: none;">Отмена</button>
@@ -75,7 +75,7 @@ use Domain\Auth;
     <div style="flex: 2;">
         <div class="card">
             <h3 class="dashboard-title">🤖 Команды Бота</h3>
-            
+
             <div class="dashboard-table-scroll" role="region" aria-label="Команды бота" tabindex="0">
             <table class="dashboard-table">
                 <thead>
@@ -144,59 +144,4 @@ use Domain\Auth;
             </div>
         </div>
     </div>
-</div>
-
-<!-- MLP-288: JS вкладки — в script.js шаблона (автоподключение Component) -->
-
-<!-- MLP-270: беклог фидбека из чата (команда /todo) -->
-<div class="card" style="margin-top: 20px;">
-    <h3 class="dashboard-title">📝 Беклог от пользователей (/todo)</h3>
-    <!-- MLP-291: селект БЕЗ inline display — иначе он перебивает display:none
-         из .custom-select-wrapper и рядом с кастомным виджетом виден второй,
-         нативный селект. Компактность — шириной обёртки. -->
-    <div style="margin-bottom: 10px; display: flex; align-items: center; gap: 10px;">
-        <div style="width: 220px;">
-            <select id="fb-status-filter" class="form-input" onchange="loadFeedback()">
-                <option value="new">Новые</option>
-                <option value="">Все</option>
-                <option value="done">Сделано</option>
-                <option value="dismissed">Отклонено</option>
-            </select>
-        </div>
-        <span id="fb-count" style="color: #888;"></span>
-    </div>
-    <div class="dashboard-table-scroll" role="region" aria-label="Беклог пользователей" tabindex="0">
-        <table class="admin-table" style="width: 100%;">
-            <thead><tr><th>№</th><th>Когда</th><th>Кто</th><th>Текст</th><th>Статус</th><th></th></tr></thead>
-            <tbody id="fb-rows"><tr><td colspan="6" style="color:#888;">Загрузка…</td></tr></tbody>
-        </table>
-        </div>
-</div>
-
-<!-- MLP-314: память Лиры (досье + сундук мемов) -->
-<div class="card" style="margin-top: 20px;">
-    <h3 class="dashboard-title">🧠 Память Лиры</h3>
-    <div style="margin-bottom: 10px; display: flex; align-items: center; gap: 10px;">
-        <div style="width: 220px;">
-            <select id="mem-kind-filter" class="form-input" onchange="loadMemory()">
-                <option value="">Все записи</option>
-                <option value="dossier">Досье</option>
-                <option value="meme">Мемы</option>
-            </select>
-        </div>
-        <span id="mem-count" style="color: #888;"></span>
-    </div>
-    <div class="dashboard-table-scroll" role="region" aria-label="Память Лиры" tabindex="0">
-        <table class="admin-table" style="width: 100%;">
-            <thead><tr><th>№</th><th>Вид</th><th>О ком</th><th>Текст</th><th>Источник</th><th>Когда</th><th></th></tr></thead>
-            <tbody id="mem-rows"><tr><td colspan="7" style="color:#888;">Загрузка…</td></tr></tbody>
-        </table>
-        </div>
-</div>
-
-<!-- MLP-280: метрики Лиры (загрузка — script.js, loadLyraMetrics) -->
-<?php global $app; $app->includeComponent('AdminUsage'); ?>
-<div class="card" style="margin-top: 20px;">
-    <h3 class="dashboard-title">📊 Метрики Лиры (7 дней)</h3>
-    <div id="lyra-metrics" style="color:#888;">Загрузка…</div>
 </div>

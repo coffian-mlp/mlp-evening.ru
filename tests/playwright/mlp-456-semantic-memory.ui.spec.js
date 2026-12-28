@@ -76,7 +76,7 @@ test('MLP-456 правка, удаление и восстановление с�
 });
 
 test('MLP-456 правка записи памяти в дашборде инвалидирует производные данные', async ({ page }) => {
-  await page.goto(base + dashboard('bot-commands'), { waitUntil: 'domcontentloaded' });
+  await page.goto(base + dashboard('memory'), { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => loadMemory());
   const row = page.locator(`tr[data-mem-id="${fixture.memory_id}"]`);
   await expect(row).toContainText(fixture.memory_text);

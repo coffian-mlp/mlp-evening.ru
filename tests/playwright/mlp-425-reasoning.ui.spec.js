@@ -12,7 +12,7 @@ test.beforeEach(async({page})=>{
 test.afterEach(()=>{if(fs.existsSync(state))fixture('cleanup');});
 test('MLP-425 administrator saves reasoning, reloads it, and invalid input preserves saved value',async({page},info)=>{
  const data=JSON.parse(fs.readFileSync(state,'utf8'));const csrf=await login(page.request,data.users.admin);
- await page.goto(BASE+dashboard('bot'),{waitUntil:'domcontentloaded'});
+ await page.goto(BASE+dashboard('models'),{waitUntil:'domcontentloaded'});
  if(await page.locator('#privacy-panel').isVisible())await page.locator('[data-privacy-necessary]').click();
  const select=page.getByLabel('Уровень рассуждений RouterAI');
  const widget=select.locator('..');

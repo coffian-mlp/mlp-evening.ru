@@ -15,7 +15,7 @@ test('Настройки бота объясняют назначение быс
     } });
     expect((await login.json()).success).toBe(true);
 
-    const response = await page.goto(base + dashboard('bot'));
+    const response = await page.goto(base + dashboard('models'));
     expect(response.status()).toBe(200);
     const model = page.getByRole('textbox', { name: 'Быстрая модель у основного провайдера' });
     await expect(model).toBeVisible();

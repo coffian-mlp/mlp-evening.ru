@@ -7,6 +7,7 @@ final class DashboardPages {
         'stream' => ['label'=>'Эфир', 'icon'=>'📺', 'tabs'=>[
             'calendar' => ['label'=>'Календарь', 'panel'=>'events', 'components'=>[['AdminEvents']]],
             'playlist' => ['label'=>'Плейлист', 'panel'=>'playlist', 'components'=>[['AdminPlaylist']]],
+            'control' => ['label'=>'Контроль', 'panel'=>'control', 'components'=>[['AdminSettings','control']]],
         ]],
         'announcements' => ['label'=>'Анонсы', 'icon'=>'📣', 'tabs'=>[
             'posts' => ['label'=>'Посты и настройки', 'panel'=>'announcements', 'components'=>[['AdminAnnouncements']]],
@@ -17,11 +18,17 @@ final class DashboardPages {
             'tools' => ['label'=>'Инструменты', 'panel'=>'tools', 'components'=>[['AdminSettings','episode-tools']]],
         ]],
         'bot' => ['label'=>'Лира', 'icon'=>'🤖', 'tabs'=>[
-            'persona' => ['label'=>'Характер и настройки', 'panel'=>'bot', 'components'=>[['AdminSettings','ai']]],
-            'commands' => ['label'=>'Команды, память и метрики', 'panel'=>'bot-commands', 'components'=>[['AdminBotCommands']]],
+            'persona' => ['label'=>'Характер', 'panel'=>'bot', 'components'=>[['AdminSettings','persona']]],
+            'behavior' => ['label'=>'Поведение', 'panel'=>'behavior', 'components'=>[['AdminSettings','behavior']]],
+            'models' => ['label'=>'Модели и ключи', 'panel'=>'models', 'components'=>[['AdminSettings','models']]],
+            'artist' => ['label'=>'Художница', 'panel'=>'artist', 'components'=>[['AdminSettings','artist']]],
+            'memory' => ['label'=>'Память', 'panel'=>'memory', 'components'=>[['AdminSettings','memory'],['AdminBotCommands','memory']]],
+            'commands' => ['label'=>'Команды', 'panel'=>'bot-commands', 'components'=>[['AdminBotCommands']]],
+            'diagnostics' => ['label'=>'Диагностика', 'panel'=>'diagnostics', 'components'=>[['AdminUsage'],['AdminBotCommands','diagnostics']]],
         ]],
         'chat' => ['label'=>'Чат', 'icon'=>'💬', 'tabs'=>[
             'stickers' => ['label'=>'Стикеры', 'panel'=>'stickers', 'components'=>[['AdminStickers']]],
+            'backlog' => ['label'=>'Беклог', 'panel'=>'backlog', 'components'=>[['AdminBotCommands','backlog']]],
         ]],
         'users' => ['label'=>'Люди', 'icon'=>'👥', 'tabs'=>[
             'list' => ['label'=>'Пользователи', 'panel'=>'users', 'components'=>[['AdminUsers']]],

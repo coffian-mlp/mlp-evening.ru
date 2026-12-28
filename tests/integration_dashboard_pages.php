@@ -52,7 +52,6 @@ foreach (Pages::SECTIONS as $section => $menu) {
         $expected = array_map(fn($args) => implode('/', $args), $page['components']);
         if ($section === 'announcements' && $tab === 'posts') $expected[] = 'AdminSettings/announcements';
         if ($section === 'episodes' && $tab === 'catalogue') $expected[] = 'EpisodeCatalogue';
-        if (in_array('AdminBotCommands', $expected, true)) $expected[] = 'AdminUsage';
         // Настройки анонсов подключаются как вложенный шаблон без создания AdminSettings.
         $expectedClasses = [];
         foreach ($expected as $item) {

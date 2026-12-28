@@ -19,7 +19,7 @@ test('MLP-456 настройки показывают и сохраняют де
     await page.route('https://**', route => route.abort());
     const login = await (await page.request.post(base + '/api.php', { form: { action: 'login', username: state.admin_login, password: state.password } })).json();
     expect(login.success).toBe(true);
-    await page.goto(base + dashboard('bot'), { waitUntil: 'domcontentloaded' });
+    await page.goto(base + dashboard('memory'), { waitUntil: 'domcontentloaded' });
     for (const [key, limit] of [['block', 8000], ['user', 2000], ['meme', 2000]]) {
       const field = page.locator(`input[name="ai_memory_${key}_limit"]`);
       await expect(field).toHaveValue(String(limit));

@@ -89,7 +89,7 @@ test('админ: кастомный селект пака работает по
 test('админ: опции Лиры — тишина после приветствия и длина контекста (MLP-260)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await login(page);
-  await page.goto(BASE + dashboard('bot'), { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('behavior'), { waitUntil: 'domcontentloaded' });
 
   await expect(page.locator('input[name="ai_greeting_cooldown"]')).toBeVisible();
   const ctx = page.locator('input[name="ai_context_messages"]');

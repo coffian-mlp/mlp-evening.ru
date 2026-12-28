@@ -1,7 +1,7 @@
 <?php
 /**
  * Дрейф-гард карты настроек (MLP-285, AR7-6): каждое поле форм AdminSettings
- * (general + ai) обязано иметь правило в SettingsController::KEYS — иначе
+ * (общие настройки и вкладки бота и эфира) обязано иметь правило в SettingsController::KEYS — иначе
  * админ жмёт «Сохранить», а ключ молча не пишется (тихая потеря настройки).
  *
  * БД не нужна. Запуск: php tests/test_settings_keys.php
@@ -31,7 +31,8 @@ ok($badRules === [], 'все правила известных типов' . ($b
 echo "\n== Формы дашборда покрыты картой ==\n";
 $templates = [
     __DIR__ . '/../src/Components/AdminSettings/templates/general/template.php',
-    __DIR__ . '/../src/Components/AdminSettings/templates/ai/template.php',
+    ...array_map(fn($tab) => __DIR__ . "/../src/Components/AdminSettings/templates/$tab/template.php",
+        ['persona','behavior','models','artist','memory','control']),
 ];
 $ignored = ['action', 'csrf_token']; // служебные поля формы
 $missing = [];
@@ -45,7 +46,8 @@ foreach ($templates as $tpl) {
         $src=str_replace($streamForm[0]??'','',$src);
     }
     preg_match_all('/name="([a-z_0-9]+)"/', $src, $m);
-    foreach (array_unique($m[1]) as $name) {
+    preg_match_all("/secret = '([a-z_0-9]+)'/", $src, $secretFields);
+    foreach (array_unique(array_merge($m[1], $secretFields[1])) as $name) {
         if (in_array($name, $ignored, true)) continue;
         $formFields[] = $name;
         if (!isset($keys[$name])) $missing[] = $name;

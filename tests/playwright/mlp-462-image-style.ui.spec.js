@@ -24,7 +24,7 @@ test('MLP-462 AI settings show the approved image style placeholder without cons
     form: { action: 'login', username: process.env.MLP_TEST_LOGIN || 'admin', password: process.env.MLP_TEST_PASSWORD || 'password' },
   });
   expect((await login.json()).success, 'synthetic administrator login').toBe(true);
-  const response = await page.goto(base + dashboard('bot'), { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(base + dashboard('artist'), { waitUntil: 'domcontentloaded' });
   expect(response.status()).toBe(200);
   const field = page.locator('textarea[name="ai_image_style_prompt"]');
   await field.scrollIntoViewIfNeeded();

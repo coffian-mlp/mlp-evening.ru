@@ -30,7 +30,7 @@ test('archive shows frozen program and corrected viewing, escapes titles and ada
 });
 test('usage is admin-only, preserves unknown costs and applies edited rates only to later requests',async({page},info)=>{
  await login(page,'reader');await page.goto(base+'/');await necessary(page);expect((await post(page,'get_llm_usage')).success).toBe(false);expect((await post(page,'save_llm_usage_rates',{rates:'[]'})).success).toBe(false);
- await page.context().clearCookies();await login(page,'admin');await page.goto(base+dashboard('bot-commands'));await necessary(page);
+ await page.context().clearCookies();await login(page,'admin');await page.goto(base+dashboard('diagnostics'));await necessary(page);
  const root=page.locator('#llm-usage');await expect(root).toBeVisible();await expect(root.locator('#usage-status')).toContainText('За последние');
  const s=state();const row=root.locator('#usage-rows tr').filter({hasText:s.model});await expect(row).toContainText('Нет тарифа или данных');
  await root.locator('summary').click();const rateRow=root.locator('#usage-rates tr').filter({has:page.locator('input[data-field=model]')});

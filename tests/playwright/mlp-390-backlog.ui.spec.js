@@ -24,11 +24,11 @@ for(const width of [1280,390])test(`MLP-390 command selection, avatar and vision
  const size=await page.locator('#global-lightbox-img').evaluate(el=>el.getBoundingClientRect().width);expect(size).toBeGreaterThan(24);
  await page.keyboard.press('Escape');await expect(page.locator('#global-lightbox')).toBeHidden();
  await avatar.click();await expect(page.locator('#global-lightbox')).toBeVisible();await page.locator('#lightbox-close').click();await expect(page.locator('#global-lightbox')).toBeHidden();
- await page.goto(BASE+dashboard('bot'));
+ await page.goto(BASE+dashboard('models'));
  const main=page.locator('input[type="checkbox"][name="ai_main_is_vision"]'),fast=page.locator('input[type="checkbox"][name="ai_fast_is_vision"]');
  const oldMain=await main.isChecked(),oldFast=await fast.isChecked();
  const form=main.locator('xpath=ancestor::form');
- async function save(){const n=responses.length;await form.locator('button[type="submit"]').click();await expect.poll(()=>responses.length).toBeGreaterThan(n);expect(responses.at(-1).success).toBe(true);await page.reload({waitUntil:'domcontentloaded'});await expect(page).toHaveURL(BASE+dashboard('bot'));}
+ async function save(){const n=responses.length;await form.locator('button[type="submit"]').click();await expect.poll(()=>responses.length).toBeGreaterThan(n);expect(responses.at(-1).success).toBe(true);await page.reload({waitUntil:'domcontentloaded'});await expect(page).toHaveURL(BASE+dashboard('models'));}
  await main.uncheck();await fast.check();await save();await expect(main).not.toBeChecked();await expect(fast).toBeChecked();
  const dir=path.resolve(__dirname,'../../docs/tests/MLP-390');fs.mkdirSync(dir,{recursive:true});await fast.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(dir,info.project.name+'-'+width+'.png')});
  await main.setChecked(oldMain);await fast.setChecked(oldFast);await save();await page.unrouteAll({behavior:'wait'});

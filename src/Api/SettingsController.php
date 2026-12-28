@@ -144,6 +144,15 @@ class SettingsController {
         }
 
         foreach (self::KEYS as $key => $rule) {
+            if (in_array($key, ConfigManager::SECRET_KEYS, true)) {
+                $value = $_POST[$key] ?? '';
+                if (($_POST['clear_' . $key] ?? '') === '1') {
+                    $config->setOption($key, '');
+                } elseif (is_string($value) && trim($value) !== '') {
+                    $config->setOption($key, trim($value));
+                }
+                continue;
+            }
             if (!isset($_POST[$key])) {
                 continue; // частичное обновление: трогаем только присланное
             }

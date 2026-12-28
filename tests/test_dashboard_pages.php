@@ -15,7 +15,9 @@ foreach (Pages::SECTIONS as $section => $menu) {
     }
 }
 $expected = [
-    'AdminSettings/general','AdminSettings/ai','AdminSettings/episode-tools','AdminBotCommands',
+    'AdminSettings/general','AdminSettings/persona','AdminSettings/models','AdminSettings/behavior',
+    'AdminSettings/control','AdminSettings/artist','AdminSettings/memory','AdminUsage',
+    'AdminBotCommands/diagnostics','AdminBotCommands/backlog','AdminBotCommands/memory','AdminSettings/episode-tools','AdminBotCommands',
     'AdminAnnouncements','AdminWhatsNew','AdminPlaylist','AdminLibrary','AdminHistory','AdminUsers',
     'AdminModeration','AdminEvents','AdminStickers','AdminMenu','DbAdmin','AdminStatistics',
 ];

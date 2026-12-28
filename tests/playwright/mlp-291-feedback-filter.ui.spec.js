@@ -23,7 +23,7 @@ test('беклог: один видимый фильтр, нативный се�
   await page.click('#ajax-login-form button[type="submit"]');
   await page.waitForURL((url) => !url.pathname.includes('login.php'), { timeout: 15000, waitUntil: 'domcontentloaded' });
 
-  await page.goto(BASE + dashboard('bot-commands'), { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('backlog'), { waitUntil: 'domcontentloaded' });
 
   const card = page.locator('.card', { has: page.locator('h3', { hasText: 'Беклог от пользователей' }) });
   await expect(card).toBeVisible();

@@ -130,7 +130,7 @@ $config = $arResult['config']; // Helper
 
         <div class="form-group">
             <label class="form-label">Telegram Bot Token (от @BotFather)</label>
-            <input type="password" name="telegram_bot_token" value="<?= htmlspecialchars($config->getOption('telegram_bot_token', '')) ?>" class="form-input" placeholder="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11">
+            <?php $secret = 'telegram_bot_token'; require __DIR__ . '/../secret.php'; ?>
         </div>
         
         <div class="form-group">
@@ -181,10 +181,7 @@ $config = $arResult['config']; // Helper
 
         <div class="form-group">
             <label class="form-label">SMTP Пароль (Пароль приложения)</label>
-            <div class="password-wrapper">
-                <input type="password" name="smtp_pass" value="<?= htmlspecialchars($config->getOption('smtp_pass', '')) ?>" class="form-input" placeholder="••••••••">
-                <button type="button" class="password-toggle-btn">👁️</button>
-            </div>
+            <?php $secret = 'smtp_pass'; require __DIR__ . '/../secret.php'; ?>
         </div>
 
         <button type="submit" class="btn-primary">Сохранить SMTP</button>

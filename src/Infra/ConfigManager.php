@@ -4,6 +4,11 @@ namespace Infra;
 
 
 class ConfigManager {
+    public const SECRET_KEYS = [
+        'ai_openai_key', 'ai_openrouter_key', 'ai_routerai_key', 'ai_yandex_key',
+        'ai_gigachat_key', 'ai_proxy_url', 'smtp_pass', 'telegram_bot_token',
+    ];
+
     private $db;
     private static $instance = null;
 

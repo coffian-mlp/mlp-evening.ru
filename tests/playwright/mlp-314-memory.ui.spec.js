@@ -12,7 +12,7 @@ const IS_ADMIN = process.env.MLP_ADMIN === '1';
 
 test.use({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
 
-async function loginAndOpenBotTab(page, panel = 'bot-commands') {
+async function loginAndOpenBotTab(page, panel = 'memory') {
   await page.goto(BASE + '/login.php', { waitUntil: 'domcontentloaded' });
   await page.fill('#ajax-login-form input[name="username"]', LOGIN);
   await page.fill('#ajax-login-form input[name="password"]', PASS);
@@ -83,7 +83,7 @@ test('память: карточка — список, фильтр, правк�
 
 test('память: секция настроек сохраняется (MLP-314)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
-  await loginAndOpenBotTab(page, 'bot');
+  await loginAndOpenBotTab(page, 'memory');
 
   const section = page.locator('h4', { hasText: 'Память' });
   await expect(section).toBeVisible();
@@ -93,5 +93,5 @@ test('память: секция настроек сохраняется (MLP-31
   const form = page.locator('form', { has: enabled });
   await form.locator('button[type="submit"]').click();
   await page.waitForLoadState('domcontentloaded');
-  await expect(page).toHaveURL(BASE + dashboard('bot'));
+  await expect(page).toHaveURL(BASE + dashboard('memory'));
 });

@@ -298,6 +298,18 @@ $(document).ready(function() {
                 if (response.success) {
                     var action = $form.find("input[name='action']").val();
                     
+                    if (action === 'update_settings') {
+                        $form.find('[data-secret]').each(function () {
+                            const key = this.dataset.secret;
+                            const input = $form[0].elements[key];
+                            const clear = $form[0].elements['clear_' + key];
+                            if (formData.has(clear.name) || formData.get(key).trim()) {
+                                this.querySelector('span').textContent = formData.has(clear.name) ? 'не задан' : 'задан';
+                            }
+                            input.value = '';
+                            clear.checked = false;
+                        });
+                    }
                     // Не очищаем поля для форм с настройками
                     if (action !== 'update_settings' && action !== 'update_announcements' && action !== 'save_stream_settings') {
                         $form.find("input[type='text'], input[type='number'], input[type='password'], input[type='url'], input[type='file'], textarea").val("");
