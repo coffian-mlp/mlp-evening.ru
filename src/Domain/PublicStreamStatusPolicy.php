@@ -14,6 +14,7 @@ final class PublicStreamStatusPolicy
             'state'=>'unknown','observed_at'=>$now,'expires_at'=>$now+35,
             'revision'=>max((int)($previous['revision']??0)+1,$now*1000),'live_since'=>null,'ended_at'=>$history['ended_at']??null];
         if($r['source']!=='self_hosted'){$r['ended_at']=null;return $r;}
+        $r['last_started_at']=$history['last_started_at']??$history['live_since']??null;
         $r['was_live']=!empty($old['was_live'])||($old['state']??'')==='live';
         if(($sample['state']??'unknown')==='live' && is_string($sample['progress']??null) && $sample['progress']!==''){
             $r['progress']=$sample['progress'];
@@ -29,7 +30,7 @@ final class PublicStreamStatusPolicy
             $r['absent_since']=$old['absent_since']??$now;
             if($now-$r['absent_since']>=20)$r['state']='offline';
         }elseif(($sample['state']??'')==='degraded')$r['state']='degraded';
-        if($r['state']==='live'){$r['was_live']=true;$r['ended_at']=null;}
+        if($r['state']==='live'){$r['last_started_at']=$r['live_since'];$r['was_live']=true;$r['ended_at']=null;}
         elseif($r['state']==='offline'&&$r['was_live']){
             $r['ended_at']=$r['absent_since'];$r['was_live']=false;
         }

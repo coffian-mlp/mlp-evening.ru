@@ -313,6 +313,7 @@ class LLMManager {
                 $context = $this->buildContext($this->contextLimit());
                 $context = $this->recallOrdinaryContext($context, (string)$message, [(int)($contextData['user_id'] ?? 0)]);
                 $context = $this->conversationContext($context, [(int)($contextData['user_id'] ?? 0)]);
+                $context = $this->withDrawingContext($context, [$contextData]);
                 $response = $this->generateAddressedReply($context);
                 $response = $this->observeMemoryReply($response);
                 $response = $this->applyReplyReaction($response, $context, (int)($contextData['message_id'] ?? 0));
@@ -1227,6 +1228,45 @@ class LLMManager {
         return $interrupted ? null : $response;
     }
 
+    /** Suppress personal state in combined replies to different people. */
+    public function withDrawingContext(array $context, array $mentions): array {
+        $actor = (int)($mentions[0]['user_id'] ?? 0);
+        if ($actor < 1) return $context;
+        $quotes = [];
+        $topic = false;
+        foreach ($mentions as $mention) {
+            if ((int)($mention['user_id'] ?? 0) !== $actor) return $context;
+            $topic = $topic || preg_match('/'.ChatManager::DRAWING_TOPIC.'/iu', $mention['message'] ?? '');
+            foreach ((array)($mention['quoted_msg_ids'] ?? []) as $id) $quotes[] = (int)$id;
+        }
+        if (!$topic && !$quotes) return $context;
+        try {
+            $facts = $this->chatManager->drawingReplyFacts($actor, $this->getBotUserId(), $quotes);
+        } catch (\Throwable $e) {
+            error_log('Drawing context unavailable: '.get_class($e));
+            return $context;
+        }
+        if (!$topic && !$facts['quoted']) return $context;
+        $draft = match ($facts['draft']) {
+            'pending' => 'есть черновик и кнопка запуска',
+            'clarifying' => 'черновик ждёт уточнения, кнопки запуска нет',
+            'resolving' => 'черновик уточняется, кнопки запуска нет',
+            default => 'черновика и кнопки нет',
+        };
+        $job = match ($facts['job']) {
+            null => 'рисование не запущено',
+            'queued','prepare' => 'задание в очереди',
+            'deliver' => 'обработка завершена, готовится ответ',
+            default => 'рисование идёт',
+        };
+        $line = "[Рисунок]: у адресата $draft, $job. Не обещай отсутствующие действия, черновик или кнопку.";
+        if (!$facts['draft'] && !$facts['job']) {
+            $line .= ' Подскажи процитировать рисунок и начать с «убери…» или «добавь…» либо дать команду /нарисуй.';
+        }
+        $context[] = ['role'=>'user','content'=>$line];
+        return $context;
+    }
+
     /** Only mentions/quotes use the 40-second primary stage and a reserved 15-second fast stage. */
     public function generateAddressedReply(array $context): ?string {
         $previous = $this->addressedReply;
@@ -1285,6 +1325,7 @@ class LLMManager {
             $presence = OnlineContext::line($online['users'] ?? [], (int)($online['guests_count'] ?? 0), $this->botUserId, $activity);
             if ($presence !== null) {
                 array_unshift($context, ['role' => 'user', 'content' => $maxChars === null ? $presence : mb_substr($presence, 0, $maxChars)]);
+                $context[] = ['role'=>'user', 'content'=>StreamContext::current()];
             }
         } catch (\Throwable $e) {
             error_log("OnlineContext failed (degraded, reply continues): " . get_class($e));
@@ -1506,7 +1547,10 @@ class LLMManager {
         }
         if (preg_match('/@[\p{Cf}]*[\wа-яА-ЯёЁ0-9_]/u', $remaining)) return null;
         if (!$matches) return $prefix . $text;
-        foreach (array_reverse($matches) as $match) $text = substr_replace($text, $allowed, $match['offset'], strlen($match['raw']));
+        foreach (array_reverse($matches) as $match) {
+            if (!empty($match['declined'])) continue;
+            $text = substr_replace($text, $allowed, $match['offset'], strlen($match['raw']));
+        }
         return $text;
     }
 

@@ -31,12 +31,16 @@ try {
     $public=$manager->readPublic($id,$owner,(int)$reply['id']);
     check($public['can_act'] && $public['options'][0]['label']==='Применить правки','owner gets the real edit confirmation button');
     check(!$manager->readPublic($id,$other,(int)$reply['id'])['can_act'],'another participant cannot confirm this edit');
+    $facts=static fn()=>$chat->drawingReplyFacts($owner,$bot,[$picture]);
+    check($facts()['draft']==='pending' && $facts()['quoted'], 'reply context sees published edit and drawing');
     $followup=$chat->addMessage($owner,'Quote owner','И добавь шар',[(int)$reply['id']]);
     check(LLM\CommandInteractionContinuation::routeMessage(['message_id'=>$followup,'user_id'=>$owner],$registry),'quoted edit accepts additional description through the existing continuation mechanism');
     $row=$db->query('SELECT context_json FROM command_interactions WHERE id='.$id)->fetch_assoc();$context=json_decode($row['context_json'],true);
     check(LLM\CommandInteractionContinuation::processWork(['interaction_id'=>$id,'revision'=>$context['revision'],'operation_key'=>$context['pending_work']['operation_key']],$registry),'edit refinement publishes the next confirmation');
     $context=json_decode($db->query('SELECT context_json FROM command_interactions WHERE id='.$id)->fetch_assoc()['context_json'],true);$child=(int)$context['child_id'];
+    check($facts()['draft']==='pending', 'reply context follows a refined draft');
     $outcome=$manager->consume($child,'draw',$owner);check($manager->consume($child,'draw',$owner)===$outcome,'double confirmation replays one edit request');
+    check($facts()['draft']===null && $facts()['job']==='queued', 'confirmed draft becomes a queued edit');
     $job=(int)$outcome['facts']['job_id'];$data=json_decode($db->query('SELECT payload FROM llm_jobs WHERE id='.$job)->fetch_assoc()['payload'],true);
     check($data['drawing_request']['reference_url']===$file && str_contains($data['message'],"Сделай фон синим\nИ добавь шар"),'edit job preserves the exact source image and accumulated description');
     $calls=0;$artist->handleDraw($command,$data,static function()use(&$calls):string{$calls++;return '/upload/lyra/it_edited_'.bin2hex(random_bytes(4)).'.jpg';});

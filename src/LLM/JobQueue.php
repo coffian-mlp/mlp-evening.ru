@@ -18,6 +18,22 @@ class JobQueue {
         $this->db = Database::getInstance()->getConnection();
     }
 
+    /** Scalar subquery for ChatManager::drawingReplyFacts, bound to one actor.
+     * Before admission, distinguish draft creation from a request to generate. */
+    public static function drawingPhaseSql(): string {
+        return "SELECT CASE WHEN status='pending' THEN 'queued' ELSE COALESCE(payload->>'$.drawing_v1.phase','queued') END
+             FROM llm_jobs FORCE INDEX (idx_due) WHERE status IN ('pending','processing') AND type='dynamic_command'
+               AND payload->>'$.user_id'=? AND payload->>'$.command.handler_type' IN ('image','image_chat')
+               AND COALESCE(payload->>'$.auto','false') NOT IN ('true','1')
+               AND COALESCE(payload->>'$.drawing_v1.phase','')<>'terminal'
+               AND (payload->>'$.drawing_v1.phase' IS NOT NULL OR payload->'$.drawing_request' IS NOT NULL
+                    OR (COALESCE(payload->>'$.drawing_reply','false') NOT IN ('true','1')
+                        AND COALESCE(JSON_LENGTH(payload,'$.quoted_msg_ids'),0)=0
+                        AND payload->>'$.message' REGEXP '^[^[:space:]]+[[:space:]]+[^[:space:]]'
+                        AND payload->>'$.message' NOT REGEXP '^[^[:space:]]+[[:space:]]+черновик([[:space:]]|$)'))
+             ORDER BY status='processing' DESC, id DESC LIMIT 1";
+    }
+
     /**
      * Поставить задачу с отложенным запуском (lifelike-задержка).
      * @return int id задачи

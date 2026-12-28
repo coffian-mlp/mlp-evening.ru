@@ -405,6 +405,33 @@ class ChatManager {
         return null;
     }
 
+    /** Shared by PCRE for the question and MySQL REGEXP for quoted bot replies. */
+    public const DRAWING_TOPIC = 'чернови[кч]|кноп(?:к|ок|оч)|рису[йнюеёя]|рисов|рисунк|картинк|нарис';
+
+    /** One snapshot for a single recipient. Never return draft text or job payloads. */
+    public function drawingReplyFacts(int $actor, int $bot, array $quotes): array {
+        $ids = array_values(array_unique(array_map('intval', $quotes)));
+        $quoted = '0';
+        $params = [];
+        if ($ids) {
+            $marks = implode(',', array_fill(0, count($ids), '?'));
+            $quoted = "EXISTS(SELECT 1 FROM chat_messages WHERE id IN ($marks) AND user_id=? AND is_deleted=0
+                AND message REGEXP ?)";
+            $params = [...$ids, $bot, '!\[[^]]*\][(]/upload/lyra/[a-zA-Z0-9_.-]+[)]|'.self::DRAWING_TOPIC];
+        }
+        $drafts = CommandInteractionManager::activeDrawingDraftsSql();
+        $job = \LLM\JobQueue::drawingPhaseSql();
+        $sql = "SELECT $quoted AS quoted,
+            (SELECT c.state FROM ($drafts) c
+             JOIN chat_messages src ON src.id=c.source_message_id AND src.user_id=c.owner_id AND src.is_deleted=0
+             JOIN chat_messages reply ON reply.id=c.bot_message_id AND reply.user_id=c.bot_user_id AND reply.is_deleted=0
+             WHERE INSTR(reply.message, CONCAT('[[command:',c.id,']]'))>0
+               AND c.source_version=SHA2(CONCAT(src.message,'|',COALESCE(src.edited_at,'')),256)
+             ORDER BY c.state='pending' DESC, c.id DESC LIMIT 1) AS draft,
+            ($job) AS job";
+        return $this->db->execute_query($sql, [...$params, $actor, $bot, (string)$actor])->fetch_assoc();
+    }
+
     /** Locate an existing live bot reply for retry recovery; no direct chat SQL in consumers. */
     public function findBotReplyTo(int $sourceMessageId, ?string $requiredMarker = null): ?array {
         $botId = (int)ConfigManager::getInstance()->getOption('ai_bot_user_id', 0);

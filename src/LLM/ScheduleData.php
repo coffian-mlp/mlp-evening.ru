@@ -116,7 +116,7 @@ final class ScheduleData {
         return $s;
     }
 
-    private static function endOf(array $evt): int {
+    public static function endOf(array $evt): int {
         return (int)$evt['real_start_time'] + (int)($evt['duration_minutes'] ?? 0) * 60;
     }
 

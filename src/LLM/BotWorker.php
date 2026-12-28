@@ -233,6 +233,7 @@ class BotWorker {
         $context = $this->llm->recallOrdinaryContext($context, $decision['quote_text'] ?? implode(' ', array_column($mentions, 'message')), array_map(static fn($m) => (int)($m['user_id'] ?? 0), $mentions));
         $context = $this->llm->conversationContext($context, array_map(static fn($m) => (int)($m['user_id'] ?? 0), $mentions));
         try {
+        $context = $this->llm->withDrawingContext($context, $mentions);
         $instr = ReplyPolicy::instruction($decision);
         if ($instr !== '') {
             $context[] = ['role' => 'user', 'content' => $instr];

@@ -117,7 +117,10 @@ final class DrawingCommand
     {
         $imperative = 'сделай|измени|поменяй|замени|добавь|дополни|дорисуй|нарисуй|убери|удали|перерисуй|исправь|переделай|поверни|сдвинь|перемести|увеличь|уменьши|осветли|затемни|перекрась|покрась|приблизь|отдали';
         $infinitive = 'сделать|изменить|поменять|заменить|добавить|дополнить|дорисовать|нарисовать|убрать|удалить|перерисовать|исправить|переделать|повернуть|сдвинуть|переместить|увеличить|уменьшить|осветлить|затемнить|перекрасить|покрасить|приблизить|отдалить';
-        $text = preg_replace('/```[\s\S]*?```|`[^`]*`|«[^»]*»|"[^"]*"/u', '', $text);
+        $text = preg_replace('/```[\s\S]*?```|`[^`]*`|«[^»]*»|“[^”]*”|„[^“]*“|"[^"]*"/u', '', $text);
+        $text = preg_replace('/^\h*>.*$/mu', '', $text);
+        $prefix = '(?:(?!(?:не|ни|нет|нельзя|зачем|почему|кто|если|сказал[аи]?|написал[аи]?)\b)[\p{L}-]+\s+){0,3}';
+        $edit = '/^'.$prefix.'(?:'.$imperative.')\b/iu';
         $names = array_filter(array_map('trim', $botNames));
         usort($names, static fn($a,$b)=>mb_strlen($b)<=>mb_strlen($a));
         $address = implode('|', array_map(static fn($name)=>preg_quote($name,'/'), $names));
@@ -125,7 +128,14 @@ final class DrawingCommand
             if (preg_match('/^[>«"`\/!]/u', $sentence)) continue;
             if ($address !== '') $sentence = preg_replace('/^@?(?:'.$address.')(?:\s*[:,—]\s*|\s+)/iu', '', $sentence);
             $sentence = preg_replace('/^(?:(?:а|ну|тогда|теперь|ещ[её]|пожалуйста|давай(?:те)?)\s*[,—-]?\s+){0,5}/iu', '', $sentence);
-            if (preg_match('/^(?:'.$imperative.')\b/iu', $sentence)) return true;
+            if (preg_match('/^(?:оставь|сохрани|не\s+(?:трогай|меняй))\b/iu', $sentence)) {
+                $parts = preg_split('/\s*(?:[,;—]|\b(?:и|а|но)\b)\s*/iu', $sentence);
+                foreach (array_slice($parts, 1) as $part) {
+                    if (preg_match($edit, $part)) return true;
+                }
+                continue;
+            }
+            if (preg_match($edit, $sentence)) return true;
             if (preg_match('/^(?:можешь|можно|могла\s+бы|мог\s+бы)\s+(?:пожалуйста\s+)?(?:'.$infinitive.')\b/iu', $sentence)) return true;
         }
         return false;

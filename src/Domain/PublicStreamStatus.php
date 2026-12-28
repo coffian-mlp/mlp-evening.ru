@@ -66,7 +66,7 @@ final class PublicStreamStatus
         }finally{if($temp!==null&&is_file($temp))unlink($temp);flock($lock,LOCK_UN);fclose($lock);}
     }
 
-    public function read(?int $now=null): array
+    public function read(?int $now=null, bool $includeHistory=false): array
     {
         $now??=time();$settings=($this->settings)();$r=$this->load();
         $unknown=['source'=>$settings['source'],'state'=>'unknown','observed_at'=>$now,'expires_at'=>$now,'revision'=>0,'live_since'=>null,'ended_at'=>null];
@@ -74,8 +74,13 @@ final class PublicStreamStatus
             || !is_int($r['observed_at']??null) || !is_int($r['expires_at']??null) || !is_int($r['revision']??null)
             || $r['observed_at']>$now || $r['expires_at']!==$r['observed_at']+35 || $r['expires_at']<=$now
             || ($r['state']==='live' && (!is_int($r['live_since']??null)||$r['live_since']<=0||$r['live_since']>$r['observed_at'])))return $unknown;
-        return ['source'=>$settings['source'],'state'=>$settings['source']==='self_hosted'?$r['state']:'unknown',
+        $result=['source'=>$settings['source'],'state'=>$settings['source']==='self_hosted'?$r['state']:'unknown',
             'observed_at'=>$r['observed_at'],'expires_at'=>$r['expires_at'],'revision'=>$r['revision'],'live_since'=>$r['state']==='live'?$r['live_since']:null,
             'ended_at'=>$settings['source']==='self_hosted'&&$r['state']==='offline'&&is_int($r['ended_at']??null)&&$r['ended_at']>0&&$r['ended_at']<=$r['observed_at']?$r['ended_at']:null];
+        $start=$r['last_started_at']??null;
+        if($includeHistory && $result['ended_at']!==null && is_int($start) && $start>0 && $start<=$result['ended_at']){
+            $result['last_started_at']=$start;
+        }
+        return $result;
     }
 }

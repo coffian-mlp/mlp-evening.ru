@@ -20,6 +20,15 @@ final class CommandInteractionManager
         $this->registry = $registry ?? [];
     }
 
+    /** For ChatManager::drawingReplyFacts. Bind owner and bot IDs in that order. */
+    public static function activeDrawingDraftsSql(): string
+    {
+        return "SELECT id, state, owner_id, source_message_id, source_version, bot_message_id, bot_user_id
+                FROM command_interactions
+                WHERE type='drawing' AND owner_id=? AND bot_user_id=? AND expires_at>UTC_TIMESTAMP()
+                  AND state IN ('pending','clarifying','resolving') AND context_json->>'$.staged'='false'";
+    }
+
     public function create(string $type, int $ownerId, int $sourceMessageId, array $options, int $ttlSeconds = 900): int
     {
         $this->handler($type);
