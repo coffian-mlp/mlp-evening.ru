@@ -823,6 +823,18 @@ test('MLP-519 Escape и Keyboard Lock в полноэкранном чате', a
         await expect(input).toBeHidden();
         expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
         expect(await page.evaluate(() => window.keyboardLocks)).toContain('unlock');
+        await keyC(page);
+        await expect.poll(() => page.evaluate(() => window.keyboardLocks)).toEqual([['Escape'], 'unlock', ['Escape']]);
+        await drawer(page).locator('.tv-settings-toggle').click();
+        await page.keyboard.press('Escape');
+        await expect(drawer(page).locator('.tv-settings')).toBeHidden();
+        await expect(drawer(page)).toBeVisible();
+        await drawer(page).locator('#chat-input').focus();
+        await page.keyboard.press('Escape');
+        await expect(drawer(page)).toBeHidden();
+        await expect(quick(page)).toHaveValue('Перед выходом');
+        expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+        expect(await page.evaluate(() => window.keyboardLocks)).toEqual([['Escape'], 'unlock', ['Escape'], 'unlock']);
     } else {
         expect(await escape()).toBe(true);
     }
@@ -1057,6 +1069,10 @@ test.describe('MLP-523 iPhone', () => {
         expect(await stage.evaluate(el => getComputedStyle(el).transform)).toBe('none');
         await publish(page, message(72, scenes[2]));
         await phoneShot(page, 'iphone-landscape');
+        await expect(quick(page)).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(quick(page)).toBeHidden();
+        await expect(stage).toHaveClass(/tv-active/);
         await page.keyboard.press('Escape');
         await expect(stage).not.toHaveClass(/tv-active/);
         await expect(page.locator('.player-container > #chat #chat-input')).toBeVisible();
@@ -1088,6 +1104,9 @@ test.describe('MLP-523 iPhone', () => {
             return y >= 0 && y + height <= 360;
         }).toBe(true);
         await expect(quick(page)).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(quick(page)).toBeHidden();
+        await expect(page.locator('.tv-pseudo')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('.player-container > #chat #chat-input')).toHaveValue('Черновик');
         await expect(page.locator('.video-container .header')).toBeVisible();
@@ -1271,4 +1290,168 @@ test.describe('MLP-543 телефон', () => {
         }
         if (browserName === 'chromium') await captureCard(page, 'phone');
     });
+});
+
+// Native fullscreen with a controlled Keyboard Lock, or a touch device without Fullscreen API.
+async function prepareEscape(page, mode) {
+    await page.addInitScript(mode => {
+        if (mode === 'pseudo') {
+            delete Element.prototype.requestFullscreen;
+            const media = window.matchMedia.bind(window);
+            window.matchMedia = query => query === '(pointer: coarse)' ? media('all') : media(query);
+            Object.defineProperty(screen, 'width', {value: 390});
+        }
+        window.locks = [];
+        window.pendingLocks = [];
+        Object.defineProperty(navigator, 'keyboard', {value: mode === 'absent' ? undefined : {
+            lock(keys) {
+                window.locks.push(keys.join());
+                if (mode === 'denied') return Promise.reject(new DOMException('Denied', 'NotAllowedError'));
+                if (mode === 'pending') return new Promise(resolve => window.pendingLocks.push(resolve));
+                return Promise.resolve();
+            },
+            unlock() { window.locks.push('unlock'); },
+        }});
+    }, mode);
+    await prepare(page, 1366, 768);
+    if (mode === 'pseudo') {
+        await controls(page).press('Space');
+        await expect(page.locator('.tv-pseudo')).toBeVisible();
+    } else await enter(page);
+    await keyC(page);
+    await expect(drawer(page)).toBeVisible();
+}
+
+const escapeTV = (page, repeat = false) => page.evaluate(repeat => document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', repeat, bubbles: true, cancelable: true})), repeat);
+
+for (const mode of ['locked', 'pseudo']) {
+    test('MLP-549 Esc закрывает по одному окну и сохраняет форму ' + mode, async ({page}) => {
+        await prepareEscape(page, mode);
+        const panel = drawer(page);
+        const close = async selector => {
+            const layer = page.locator(selector);
+            await expect(layer).toBeVisible();
+            expect(await escapeTV(page)).toBe(false);
+            await expect(layer).toBeHidden();
+            await expect(panel).toBeVisible();
+        };
+        await publish(page, message(48, 'Цитата для проверки'));
+        const row = feed(page).locator('[data-id="48"]');
+        await row.locator('.chat-avatar').click();
+        await close('#global-lightbox');
+        await row.locator('.chat-avatar').click({button: 'right'});
+        await close('#chat-context-menu');
+        await row.locator('.add-reaction-btn').press('Enter');
+        await close('.reaction-picker');
+        await panel.locator('.tv-settings-toggle').click();
+        await close('.tv-settings');
+        await row.locator('.chat-avatar').click({button: 'right'});
+        await page.evaluate(() => window.PollWidget.openCreateModal());
+        await expect(page.locator('.video-stage .pc-question')).toBeVisible();
+        await close('.pc-overlay');
+        await close('#chat-context-menu');
+        // Inject only the triggers absent from the synthetic viewer's role.
+        await row.evaluate(el => {
+            const button = document.createElement('button');
+            button.className = 'delete-btn';
+            el.append(button);
+            button.click();
+        });
+        await close('#chat-confirmation-overlay');
+        await page.locator('#chat-context-menu').evaluate(el => {
+            const item = document.createElement('li');
+            item.dataset.action = 'mute';
+            el.append(item);
+            item.click();
+        });
+        await close('#chat-input-overlay');
+        await page.locator('#chat-mobile-fab').evaluate(el => el.click());
+        await page.locator('#chat-mobile-input-overlay').evaluate(el => el.style.setProperty('display', 'flex', 'important'));
+        await close('#chat-mobile-input-overlay');
+        // The TV stylesheet normally hides these controls. Exercise their real handlers.
+        await page.addStyleTag({content: '.tv-host #chat .chat-top-bar, .tv-host #chat .chat-toolbar {display:flex!important}'});
+        await page.locator('#chat-menu-btn').click();
+        await close('#chat-dropdown-menu');
+        await page.locator('#chat-search-btn').evaluate(el => el.click());
+        await page.locator('#chat-search-overlay').evaluate(el => el.style.setProperty('display', 'flex', 'important'));
+        await close('#chat-search-overlay');
+        await page.locator('#sticker-btn').click();
+        await page.locator('#sticker-picker').evaluate(el => el.style.setProperty('display', 'flex', 'important'));
+        await close('#sticker-picker');
+        await row.locator('.chat-avatar').click({button: 'right'});
+        await page.locator('#chat-context-menu [data-action=quote]').click();
+        const input = panel.locator('#chat-input');
+        await input.fill('/');
+        await close('#cmd-preview');
+        await input.fill('Текст');
+        let upload;
+        await page.route('**/api.php', route => {
+            if (!route.request().headers()['content-type']?.startsWith('multipart/form-data')) return route.fallback();
+            upload = route;
+        });
+        await page.locator('#chat-file-input').setInputFiles({name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('local')});
+        await expect.poll(() => !!upload).toBe(true);
+        await input.focus();
+        expect(await escapeTV(page)).toBe(false);
+        await expect(panel).toBeHidden();
+        await expect(quick(page)).toHaveValue('Текст');
+        await expect(page.locator('.tv-quick .quote-preview-item')).toContainText('Цитата для проверки');
+        await upload.fulfill({json: {success: true, data: {name: 'note.txt', url: '/note.txt'}}});
+        await expect(quick(page)).toHaveValue(/Текст.*note.txt/s);
+        await quick(page).focus();
+        await escapeTV(page);
+        await expect(quick(page)).toBeHidden();
+        await escapeTV(page, true);
+        await expect(page.locator('.tv-active')).toBeVisible();
+        expect(await page.evaluate(() => window.locks)).toEqual(mode === 'pseudo' ? [] : ['Escape', 'unlock', 'Escape', 'unlock']);
+        const stream = page.locator('.video-stage .stream-reaction-toggle');
+        await stream.evaluate(el => el.click());
+        await expect(stream).toHaveAttribute('aria-expanded', 'true');
+        expect(await escapeTV(page)).toBe(false);
+        await expect(stream).toHaveAttribute('aria-expanded', 'false');
+        await expect(page.locator('.tv-active')).toBeVisible();
+        expect(await page.evaluate(() => window.locks)).toEqual(mode === 'pseudo' ? [] :
+            ['Escape', 'unlock', 'Escape', 'unlock', 'Escape', 'unlock']);
+        await escapeTV(page);
+        await expect(page.locator('.tv-active')).toHaveCount(0);
+    });
+}
+
+for (const mode of ['absent', 'denied']) {
+    test('MLP-549 браузер сохраняет Esc без захвата ' + mode, async ({page}) => {
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+        await prepareEscape(page, mode);
+        expect(await escapeTV(page)).toBe(true);
+        await expect(drawer(page)).toBeVisible();
+        expect(await page.evaluate(() => window.locks)).toEqual(mode === 'denied' ? ['Escape'] : []);
+        await controls(page).press('Space');
+        await expect(page.locator('.tv-active')).toHaveCount(0);
+        expect(errors).toEqual([]);
+    });
+}
+
+test('MLP-549 устаревшие обещания, потеря фокуса, повтор и выход', async ({page}) => {
+    await prepareEscape(page, 'pending');
+    await keyC(page);
+    await keyC(page);
+    await page.evaluate(() => window.pendingLocks.shift()());
+    expect(await escapeTV(page)).toBe(true);
+    await expect(drawer(page)).toBeVisible();
+    await page.evaluate(() => window.pendingLocks.shift()());
+    await page.locator('.tv-settings-toggle').click();
+    await escapeTV(page);
+    await escapeTV(page, true);
+    await expect(drawer(page)).toBeVisible();
+    await page.evaluate(() => {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+    });
+    await controls(page).press('Space');
+    await expect(page.locator('.tv-active')).toHaveCount(0);
+    await page.evaluate(() => window.pendingLocks.shift()());
+    expect(await page.evaluate(() => window.locks)).toEqual(['Escape', 'unlock', 'Escape', 'unlock', 'Escape', 'unlock']);
+    expect(await escapeTV(page)).toBe(true);
 });

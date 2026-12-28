@@ -334,8 +334,8 @@ $(document).ready(function() {
             showReactionPicker($(this).closest('.chat-message').data('id'), $(this), 'keyboard');
         }
     });
-    $(document).on('keydown', function(e) {
-        if (e.key !== 'Escape') return;
+    $(document).on('keydown mlp:close-reactions', function(e) {
+        if (e.type === 'keydown' && e.key !== 'Escape') return;
         const trigger = $('.reaction-picker').closest('.add-reaction-btn')[0];
         if (trigger) { closeReactionPickers(); trigger.focus(); }
     });

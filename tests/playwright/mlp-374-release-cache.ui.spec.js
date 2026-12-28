@@ -57,11 +57,11 @@ const test = base.extend({
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
 test('MLP-545 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp526'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp545'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp545');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp526');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp549');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp545');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
@@ -93,6 +93,7 @@ test('MLP-545 service worker activates, retires the previous cache and serves ca
     expect(pinned).toContain('.reaction-picker.opens-down');
     const chat = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.js')).text());
     expect(chat).toContain('mlp:chat-message');
+    expect(chat).toContain('mlp:close-reactions');
     const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());
     expect(keywords).toContain('function wordForms(word)');
     const reactions = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/script.js')).text());

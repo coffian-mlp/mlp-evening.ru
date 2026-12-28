@@ -232,11 +232,12 @@
             );
             var $opts = $modal.find('.pc-options');
             $opts.append(optionRow()).append(optionRow());
-            $('body').append($modal);
+            $(document.querySelector('.video-stage.tv-active') || document.body).append($modal);
             wire();
         }
 
         function wire() {
+            $modal.on('mlp:close-poll', close);
             $modal.on('click', '.pc-close, .pc-overlay', function (e) {
                 if (e.target === this) close();
             });
