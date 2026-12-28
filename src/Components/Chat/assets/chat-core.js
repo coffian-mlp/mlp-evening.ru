@@ -2147,20 +2147,6 @@ $(document).ready(function() {
     // 3. Auth Modal Logic moved to main.js
 
 
-    // Logout Logic
-    $('#logout-form').on('submit', function(e) {
-        e.preventDefault();
-        $.post('/api.php', $(this).serialize(), function(res) {
-            if (res.success) {
-                location.reload();
-            } else {
-                if (window.showFlashMessage) window.showFlashMessage(res.message, 'error');
-            }
-        }, 'json').fail(function() {
-             if (window.showFlashMessage) window.showFlashMessage('Ошибка сети :(', 'error');
-        });
-    });
-
     // 4. Profile Modal Logic
     const profileModal = $('#profile-modal');
 

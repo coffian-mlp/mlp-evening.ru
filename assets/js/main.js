@@ -1190,19 +1190,22 @@ $(document).ready(function() {
     });
 
     // --- LOGOUT FORM HANDLER ---
-    $('#logout-form').on('submit', function(e) {
+    $('form[data-logout], #logout-form').attr('data-logout-bound', '').on('submit', function(e) {
         e.preventDefault();
-        
-        // Show immediate feedback or spinner?
-        // Let's just do it quietly but handle the response
-        
+        // Старая версия dashboard.js также подписывается на эту форму.
+        e.stopImmediatePropagation();
+        const buttons = $(this).find('button[type="submit"]');
+        if (buttons.is(':disabled')) return;
+        buttons.prop('disabled', true);
         $.post('/api.php', $(this).serialize(), function(response) {
             if (response.success) {
                 location.reload();
             } else {
+                buttons.prop('disabled', false);
                 showFlashMessage("Ошибка выхода: " + response.message, 'error');
             }
         }, 'json').fail(function() {
+            buttons.prop('disabled', false);
             showFlashMessage("Ошибка сети при выходе", 'error');
         });
     });
