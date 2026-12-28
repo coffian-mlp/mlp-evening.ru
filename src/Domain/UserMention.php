@@ -37,17 +37,15 @@ final class UserMention {
 
     /** Canonicalize known mentions in bot output, without changing human messages. */
     public static function addressMentions(string $text, array $directory): string {
-        // Code and link destinations are literal data, not addresses to participants.
-        $parts = preg_split('~(```[\s\S]*?(?:```|$)|`[^`\n]*`|!?\[[^\]\n]*\]\([^\n]*?\)|<[^>\n]*>|https?://[^\s<>]+)~u', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
-        foreach ($parts as $index => &$part) {
-            if ($index % 2) continue;
-            foreach (array_reverse(self::matches($part, $directory)) as $match) {
-                $part = substr_replace($part, '@' . self::addressName($match['user'], $directory), $match['offset'], strlen($match['raw']));
-            }
+        foreach (array_reverse(self::matches($text, $directory)) as $match) {
+            if ($match['declined']) continue;
+            $text = substr_replace($text, '@' . self::addressName($match['user'], $directory), $match['offset'], strlen($match['raw']));
         }
-        unset($part);
-        return implode('', $parts);
+        return $text;
     }
+
+    private const START = '(?<![\p{L}\p{N}\p{Cf}_@/])\p{Cf}*\K@';
+    private const LITERAL = '~(```[\s\S]*?(?:```|$)|`[^`\n]*`|!?\[[^\]\n]*\]\([^\n]*?\)|<(a|code|pre)\b[^>]*>[\s\S]*?</\2>|<[^>\n]*>|https?://[^\s<>]+)~iu';
 
     private static ?array $rows = null;
     private static int $loadedAt = 0;
@@ -62,31 +60,78 @@ final class UserMention {
         return self::$rows;
     }
 
-    public static function matches(string $text, array $users): array {
-        $aliases = [];
+    /** Regular singular forms only. Gender and stress are unknown for aliases. */
+    private static function forms(string $key): array {
+        if (preg_match('/^[a-z]{3,}$/D', $key)) {
+            $forms = [];
+            foreach (['', "'", '’'] as $join) {
+                foreach (['а','у','ом','е'] as $ending) $forms[] = $key.$join.$ending;
+            }
+            return $forms;
+        }
+        if (!preg_match('/^[а-яё]{3,}$/uD', $key)) return [];
+        $stem = mb_substr($key, 0, -1);
+        $endings = match (mb_substr($key, -1)) {
+            'а' => [preg_match('/[гкхжчшщ]$/u',$stem) ? 'и' : 'ы', 'е', 'у',
+                    preg_match('/[жчшщц]$/u',$stem) ? 'ей' : 'ой'],
+            'я' => ['и', str_ends_with($stem,'и') ? 'и' : 'е', 'ю', 'ей'],
+            'й' => ['я','ю','ем',str_ends_with($stem,'и') ? 'и' : 'е'],
+            'ь' => ['я','ю','ем','е','и','ью'],
+            default => [],
+        };
+        if (preg_match('/[бвгджзклмнпрстфхцчшщ]$/u',$key)) {
+            $stem = $key;
+            $endings = ['а','у','ом','е'];
+        }
+        return array_map(static fn($ending) => $stem.$ending, $endings);
+    }
+
+    /** Reuse only the last directory, including its current names and ids. */
+    private static function aliases(array $users): array {
+        static $previous = null, $index = [];
+        if ($previous === $users) return $index;
+        $exact = $forms = $complex = [];
         foreach ($users as $user) {
             foreach ([$user['login'] ?? '', $user['nickname'] ?? ''] as $name) {
                 $name = self::normalize((string)$name);
                 if ($name === '' || preg_match('/[\r\n<>@]/u', $name)) continue;
                 $key = mb_strtolower($name);
-                if (isset($aliases[$key]) && (int)$aliases[$key]['user']['id'] !== (int)$user['id']) $aliases[$key]['ambiguous'] = true;
-                else $aliases[$key] ??= ['name'=>$name, 'user'=>$user, 'ambiguous'=>false];
+                self::register($exact, $key, $name, $user, false);
+                foreach (self::forms($key) as $form) self::register($forms, $form, $name, $user, true);
+                if (!preg_match('/^[\p{L}\p{N}_-]+$/uD', $name)) $complex[$key] = $name;
             }
         }
-        uasort($aliases, fn($a,$b)=>mb_strlen($b['name']) <=> mb_strlen($a['name']));
+        uasort($complex, static fn($a,$b) => mb_strlen($b) <=> mb_strlen($a));
+        $previous = $users;
+        return $index = [$exact + $forms, $complex];
+    }
+
+    private static function register(array &$map, string $key, string $name, array $user, bool $declined): void {
+        $map[$key] ??= ['name'=>$name, 'user'=>$user, 'declined'=>$declined, 'ambiguous'=>false];
+        if ((int)$map[$key]['user']['id'] !== (int)$user['id']) $map[$key]['ambiguous'] = true;
+    }
+
+    public static function matches(string $text, array $users): array {
+        if (!str_contains($text,'@')) return [];
+        // Mask literal data without shifting byte offsets used by render and replacement.
+        $text = preg_replace_callback(self::LITERAL, static fn($m) => str_repeat("\0",strlen($m[0])), $text);
+        [$aliases, $complex] = self::aliases($users);
         $found = [];
-        foreach ($aliases as $alias) {
-            $letters = preg_split('//u', $alias['name'], -1, PREG_SPLIT_NO_EMPTY);
+        // Multi-word and punctuated aliases keep the original longest-first matching.
+        foreach ($complex as $key => $name) {
+            $letters = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
             $body = implode('[\p{Cf}]*', array_map(fn($letter)=>preg_quote($letter, '~'), $letters));
-            $pattern = '~(?<![\p{L}\p{N}_@/])@[\p{Cf}]*'.$body.'[\p{Cf}]*(?![\p{L}\p{N}_-])~iu';
+            $pattern = '~'.self::START.'\p{Cf}*'.$body.'[\p{Cf}]*(?![\p{L}\p{N}_-])~iu';
             preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
-            foreach ($matches[0] as [$raw,$offset]) {
-                $overlap = false;
-                foreach ($found as $match) if ($offset < $match['offset'] + strlen($match['raw']) && $offset + strlen($raw) > $match['offset']) $overlap = true;
-                if (!$overlap) $found[] = ['raw'=>$raw, 'offset'=>$offset, 'name'=>$alias['name'], 'user'=>$alias['user'], 'ambiguous'=>$alias['ambiguous']];
-            }
+            foreach ($matches[0] as [$raw,$offset]) $found[$offset] ??= compact('raw','offset') + $aliases[$key];
         }
-        usort($found, fn($a,$b)=>$a['offset'] <=> $b['offset']);
+        $token = '[\p{L}\p{N}_\p{Cf}-]++(?:[\'’][а-яё\p{Cf}]++)?+';
+        preg_match_all('~'.self::START.$token.'(?![\p{L}\p{N}_-])~iu', $text, $matches, PREG_OFFSET_CAPTURE);
+        foreach ($matches[0] as [$raw,$offset]) {
+            $key = mb_strtolower(self::normalize(substr($raw,1)));
+            if (isset($aliases[$key])) $found[$offset] ??= compact('raw','offset') + $aliases[$key];
+        }
+        ksort($found);
         return array_values(array_filter($found, fn($match)=>!$match['ambiguous']));
     }
 
@@ -105,7 +150,8 @@ final class UserMention {
             $out = ''; $cursor = 0;
             foreach (self::matches($raw,$users) as $match) {
                 $out .= htmlspecialchars(substr($raw,$cursor,$match['offset']-$cursor),ENT_QUOTES,'UTF-8');
-                $out .= '<span class="md-mention" data-mention-user-id="'.(int)$match['user']['id'].'">'.htmlspecialchars('@'.$match['name'],ENT_QUOTES,'UTF-8').'</span>';
+                $label = $match['declined'] ? $match['raw'] : '@'.$match['name'];
+                $out .= '<span class="md-mention" data-mention-user-id="'.(int)$match['user']['id'].'">'.htmlspecialchars($label,ENT_QUOTES,'UTF-8').'</span>';
                 $cursor = $match['offset']+strlen($match['raw']);
             }
             $part = $out.htmlspecialchars(substr($raw,$cursor),ENT_QUOTES,'UTF-8');
