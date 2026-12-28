@@ -1,7 +1,9 @@
 <section class="card ux-statistics">
     <h2 class="dashboard-title">Статистика интерфейса</h2>
     <p>Только браузеры, разрешившие статистику. Посещение завершается после 30 минут без активности или при смене суток UTC. Это не число уникальных людей. Разбивки ниже показывают просмотры страниц.</p>
-    <form action="/dashboard/#tab-statistics" method="get">
+    <form action="<?= htmlspecialchars(\Core\DashboardPages::url('system', 'stats')) ?>" method="get">
+        <input type="hidden" name="section" value="system">
+        <input type="hidden" name="tab" value="stats">
         <label>Период <select name="stats_days" class="form-input" onchange="this.form.submit()">
             <?php foreach ([7,30,90,365] as $days): ?><option value="<?= $days ?>" <?= $arResult['days']===$days?'selected':'' ?>><?= $days ?> дней</option><?php endforeach; ?>
         </select></label>

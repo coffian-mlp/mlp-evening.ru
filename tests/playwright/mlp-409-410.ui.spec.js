@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'../..'),state=path.join(root,'docs/private/mlp409-local.json'),base=process.env.MLP_BASE_URL;
@@ -9,7 +10,7 @@ test('pack attribution admin editing, safe public link and authorization',async(
  local();try{
   fixture('setup');const s=JSON.parse(fs.readFileSync(state,'utf8'));
   await page.route('**/chat_stream.php*',r=>r.abort());await page.route('https://**',r=>r.abort());await login(page,s,'admin');
-  await page.goto(base+'/dashboard/#tab-stickers',{waitUntil:'domcontentloaded'});
+  await page.goto(base+dashboard('stickers'),{waitUntil:'domcontentloaded'});
   const create=page.locator('#create-pack-form');
   await create.locator('[name=code]').fill('it409_new_'+s.suffix);await create.locator('[name=name]').fill('Created attribution');
   await create.locator('[name=author_name]').fill('Initial artist');await create.locator('[name=author_url]').fill('https://example.org/initial');

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const {BASE,login}=require('./mlp-360-helpers');
@@ -17,7 +18,7 @@ test.beforeEach(async({page})=>{
         await route.fulfill({response});
     });
     await login(page.request,JSON.parse(fs.readFileSync(state,'utf8')).users.admin);
-    await page.goto(BASE+'/dashboard/#tab-announcements',{waitUntil:'domcontentloaded'});
+    await page.goto(BASE+dashboard('announcements'),{waitUntil:'domcontentloaded'});
     if(await page.locator('#privacy-panel').isVisible())await page.locator('[data-privacy-necessary]').click();
 });
 test.afterEach(()=>{

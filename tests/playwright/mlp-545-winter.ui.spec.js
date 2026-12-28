@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const path = require('node:path');
 
@@ -180,7 +181,7 @@ test('season exclusion and admin-only preview', async ({page}) => {
     await expect(snow(page)).toHaveCount(0);
     await page.context().clearCookies();
     await login(page, true);
-    await visit(page, '/dashboard/?clock545=2026-12-31');
+    await visit(page, dashboard('events', {clock545:'2026-12-31'}));
     await expect(page.locator('[data-snow-choice],.site-snow')).toHaveCount(0);
     expect(requests).toEqual([]);
     await visit(page, '/?winter=1');

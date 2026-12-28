@@ -22,7 +22,7 @@ $labels=['auto_waiting'=>'Ожидает автоматической подго
                 <div><dt><?= $label ?></dt><dd><?= $escape($when((int)$up['schedule'][$key])) ?></dd></div>
             <?php endforeach; ?>
         </dl>
-        <p>Часовой пояс: <?= $escape($settings['announcements_timezone']) ?>. Дата и время показа берутся из <a href="/dashboard/#tab-events">календаря</a>, плейлист — из снимка, закреплённого за этим показом.</p>
+        <p>Часовой пояс: <?= $escape($settings['announcements_timezone']) ?>. Дата и время показа берутся из <a href="<?= htmlspecialchars(\Core\DashboardPages::url('stream', 'calendar')) ?>">календаря</a>, плейлист — из снимка, закреплённого за этим показом.</p>
         <?php if ($settings['announcements_enabled']==='1'): ?>
             <form class="announcement-action-form" method="post" action="/api.php">
                 <input type="hidden" name="action" value="announcement_post_action">

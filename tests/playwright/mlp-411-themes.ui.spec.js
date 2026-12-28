@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const fs = require('fs'), path = require('path');
@@ -126,7 +127,7 @@ test('system preference drives default theme and live changes until a manual ove
 test('admin changes all four assets, rejects unsafe references before writes and can restore defaults', async ({page}, info) => {
     try {
         fixture('setup'); const user = JSON.parse(fs.readFileSync(state, 'utf8')); await login(page, user, 'admin');
-        await page.goto(base + '/dashboard/', {waitUntil:'domcontentloaded'});
+        await page.goto(base + dashboard('settings'), {waitUntil:'domcontentloaded'});
         const form = page.locator('#appearance-settings form');
         const values = {theme_luna_background:'/assets/img/themes/luna-background.webp?custom=1',theme_luna_logo:'/assets/img/themes/luna-logo.webp?custom=1',theme_celestia_background:'/assets/img/themes/celestia-background.webp?custom=1',theme_celestia_logo:'/assets/img/themes/celestia-logo.webp?custom=1'};
         for (const [key,value] of Object.entries(values)) await form.locator('[name="'+key+'"]').fill(value);
@@ -151,7 +152,7 @@ test('admin changes all four assets, rejects unsafe references before writes and
         expect(await page.evaluate(()=>getComputedStyle(document.documentElement).backgroundImage)).toContain('custom=1');
         await page.context().clearCookies(); await login(page,user,'reader'); await page.goto(base+'/chat_popup.php',{waitUntil:'domcontentloaded'});
         expect((await post({theme_luna_logo:'/assets/img/default-avatar.png'})).success).toBe(false);
-        await page.context().clearCookies(); await login(page,user,'admin'); await page.goto(base+'/dashboard/',{waitUntil:'domcontentloaded'});
+        await page.context().clearCookies(); await login(page,user,'admin'); await page.goto(base+dashboard('settings'),{waitUntil:'domcontentloaded'});
         expect((await post(Object.fromEntries(Object.keys(values).map(k=>[k,''])))).success).toBe(true);
         await page.goto(base+'/',{waitUntil:'domcontentloaded'}); await expect(page.locator('.theme-logo-celestia')).toHaveAttribute('src','/assets/img/themes/celestia-logo.webp');
     } finally {if(fs.existsSync(state)) fixture('cleanup');}

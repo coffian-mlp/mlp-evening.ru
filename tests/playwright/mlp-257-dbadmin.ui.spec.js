@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-257 — панель БД: серверная сортировка, мультифильтр (AND), пагинация
 // по отфильтрованному, экспорт CSV с теми же условиями через prepared statements.
 //
@@ -25,7 +26,7 @@ async function login(page) {
 }
 
 function dbUrl(query) {
-  return BASE + '/dashboard/index.php?db_action=view&table=chat_messages&' + query + '#tab-database';
+  return BASE + dashboard('database', 'db_action=view&table=chat_messages&' + query);
 }
 
 /** id из первой строки данных (2-я ячейка: после кнопки 🔧 идут колонки, id — первая). */

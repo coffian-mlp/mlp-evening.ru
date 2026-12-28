@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -16,8 +17,7 @@ async function login(page, route) {
   await page.goto(BASE+route,{waitUntil:'domcontentloaded'});
 }
 test('admin edits a 4000-character cell through the existing memory UI',async({page})=>{
-  await login(page,'/dashboard/');
-  await page.locator('.nav-tile[data-target="#tab-bot"]').click();
+  await login(page,dashboard('bot-commands'));
   await page.evaluate(()=>loadMemory());
   const row=page.locator(`tr[data-mem-id="${f.memoryId}"]`);
   await expect(row).toContainText(f.marker);

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');const {execFileSync}=require('node:child_process');const fs=require('node:fs');const path=require('node:path');
 const {BASE,login,post}=require('./mlp-360-helpers');const root=path.resolve(__dirname,'../..');const file=path.join(root,'docs/private/mlp444-local.json');
 const cli=(...args)=>execFileSync('docker',['exec','mlp375-php-1','php','tests/playwright/mlp-444-monitor-fixture.php',...args],{cwd:root,encoding:'utf8'});
@@ -21,7 +22,7 @@ test('MLP-445 only explicit streamer sees notification settings, independently o
     await page.screenshot({path:path.join(root,'docs/tests/MLP-445/'+info.project.name+'-streamer-profile.png'),fullPage:true});
 });
 test('MLP-445 administrator selects multiple roles and mandatory user cannot be removed',async({page},info)=>{
-    const s=fixture();await login(page.request,s.users.admin);await open(page,'/dashboard/#tab-users');
+    const s=fixture();await login(page.request,s.users.admin);await open(page,dashboard('users'));
     const edit=async()=>{await page.evaluate(id=>window.openUserCard(id),s.users.host.id);await expect(page.locator('#user_roles')).toBeVisible();};
     await edit();const box=page.locator('#user_roles');await expect(box.locator('input[value=user][type=checkbox]')).toBeChecked();await expect(box.locator('input[value=user][type=checkbox]')).toBeDisabled();
     await box.locator('input[value=moderator]').check();await box.locator('input[value=admin]').check();
@@ -46,7 +47,7 @@ test('MLP-445 profile or forged administrative request cannot grant own roles',a
     expect((await post(page.request,csrf,{action:'get_users'})).success).toBe(false);
 });
 test('MLP-445 event candidates require streamer membership and streamer gains no dashboard administration',async({page})=>{
-    const s=fixture();let csrf=await login(page.request,s.users.admin);await open(page,'/dashboard/#tab-events');
+    const s=fixture();let csrf=await login(page.request,s.users.admin);await open(page,dashboard('events'));
     const select=page.locator('#event_streamer_user_id');await expect(select.locator('option[value="'+s.users.host.id+'"]').first()).toHaveCount(1);
     await expect(select.locator('option[value="'+s.users.admin.id+'"]').first()).toHaveCount(0);
     expect((await post(page.request,csrf,{action:'save_stream_monitor_settings',default_streamer:String(s.users.admin.id)})).success).toBe(false);

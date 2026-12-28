@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 
 const base = 'http://127.0.0.1:8516'; // tests/helpers/whats_new_environment.sh up + seed
@@ -14,7 +15,7 @@ test('Настройки бота объясняют назначение быс
     } });
     expect((await login.json()).success).toBe(true);
 
-    const response = await page.goto(base + '/dashboard/#tab-bot');
+    const response = await page.goto(base + dashboard('bot'));
     expect(response.status()).toBe(200);
     const model = page.getByRole('textbox', { name: 'Быстрая модель у основного провайдера' });
     await expect(model).toBeVisible();

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const {randomUUID} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
@@ -36,10 +37,9 @@ async function login(page, role) {
 }
 
 async function openCatalogue(page, audience = 'viewer', entry = '') {
-    const url = new URL('/dashboard/', base);
+    const url = new URL(dashboard('whats-new'), base);
     url.searchParams.set('wn_audience', audience);
     if (entry) url.searchParams.set('wn_entry', entry);
-    url.hash = 'tab-whats-new';
     await page.goto(url.href, {waitUntil: 'domcontentloaded'});
     await expect(page.locator('#whats-new-heading')).toBeVisible();
 }
@@ -67,10 +67,10 @@ test('Поставка справок загружается один раз и 
     execFileSync('bash', [path.join(repo, 'tests/helpers/whats_new_environment.sh'),
         'exec', 'php', 'tests/helpers/whats_new_fixture.php', 'reset-catalogue']);
     const csrf = await login(page, 'admin');
-    await page.goto(base + '/dashboard/#tab-announcements', {waitUntil: 'domcontentloaded'});
-    const tile = page.locator('.nav-tile[data-target="#tab-whats-new"]');
-    const neighbor = page.locator('.nav-tile[data-target="#tab-episodes"]');
-    await expect(tile).toHaveJSProperty('tagName', 'DIV');
+    await page.goto(base + dashboard('settings'), {waitUntil: 'domcontentloaded'});
+    const tile = page.locator('.dashboard-tabs a[href="' + dashboard('whats-new') + '"]');
+    const neighbor = page.locator('.dashboard-tabs a[href="' + dashboard('menu') + '"]');
+    await expect(tile).toHaveJSProperty('tagName', 'A');
     await expect(tile).toHaveJSProperty('tabIndex', await neighbor.evaluate(el => el.tabIndex));
     await expect(tile.locator('.label')).toHaveCSS('text-decoration-line', 'none');
     await tile.click();
@@ -161,10 +161,10 @@ test('Создание, правка, публикация и снятие со�
 });
 
 test('Прямой запрос к странице и действиям запрещён гостю и зрителю', async ({page}) => {
-    await page.goto(base + '/dashboard/?wn_audience=admin#tab-whats-new', {waitUntil: 'domcontentloaded'});
+    await page.goto(base + dashboard('whats-new', {wn_audience:'admin'}), {waitUntil: 'domcontentloaded'});
     await expect(page).toHaveURL(/\/login\.php\?redirect=/);
     const csrf = await login(page, 'user');
-    const denied = await page.goto(base + '/dashboard/?wn_audience=admin#tab-whats-new', {waitUntil: 'domcontentloaded'});
+    const denied = await page.goto(base + dashboard('whats-new', {wn_audience:'admin'}), {waitUntil: 'domcontentloaded'});
     expect(denied.status()).toBe(403);
     await expect(page.locator('#tab-whats-new')).toHaveCount(0);
     for (const action of ['import_whats_new', 'save_whats_new', 'publish_whats_new', 'announce_whats_new']) {
@@ -176,8 +176,8 @@ test('Прямой запрос к странице и действиям зап
 
 test('Панель команд показывает тип и выключенное состояние /чтонового', async ({page}) => {
     await login(page, 'admin');
-    await page.goto(base + '/dashboard/#tab-bot', {waitUntil: 'domcontentloaded'});
-    const bot = page.locator('#tab-bot');
+    await page.goto(base + dashboard('bot-commands'), {waitUntil: 'domcontentloaded'});
+    const bot = page.locator('#tab-bot-commands');
     const command = bot.getByRole('row').filter({hasText: '/чтонового'});
     await expect(command).toContainText('Что нового');
     await command.locator('button[data-cmd]').click();

@@ -59,11 +59,10 @@
                 return;
             }
             if (data.get('action') === 'save_whats_new') {
-                const url = new URL('/dashboard/', location.origin);
+                const url = new URL(panel.dataset.url, location.origin);
                 url.searchParams.set('wn_audience', data.get('audience'));
                 url.searchParams.set('wn_entry', result.data.id);
-                url.hash = 'tab-whats-new';
-                // Navigating to the same URL with a hash would only scroll to the tab.
+                url.hash = '';
                 if (url.href !== location.href) {
                     location.assign(url.href);
                     return;

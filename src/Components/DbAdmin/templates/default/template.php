@@ -20,7 +20,7 @@ if ($dbSort['col'] !== '') {
 
 /** Ссылка просмотра с переопределением параметров (page/sort и т.п.). */
 $dbViewUrl = function (array $override = []) use ($dbViewParams): string {
-    return '?' . http_build_query(array_merge($dbViewParams, $override)) . '#tab-database';
+    return \Core\DashboardPages::url('system', 'database', array_merge($dbViewParams, $override));
 };
 ?>
 <div class="db-admin-container">
@@ -30,7 +30,7 @@ $dbViewUrl = function (array $override = []) use ($dbViewParams): string {
         <h4 style="margin-top: 0; margin-bottom: 15px;">📂 Таблицы</h4>
         <div class="table-list" style="max-height: 600px; overflow-y: auto;">
             <?php foreach ($arResult['tables'] as $tbl): ?>
-                <a href="?db_action=view&table=<?= $tbl ?>#tab-database" 
+                <a href="<?= htmlspecialchars(\Core\DashboardPages::url('system', 'database', ['db_action'=>'view', 'table'=>$tbl])) ?>"
                    class="table-link <?= ($arResult['current_table'] === $tbl) ? 'active' : '' ?>">
                    📄 <?= $tbl ?>
                 </a>
@@ -82,7 +82,9 @@ $dbViewUrl = function (array $override = []) use ($dbViewParams): string {
                     $filterRows[] = ['col' => '', 'op' => '=', 'val' => ''];
                     $dbOperators = ['=' => '=', 'LIKE' => 'LIKE %...%', '!=' => '!=', '>' => '>', '<' => '<', '>=' => '>=', '<=' => '<=', 'BETWEEN' => 'BETWEEN (min,max)'];
                 ?>
-                <form method="get" action="" class="db-filter-form">
+                <form method="get" action="<?= htmlspecialchars(\Core\DashboardPages::url('system', 'database')) ?>" class="db-filter-form">
+                    <input type="hidden" name="section" value="system">
+                    <input type="hidden" name="tab" value="database">
                     <input type="hidden" name="db_action" value="view">
                     <input type="hidden" name="table" value="<?= htmlspecialchars($arResult['current_table']) ?>">
                     <?php if ($dbSort['col'] !== ''): ?>
@@ -126,7 +128,7 @@ $dbViewUrl = function (array $override = []) use ($dbViewParams): string {
                                 $resetParams = ['db_action' => 'view', 'table' => $arResult['current_table']];
                                 if ($dbSort['col'] !== '') { $resetParams['sort'] = $dbSort['col']; $resetParams['dir'] = $dbSort['dir']; }
                             ?>
-                            <a href="?<?= htmlspecialchars(http_build_query($resetParams)) ?>#tab-database" class="db-filter-reset" title="Сбросить фильтры">❌</a>
+                            <a href="<?= htmlspecialchars(\Core\DashboardPages::url('system', 'database', $resetParams)) ?>" class="db-filter-reset" title="Сбросить фильтры">❌</a>
                         <?php endif; ?>
                     </div>
                 </form>

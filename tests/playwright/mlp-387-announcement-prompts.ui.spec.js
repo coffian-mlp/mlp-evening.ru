@@ -1,14 +1,17 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const fs=require('fs'),path=require('path');
 const BASE=process.env.MLP_BASE_URL;
 const received=new WeakMap();
 test.beforeEach(async({page})=>{received.set(page,[]);await page.route('**/api.php',async route=>{const response=await route.fetch();const data=await response.json();received.get(page).push(data);await route.fulfill({response});});});
 
+// После перехода на другую страницу дождаться уже начатых запросов до закрытия контекста.
+test.afterEach(async ({page}) => page.unrouteAll({behavior:'wait'}));
 test.use({serviceWorkers:'block',launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
 test('MLP-387 administrator saves generation prompts and validates text limits',async({page,browserName})=>{
  const c=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../docs/private/daybreaker-test-account.json'),'utf8'));
  await page.goto(BASE+'/login.php');await page.fill('#ajax-login-form input[name="username"]',c.login||c.username);await page.fill('#ajax-login-form input[name="password"]',c.password);await page.click('#ajax-login-form button[type="submit"]');await page.waitForURL(u=>!u.pathname.includes('login.php'));
- await page.goto(BASE+'/dashboard/#tab-announcements');const form=page.locator('#announcement-settings-form');await expect(form).toBeVisible();
+ await page.goto(BASE+dashboard('announcements'));const form=page.locator('#announcement-settings-form');await expect(form).toBeVisible();
  await form.locator('#announcement-generation-settings summary').click();
  const prompt=form.locator('#announcements_prompt_main'),length=form.locator('#announcements_main_chars');const old=await prompt.inputValue(),oldLength=await length.inputValue();
  const submit=async()=>{const before=received.get(page).length;await form.locator('button[type="submit"]').click();await expect.poll(()=>received.get(page).length).toBeGreaterThan(before);return received.get(page).at(-1);};

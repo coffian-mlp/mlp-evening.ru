@@ -1,0 +1,74 @@
+<?php
+namespace Core;
+
+final class DashboardPages {
+    // panel сохраняет идентификатор контейнера для стилей, скриптов и старых закладок.
+    public const SECTIONS = [
+        'stream' => ['label'=>'Эфир', 'icon'=>'📺', 'tabs'=>[
+            'calendar' => ['label'=>'Календарь', 'panel'=>'events', 'components'=>[['AdminEvents']]],
+            'playlist' => ['label'=>'Плейлист', 'panel'=>'playlist', 'components'=>[['AdminPlaylist']]],
+        ]],
+        'announcements' => ['label'=>'Анонсы', 'icon'=>'📣', 'tabs'=>[
+            'posts' => ['label'=>'Посты и настройки', 'panel'=>'announcements', 'components'=>[['AdminAnnouncements']]],
+        ]],
+        'episodes' => ['label'=>'Эпизоды', 'icon'=>'🎬', 'tabs'=>[
+            'catalogue' => ['label'=>'Каталог', 'panel'=>'episodes', 'components'=>[['AdminLibrary']]],
+            'history' => ['label'=>'История', 'panel'=>'history', 'components'=>[['AdminHistory']]],
+            'tools' => ['label'=>'Инструменты', 'panel'=>'tools', 'components'=>[['AdminSettings','episode-tools']]],
+        ]],
+        'bot' => ['label'=>'Лира', 'icon'=>'🤖', 'tabs'=>[
+            'persona' => ['label'=>'Характер и настройки', 'panel'=>'bot', 'components'=>[['AdminSettings','ai']]],
+            'commands' => ['label'=>'Команды, память и метрики', 'panel'=>'bot-commands', 'components'=>[['AdminBotCommands']]],
+        ]],
+        'chat' => ['label'=>'Чат', 'icon'=>'💬', 'tabs'=>[
+            'stickers' => ['label'=>'Стикеры', 'panel'=>'stickers', 'components'=>[['AdminStickers']]],
+        ]],
+        'users' => ['label'=>'Люди', 'icon'=>'👥', 'tabs'=>[
+            'list' => ['label'=>'Пользователи', 'panel'=>'users', 'components'=>[['AdminUsers']]],
+            'punished' => ['label'=>'Нарушители и журнал', 'panel'=>'moderation', 'components'=>[['AdminModeration']]],
+        ]],
+        'site' => ['label'=>'Сайт', 'icon'=>'⚙️', 'tabs'=>[
+            'appearance' => ['label'=>'Оформление и настройки', 'panel'=>'settings', 'components'=>[['AdminSettings','general']]],
+            'menu' => ['label'=>'Меню', 'panel'=>'menu', 'components'=>[['AdminMenu']]],
+            'news' => ['label'=>'Что нового', 'panel'=>'whats-new', 'components'=>[['AdminWhatsNew']]],
+        ]],
+        'system' => ['label'=>'Система', 'icon'=>'💾', 'tabs'=>[
+            'stats' => ['label'=>'Статистика', 'panel'=>'statistics', 'components'=>[['AdminStatistics']]],
+            'database' => ['label'=>'База данных', 'panel'=>'database', 'components'=>[['DbAdmin']]],
+        ]],
+    ];
+
+    public static function resolve(array $query): array {
+        if (!array_key_exists('section', $query)) {
+            foreach ([
+                'db_action'=>'system/database', 'table'=>'system/database',
+                'wn_audience'=>'site/news', 'wn_entry'=>'site/news',
+                'snapshot_id'=>'stream/playlist', 'completion_key'=>'stream/playlist',
+                'stats_days'=>'system/stats',
+            ] as $param=>$route) {
+                if (isset($query[$param])) return explode('/', $route);
+            }
+        }
+        $section = $query['section'] ?? null;
+        if (!is_string($section) || !isset(self::SECTIONS[$section])) return ['stream','calendar'];
+        $tabs = self::SECTIONS[$section]['tabs'];
+        $tab = $query['tab'] ?? null;
+        return [$section, is_string($tab) && isset($tabs[$tab]) ? $tab : array_key_first($tabs)];
+    }
+
+    public static function url(string $section, string $tab, array $params = []): string {
+        return '/dashboard/?' . http_build_query(compact('section','tab') + $params);
+    }
+
+    public static function legacyUrls(): array {
+        $urls = [];
+        foreach (self::SECTIONS as $section=>$menu) {
+            foreach ($menu['tabs'] as $tab=>$page) {
+                $urls['#tab-' . $page['panel']] = self::url($section, $tab);
+            }
+        }
+        $urls['#tab-controls'] = $urls['#tab-settings'];
+        $urls['#tab-library'] = $urls['#tab-episodes'];
+        return $urls;
+    }
+}

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
@@ -53,7 +54,7 @@ test('MLP-471: срок и пропуски сохраняются, календ
     try{
         s=fixture('setup');
         await login(page.request,s.users.admin);
-        await open(page,'/dashboard/#tab-events');
+        await open(page,dashboard('events'));
         await page.getByRole('button',{name:/Добавить событие/}).click();
         await page.locator('#event_title').fill(s.marker);
         await page.locator('#event_start_time').fill(start);

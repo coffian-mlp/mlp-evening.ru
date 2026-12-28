@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const {BASE,login}=require('./mlp-360-helpers');
@@ -9,7 +10,7 @@ test.beforeEach(async({page})=>{
     fixture('mlp-425-reasoning','setup');fixture('mlp-427-no-repeat','setup');
     await page.route('https://**',r=>r.abort());
     await login(page.request,JSON.parse(fs.readFileSync(users,'utf8')).users.admin);
-    await page.goto(BASE+'/dashboard/#tab-episodes',{waitUntil:'domcontentloaded'});
+    await page.goto(BASE+dashboard('playlist'),{waitUntil:'domcontentloaded'});
     if(await page.locator('#privacy-panel').isVisible())await page.locator('[data-privacy-necessary]').click();
     page.on('dialog',d=>d.accept());
 });
@@ -18,7 +19,7 @@ test.afterEach(()=>{
     if(fs.existsSync(users))fixture('mlp-425-reasoning','cleanup');
 });
 test('MLP-427 saved list stays intact until regeneration, and rerolls exclude last watched pair',async({page},info)=>{
-    const list=page.locator('#tab-episodes .playlist-list');
+    const list=page.locator('#tab-playlist .playlist-list');
     await expect(list).toContainText('Recent pair one');await expect(list).toContainText('Recent pair two');
     for(let retry=0;retry<2;retry++) {
         await Promise.all([page.waitForEvent('domcontentloaded'),page.getByRole('button',{name:'Пересоздать плейлист'}).click()]);

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-307 — настройки команд стрима в дашборде (вкладка «Бот», форма ИИ).
 // Заменяет mlp-304 («дух машины»): поля machine_spirit_* упразднены, вместо них
 // stream_command_*. Read-only: «Сохранить» не нажимается, боевые настройки не мутируются.
@@ -17,13 +18,12 @@ test('админ: секция «Команды стрима» в настрой
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   expect(BASE, 'MLP_BASE_URL must be set').toBeTruthy();
 
-  await page.goto(BASE + '/dashboard/', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('bot'), { waitUntil: 'domcontentloaded' });
   await page.fill('#ajax-login-form input[name="username"]', LOGIN);
   await page.fill('#ajax-login-form input[name="password"]', PASS);
   await page.click('#ajax-login-form button[type="submit"]');
   await page.waitForURL(/\/dashboard\//, { timeout: 15000, waitUntil: 'domcontentloaded' });
 
-  await page.click('.nav-tile[data-target="#tab-bot"]');
   await expect(page.locator('#tab-bot')).toBeVisible();
 
   await expect(page.locator('#tab-bot h4', { hasText: 'Команды стрима' })).toBeVisible();

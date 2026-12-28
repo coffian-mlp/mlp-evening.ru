@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -29,8 +30,7 @@ test('MLP-456: архив помечен, изолирован от обычно
       for (const name of ['get_memory', 'delete_memory']) expect((await (await ordinary.post(base + '/api.php', { form: { action: name, id: String(state.archive_id), include_archived: '1', csrf_token: csrf } })).json()).success).toBe(false);
     } finally { await ordinary.dispose(); }
     expect((await (await page.request.post(base + '/api.php', { form: { action: 'login', username: state.admin_login, password: state.password } })).json()).success).toBe(true);
-    await page.goto(base + '/dashboard/', { waitUntil: 'domcontentloaded' });
-    await page.locator('.nav-tile[data-target="#tab-bot"]').click();
+    await page.goto(base + dashboard('bot-commands'), { waitUntil: 'domcontentloaded' });
     const row = page.locator(`tr[data-mem-id="${state.archive_id}"]`);
     await expect(row).toBeVisible();
     await expect(row.locator('.mem-archive-label')).toHaveText('архив');

@@ -8,7 +8,7 @@ $url = static function (string $audience, $entry = ''): string {
     if ($entry !== '') {
         $params['wn_entry'] = $entry;
     }
-    return '/dashboard/?' . http_build_query($params) . '#tab-whats-new';
+    return \Core\DashboardPages::url('site', 'news', $params);
 };
 $audience = $arResult['audience'];
 $viewer = $audience === 'viewer';

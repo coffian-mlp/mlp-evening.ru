@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-260 — полировка перед тегом v4.9.0: раскладка шапки (лого слева),
 // живой кастомный селект пака после AJAX, «Расписание» ушло из меню чата,
 // новые опции Лиры в форме ИИ.
@@ -64,7 +65,7 @@ test('меню чата: пункта «Расписание» больше не
 test('админ: кастомный селект пака работает после AJAX-заполнения (MLP-260)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await login(page);
-  await page.goto(BASE + '/dashboard/#tab-stickers', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('stickers'), { waitUntil: 'domcontentloaded' });
 
   // Ждём данные (loadPacks перестраивает кастомный UI)
   await expect(page.locator('#stickers-table tbody img').first()).toBeAttached({ timeout: 15000 });
@@ -88,7 +89,7 @@ test('админ: кастомный селект пака работает по
 test('админ: опции Лиры — тишина после приветствия и длина контекста (MLP-260)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await login(page);
-  await page.goto(BASE + '/dashboard/#tab-bot', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('bot'), { waitUntil: 'domcontentloaded' });
 
   await expect(page.locator('input[name="ai_greeting_cooldown"]')).toBeVisible();
   const ctx = page.locator('input[name="ai_context_messages"]');

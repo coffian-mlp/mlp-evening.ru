@@ -43,3 +43,5 @@
     </table>
     </div>
 </div>
+
+<?php include dirname(__DIR__, 3) . '/AdminUsers/templates/default/user-modal.php'; ?>

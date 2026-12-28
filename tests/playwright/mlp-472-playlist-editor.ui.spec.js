@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path');
@@ -24,7 +25,7 @@ test('MLP-472: админ заменяет, добавляет, перестав
     await page.route('**/*',route);
     try{
         s=fixture('setup');await login(page.request,s.users.admin);
-        await page.goto(base+'/dashboard/#tab-episodes',{waitUntil:'domcontentloaded'});await privacy(page);
+        await page.goto(base+dashboard('playlist'),{waitUntil:'domcontentloaded'});await privacy(page);
         const root=page.locator('#playlist-editor'),items=root.locator('[data-editor-list]>li');
         await expect(items).toHaveCount(2);await expect(root.locator('[data-editor-announcement]')).toBeVisible();
         const csrf=await page.locator('meta[name="csrf-token"]').getAttribute('content');
@@ -50,7 +51,7 @@ test('MLP-472: админ заменяет, добавляет, перестав
         try{
             await login(ordinary,s.users.user);const html=await (await ordinary.get(base+'/')).text();const token=html.match(/name="csrf-token" content="([^"]+)"/)[1];
             for(const action of ['edit_upcoming_playlist','search_playlist_stories']){const denied=await api({action,csrf_token:token,query:s.marker,run_id:s.run,snapshot_id:String(s.snapshot),version:state.version,operation:'remove',index:'0'},ordinary);expect(denied.status()).toBe(403);expect((await denied.json()).success).toBe(false);}
-            const dashboard=await ordinary.get(base+'/dashboard/');expect(dashboard.status()).toBe(403);expect(await dashboard.text()).not.toContain('id="playlist-editor"');
+            const deniedPage=await ordinary.get(base+dashboard('playlist'));expect(deniedPage.status()).toBe(403);expect(await deniedPage.text()).not.toContain('id="playlist-editor"');
         }finally{await ordinary.dispose();}
         const guest=await playwright.request.newContext();try{const denied=await api({action:'edit_upcoming_playlist'},guest);expect((await denied.json()).success).toBe(false);}finally{await guest.dispose();}
         await page.setViewportSize({width:360,height:780});await root.scrollIntoViewIfNeeded();await root.locator('[data-editor-add]').click();await root.locator('#playlist-story-query').fill(s.marker+' Alpha');await root.getByRole('button',{name:'Найти',exact:true}).click();await expect(root.locator('[data-editor-results] button')).toBeVisible();

@@ -1,4 +1,5 @@
-// MLP-256 — каркас дашборда (7 вкладок, полная ширина, компактное меню) + /login.
+const {dashboard, panels} = require('./dashboard-pages');
+// MLP-256 — каркас дашборда (8 разделов, полная ширина, компактное меню) + /login.
 // Браузерные сценарии: гейт неавторизованного, вход админа со страницы /login.php,
 // обход всех вкладок (с ожиданием lazy-данных), legacy-хеши, полная ширина,
 // вход не-админа → главная.
@@ -32,7 +33,7 @@ test('гость: /dashboard/ редиректит на /login.php с redirect (
   await expect(page.locator('#register-form-wrapper')).toHaveCount(0);
 });
 
-test('админ: вход с /login.php → дашборд, «Настройки» активны, 8 вкладок (MLP-256/259)', async ({ page }) => {
+test('админ: вход с /login.php → дашборд, активен календарь, 8 разделов (MLP-256/259)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await page.goto(BASE + '/dashboard/', { waitUntil: 'domcontentloaded' }); // гость → login.php?redirect=/dashboard/
   await page.fill('#ajax-login-form input[name="username"]', LOGIN);
@@ -40,12 +41,12 @@ test('админ: вход с /login.php → дашборд, «Настройк�
   await page.click('#ajax-login-form button[type="submit"]');
 
   await page.waitForURL(/\/dashboard\//, { timeout: 15000, waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.nav-tile')).toHaveCount(11); // MLP-516: +«Что нового»
-  await expect(page.locator('.nav-tile.active .label')).toHaveText('Настройки');
-  await expect(page.locator('#tab-settings')).toBeVisible();
+  await expect(page.locator('nav[aria-label=Разделы] .nav-tile')).toHaveCount(8);
+  await expect(page.locator('.dashboard-tabs .active .label')).toHaveText('Календарь');
+  await expect(page.locator('#tab-events')).toBeVisible();
 });
 
-test('админ: обход 8 вкладок, lazy-данные подгружаются (MLP-256/259)', async ({ page }) => {
+test('админ: обход вкладок, lazy-данные подгружаются (MLP-256/259)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await uiLogin(page);
   await page.goto(BASE + '/dashboard/', { waitUntil: 'domcontentloaded' });
@@ -53,30 +54,28 @@ test('админ: обход 8 вкладок, lazy-данные подгруж�
   // Вкладка «Пользователи»: ждём get_users при клике
   const usersResp = page.waitForResponse((r) =>
     r.url().includes('/api.php') && (r.request().postData() || '').includes('action=get_users'));
-  await page.click('.nav-tile[data-target="#tab-users"]');
+  await page.locator('nav[aria-label=Разделы] a[href="' + dashboard('users') + '"]').click();
   await usersResp;
   await expect(page.locator('#tab-users')).toBeVisible();
 
   // Вкладка «Стикеры»: ждём get_stickers
   const stickersResp = page.waitForResponse((r) =>
     r.url().includes('/api.php') && (r.request().postData() || '').includes('action=get_stickers'));
-  await page.click('.nav-tile[data-target="#tab-stickers"]');
+  await page.locator('nav[aria-label=Разделы] a[href="' + dashboard('stickers') + '"]').click();
   await stickersResp;
   await expect(page.locator('#tab-stickers')).toBeVisible();
 
-  // Остальные вкладки: панель становится видимой, хеш пишется в URL
-  for (const tab of ['#tab-bot', '#tab-episodes', '#tab-events', '#tab-menu', '#tab-database', '#tab-settings']) {
-    await page.click(`.nav-tile[data-target="${tab}"]`);
-    await expect(page.locator(tab)).toBeVisible();
-    expect(page.url()).toContain(tab);
+  for (const panel of panels) {
+    await page.goto(BASE + dashboard(panel));
+    await expect(page.locator('#tab-' + panel)).toBeVisible();
+    await expect(page).toHaveURL(BASE + dashboard(panel));
   }
-
-  // Ничего не потеряно: ключевые блоки на новых местах
-  await page.click('.nav-tile[data-target="#tab-bot"]');
-  await expect(page.locator('#tab-bot #bot-command-form')).toBeAttached();
-  await page.click('.nav-tile[data-target="#tab-episodes"]');
-  await expect(page.locator('#tab-episodes #watch-history-table')).toBeAttached();
-  await expect(page.locator('#tab-episodes .card.danger-zone')).toBeAttached();
+  await page.goto(BASE + dashboard('bot-commands'));
+  await expect(page.locator('#tab-bot-commands #bot-command-form')).toBeAttached();
+  await page.goto(BASE + dashboard('history'));
+  await expect(page.locator('#tab-history #watch-history-table')).toBeAttached();
+  await page.goto(BASE + dashboard('tools'));
+  await expect(page.locator('#tab-tools .card.danger-zone')).toBeAttached();
 });
 
 test('legacy-хеши открывают новые вкладки (MLP-256)', async ({ page }) => {
@@ -85,9 +84,9 @@ test('legacy-хеши открывают новые вкладки (MLP-256)', a
 
   const cases = [
     ['#tab-controls', '#tab-settings'],
-    ['#tab-bot-commands', '#tab-bot'],
-    ['#tab-history', '#tab-episodes'],
-    ['#tab-moderation', '#tab-users'],
+    ['#tab-bot-commands', '#tab-bot-commands'],
+    ['#tab-history', '#tab-history'],
+    ['#tab-moderation', '#tab-moderation'],
   ];
   for (const [legacy, target] of cases) {
     await page.goto(BASE + '/dashboard/' + legacy, { waitUntil: 'domcontentloaded' });
@@ -109,8 +108,8 @@ test('полная ширина: контейнер ≥ 90% окна на 1600px
     document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'страница не должна скроллиться горизонтально').toBeLessThanOrEqual(0);
 
-  // Меню в одну строку: все 7 табов на одной высоте
-  const tops = await page.$$eval('.nav-tile', (els) => els.map((e) => e.getBoundingClientRect().top));
+  // Меню в одну строку: все 8 разделов на одной высоте
+  const tops = await page.$$eval('nav[aria-label=Разделы] .nav-tile', (els) => els.map((e) => e.getBoundingClientRect().top));
   expect(new Set(tops.map((t) => Math.round(t))).size, 'все табы в одной строке').toBe(1);
 });
 

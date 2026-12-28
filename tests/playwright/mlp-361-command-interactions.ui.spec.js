@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -121,9 +122,8 @@ test('MLP-361 administrator corrects and restores an old completion', async ({pa
   cli('correction',key);
   const f = JSON.parse(fs.readFileSync(path.join(repo,'docs/private/mlp361-interactions-local.json'),'utf8')).cases[key];
   await login(page,f);
-  const url = BASE+`/dashboard/?snapshot_id=${f.snapshotId}&completion_key=${encodeURIComponent('manual:'+f.snapshotId)}`;
+  const url = BASE+dashboard('playlist', {snapshot_id:f.snapshotId, completion_key:'manual:'+f.snapshotId});
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.locator('.nav-tile[data-target="#tab-episodes"]').click();
   const form = page.locator('form[data-playlist-correction]');
   await expect(form).toBeVisible();
   expect(JSON.parse(cli('inspect',key))).toEqual([1,1]);

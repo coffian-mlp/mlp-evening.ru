@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'../..'),base=process.env.MLP_BASE_URL,stateFile=path.join(root,'docs/private/mlp420-local.json');
@@ -29,8 +30,8 @@ test('archive shows frozen program and corrected viewing, escapes titles and ada
 });
 test('usage is admin-only, preserves unknown costs and applies edited rates only to later requests',async({page},info)=>{
  await login(page,'reader');await page.goto(base+'/');await necessary(page);expect((await post(page,'get_llm_usage')).success).toBe(false);expect((await post(page,'save_llm_usage_rates',{rates:'[]'})).success).toBe(false);
- await page.context().clearCookies();await login(page,'admin');await page.goto(base+'/dashboard/index.php');await necessary(page);
- await page.evaluate(()=>{location.hash='tab-bot';});const root=page.locator('#llm-usage');await expect(root).toBeVisible();await expect(root.locator('#usage-status')).toContainText('За последние');
+ await page.context().clearCookies();await login(page,'admin');await page.goto(base+dashboard('bot-commands'));await necessary(page);
+ const root=page.locator('#llm-usage');await expect(root).toBeVisible();await expect(root.locator('#usage-status')).toContainText('За последние');
  const s=state();const row=root.locator('#usage-rows tr').filter({hasText:s.model});await expect(row).toContainText('Нет тарифа или данных');
  await root.locator('summary').click();const rateRow=root.locator('#usage-rates tr').filter({has:page.locator('input[data-field=model]')});
  const index=await root.locator('#usage-rates input[data-field=model]').evaluateAll((nodes,model)=>nodes.findIndex(node=>node.value===model),s.model);expect(index).toBeGreaterThanOrEqual(0);

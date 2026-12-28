@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 
 test.use({ serviceWorkers: 'block' });
@@ -23,7 +24,7 @@ test('MLP-462 AI settings show the approved image style placeholder without cons
     form: { action: 'login', username: process.env.MLP_TEST_LOGIN || 'admin', password: process.env.MLP_TEST_PASSWORD || 'password' },
   });
   expect((await login.json()).success, 'synthetic administrator login').toBe(true);
-  const response = await page.goto(base + '/dashboard/#tab-bot', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(base + dashboard('bot'), { waitUntil: 'domcontentloaded' });
   expect(response.status()).toBe(200);
   const field = page.locator('textarea[name="ai_image_style_prompt"]');
   await field.scrollIntoViewIfNeeded();

@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const {BASE,login,post}=require('./mlp-360-helpers');
@@ -11,7 +12,7 @@ test.beforeEach(async({page})=>{
 test.afterEach(()=>{if(fs.existsSync(state))fixture('cleanup');});
 test('MLP-453 additional instructions save independently, render safely and can be cleared',async({page},info)=>{
  const data=JSON.parse(fs.readFileSync(state,'utf8'));await login(page.request,data.users.admin);
- await page.goto(BASE+'/dashboard/#tab-bot',{waitUntil:'domcontentloaded'});
+ await page.goto(BASE+dashboard('bot'),{waitUntil:'domcontentloaded'});
  if(await page.locator('#privacy-panel').isVisible())await page.locator('[data-privacy-necessary]').click();
  const extra=page.getByLabel('Дополнительные инструкции Лире',{exact:true});
  const base=page.locator('[name="ai_system_prompt"]');

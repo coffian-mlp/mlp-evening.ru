@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const fs = require('fs');
@@ -25,7 +26,7 @@ test.beforeEach(async ({page}) => {
     fs.mkdirSync(output, {recursive:true});
     await page.route(/^https?:/, route => new URL(route.request().url()).origin === new URL(BASE).origin ? route.continue() : route.abort());
     await login(page.request, users().admin);
-    await page.goto(BASE + '/dashboard/#tab-announcements', {waitUntil:'domcontentloaded'});
+    await page.goto(BASE + dashboard('announcements'), {waitUntil:'domcontentloaded'});
     if (await page.locator('#privacy-panel').isVisible()) await page.locator('[data-privacy-necessary]').click();
     await expect(page.locator('#announcement-posts')).toBeVisible();
     page.on('dialog', dialog => dialog.accept());

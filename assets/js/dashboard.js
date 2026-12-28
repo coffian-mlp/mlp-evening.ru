@@ -4,61 +4,11 @@ $(document).ready(function() {
         sessionStorage.removeItem('announcementSettingsSaved');
         window.showFlashMessage('Настройки анонсов сохранены. Расписание обновлено.','success');
     }
-    // --- Логика переключения вкладок ---
-    $(".nav-tile").click(function() {
-        $(".nav-tile").removeClass("active");
-        $(".tab-content").removeClass("active");
-        $(this).addClass("active");
-        
-        var target = $(this).data("target");
-        $(target).addClass("active");
-
-        if(history.pushState) {
-            history.pushState(null, null, target);
-        } else {
-            window.location.hash = target;
-        } 
-
-        // MLP-256: пользователи и модерация живут на одной вкладке
-        if (target === '#tab-users') {
-            loadUsers();
-            loadPunishedUsers();
-            loadAuditLogs();
-        }
-        if (target === '#tab-stickers') {
-            loadStickers(1); // MLP-258: вкладка всегда открывается с первой страницы
-        }
-        if (target === '#tab-menu') {
-            loadMenuItems(); // MLP-259
-        }
-    });
-
-    // --- Открытие вкладки по хешу (при загрузке и при смене хеша) ---
-    // MLP-256: мапа старых хешей (закладки до перегруппировки 10 → 7 вкладок)
-    var legacyTabs = {
-        '#tab-playlist': '#tab-episodes',
-        '#tab-library': '#tab-episodes',
-        '#tab-history': '#tab-episodes',
-        '#tab-moderation': '#tab-users',
-        '#tab-controls': '#tab-settings',
-        '#tab-bot-commands': '#tab-bot'
-    };
-    function activateTabFromHash() {
-        if (!window.location.hash) return;
-        var hash = legacyTabs[window.location.hash] || window.location.hash;
-        var $targetTile = $('.nav-tile[data-target="' + hash + '"]');
-        if ($targetTile.length && !$targetTile.hasClass('active')) {
-            $targetTile.click();
-        }
-    }
-    if (window.location.hash) {
-        setTimeout(function() {
-            window.scrollTo(0, 0);
-        }, 1);
-        activateTabFromHash();
-    }
-    // MLP-256: смена хеша в открытой странице тоже переключает вкладку
-    window.addEventListener('hashchange', activateTabFromHash);
+    if ($('#users-table').length) loadUsers();
+    if ($('#punished-users-table').length) loadPunishedUsers();
+    if ($('#audit-logs-table').length) loadAuditLogs();
+    if ($('#stickers-table').length) loadStickers(1);
+    if ($('#menu-items-table').length) loadMenuItems();
 
     // --- Логика поиска по таблице серий ---
     $("#searchInput").on("keyup", function() {
@@ -308,7 +258,8 @@ $(document).ready(function() {
     // .db-filter-form — обычная GET-навигация (перехват ломал фильтр ошибкой JSON),
     // #db-export-form — скачивание CSV (не JSON).
     // При старом main.js форму выхода по-прежнему отправляет админка.
-    $("form").not('form[data-logout-bound], #profile-form, #add-sticker-form, #create-pack-form, #zip-import-form, #edit-pack-form, .bot-command-delete-form, #db-edit-form, #db-export-form, .db-filter-form, .announcement-action-form, .whats-new-form').on("submit", function(e) {
+    // Формы dialog, GET и формы с собственным onsubmit обрабатываются отдельно.
+    $(".tab-content form[action='/api.php'][method='post'], form[data-logout]:not([data-logout-bound])").not('#add-sticker-form, #create-pack-form, #zip-import-form, #edit-pack-form, .bot-command-delete-form, #db-edit-form, #db-export-form, .db-filter-form, .announcement-action-form, .whats-new-form').on("submit", function(e) {
         e.preventDefault(); 
         
         var $form = $(this);
@@ -368,6 +319,8 @@ $(document).ready(function() {
                     if (action === 'save_user') {
                         closeUserModal();
                         loadUsers();
+                        loadPunishedUsers();
+                        loadAuditLogs();
                     }
                     if (action === 'save_menu_item') { // MLP-259
                         closeModal('#menu-item-modal');
@@ -546,6 +499,7 @@ $(document).ready(function() {
 
 function loadUsers() {
     var $tbody = $('#users-table tbody');
+    if (!$tbody.length) return;
     $tbody.html('<tr><td colspan="7" style="text-align:center;">Загрузка...</td></tr>');
     
     $.ajax({
@@ -610,6 +564,7 @@ function loadUsers() {
 
 function loadPunishedUsers() {
     var $tbody = $('#punished-users-table tbody');
+    if (!$tbody.length) return;
     $tbody.html('<tr><td colspan="5" style="text-align:center;">Загрузка...</td></tr>');
     
     $.ajax({
@@ -661,6 +616,7 @@ function loadPunishedUsers() {
 
 function loadAuditLogs() {
     var $tbody = $('#audit-logs-table tbody');
+    if (!$tbody.length) return;
     $tbody.html('<tr><td colspan="6" style="text-align:center;">Загрузка...</td></tr>');
     
     $.ajax({
@@ -897,6 +853,7 @@ var STICKERS_PER_PAGE = 50;
 function loadStickers(page, skipPacks) {
     if (page) stickersPage = page;
     var $tbody = $('#stickers-table tbody');
+    if (!$tbody.length) return;
     $tbody.html('<tr><td colspan="4" style="text-align:center;">Загрузка...</td></tr>');
 
     // Also refresh packs list to stay sync (кроме кликов по пак-фильтру)
@@ -1092,6 +1049,7 @@ var menuItemsFlatCache = [];
 
 function loadMenuItems() {
     var $tbody = $('#menu-items-table tbody');
+    if (!$tbody.length) return;
     $tbody.html('<tr><td colspan="7" style="text-align:center;">Загрузка...</td></tr>');
 
     $.post('/api.php', { action: 'get_menu_items' }, function(res) {

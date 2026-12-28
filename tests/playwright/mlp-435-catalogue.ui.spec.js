@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process'),fs=require('fs'),path=require('path');
 const {BASE,login}=require('./mlp-360-helpers');
@@ -59,7 +60,7 @@ test('MLP-435 new films accept wishes and dashboard shows the approved slot coun
     await expect(film.locator('td').nth(3)).toHaveText('1');
     await film.getByRole('button',{name:'Отменить желание',exact:true}).click();
     await expect(film.getByRole('button',{name:'Хочу посмотреть',exact:true})).toBeVisible();
-    await page.context().clearCookies();await login(page.request,users.admin);await open(page,'/dashboard/#tab-episodes');
+    await page.context().clearCookies();await login(page.request,users.admin);await open(page,dashboard('episodes'));
     await page.locator('[data-catalogue-search]').fill('Equestria Girls');
     await expect(page.locator('.episode-catalogue tbody tr')).toHaveCount(10);
     for(const [imdb,length] of [['tt3529198','3'],['tt6800902','3'],['tt7869818','2'],['tt11443714','2']])await expect(row(page,state.ids[imdb]).locator('td').last()).toHaveText(length);

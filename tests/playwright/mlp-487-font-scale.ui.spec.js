@@ -1,3 +1,4 @@
+const {dashboard, panels} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
@@ -48,7 +49,7 @@ for (const width of [1440, 800, 360]) test(`MLP-487 typography baseline and 150%
         measurements[scale] = {};
         for (const [url, selectors] of Object.entries(fontSelectors)) {
             if (url === 'system') await page.locator('.profile-tab-btn').nth(1).click();
-            else await visit(page, url);
+            else await visit(page, url === '/dashboard/' ? dashboard('settings') : url);
             if (url === '/') await expect(page.locator('.chat-message')).toHaveCount(5);
             if (url === '/schedule.php') {
                 await expect(page.locator('.schedule-event-card').first()).toBeVisible();
@@ -99,11 +100,11 @@ for (const width of [700, 760, 800]) for (const scale of [100, 150]) test(`MLP-4
     await page.setViewportSize({width, height: 900});
     const {errors} = await prepare(page, true, scale);
     await visit(page, '/dashboard/');
-    const tabs = page.locator('.nav-tile[data-target]');
     const evidence = [];
-    for (let i = 0; i < await tabs.count(); i++) {
-        const tab = tabs.nth(i), target = await tab.getAttribute('data-target');
-        await tab.click();
+    for (const panel of panels) {
+        const target = '#tab-' + panel;
+        await visit(page, dashboard(panel));
+        await expect(page.locator(target)).toBeVisible();
         if (target === '#tab-stickers') await expect(page.locator('#stickers-table tbody tr')).toHaveCount(16);
         await page.waitForTimeout(200);
         await noOverflow(page, width);
@@ -119,13 +120,12 @@ for (const width of [700, 760, 800]) for (const scale of [100, 150]) test(`MLP-4
             }
             evidence.push({target, ...metrics});
         }
-        if (['#tab-bot', '#tab-stickers'].includes(target)) {
+        if (['#tab-bot-commands', '#tab-stickers'].includes(target)) {
             const columns = await page.locator(target + ' > .dashboard-columns').evaluate(e => [...e.children].map(c => c.getBoundingClientRect().toJSON()));
             expect(columns[1].y).toBeGreaterThanOrEqual(columns[0].bottom);
         }
     }
-    await visit(page, '/dashboard/?db_action=view&table=users#tab-database');
-    await page.locator('.nav-tile[data-target="#tab-database"]').click();
+    await visit(page, dashboard('database', {db_action:'view',table:'users'}));
     await noOverflow(page, width);
     const data = page.getByRole('region', {name: 'Данные таблицы', exact: true});
     await scrollRightWithKeyboard(page, data);
@@ -225,7 +225,7 @@ test('MLP-487 numbered before and after screenshots', async ({browser, browserNa
             let url = '/';
             if (c.kind.startsWith('profile')) url = '/profile.php';
             if (c.kind === 'schedule') url = '/schedule.php';
-            if (c.kind.startsWith('dashboard')) url = '/dashboard/';
+            if (c.kind.startsWith('dashboard')) url = dashboard('settings');
             await visit(page, url);
             if (url === '/') {
                 await expect(page.locator('.chat-message')).toHaveCount(5);
@@ -235,10 +235,10 @@ test('MLP-487 numbered before and after screenshots', async ({browser, browserNa
             if (c.kind === 'home-emoji') await page.locator('#sticker-btn').click();
             if (c.kind.startsWith('dashboard-') && !/settings|header/.test(c.kind)) {
                 const target = c.kind.split('-')[1];
-                await page.locator(`.nav-tile[data-target="#tab-${target}"]`).click();
+                await visit(page, dashboard(target === 'bot' ? 'bot-commands' : target));
                 if (target === 'stickers') await expect(page.locator('#stickers-table tbody tr')).toHaveCount(16);
                 if (c.kind.endsWith('-detail')) {
-                    const anchor = target === 'bot' ? '#tab-bot > .dashboard-columns > :nth-child(2)' : target === 'users' ? '#users-table' : '#menu-items-table';
+                    const anchor = target === 'bot' ? '#tab-bot-commands > .dashboard-columns > :nth-child(2)' : target === 'users' ? '#users-table' : '#menu-items-table';
                     await page.locator(anchor).evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 40));
                 }
             }

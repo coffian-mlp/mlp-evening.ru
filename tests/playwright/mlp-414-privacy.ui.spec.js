@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('child_process');const fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'../..'),base=process.env.MLP_BASE_URL;
@@ -89,12 +90,12 @@ test('existing account gets an explicit consent dialog and keeps chat, schedule 
         expect((await post(page,{action:'get_messages'})).success).toBe(true);
         await page.goto(base+'/schedule.php',{waitUntil:'load'});await expect(page).toHaveURL(base+'/schedule.php');
         expect((await post(page,{action:'get_public_events'})).success).toBe(true);
-        await page.goto(base+'/dashboard/#tab-settings',{waitUntil:'load'});
+        await page.goto(base+dashboard('settings'),{waitUntil:'load'});
         expect((await post(page,{action:'get_users'})).success).toBe(true);
         await page.evaluate(()=>window.jQuery.post('/api.php',{action:'update_settings',csrf_token:window.csrfToken,privacy_operator:'Must not save'},()=>{},'json'));
         await expect(consent).toBeVisible();await page.screenshot({path:path.join(shots,info.project.name+'-account-consent.png')});
         await page.locator('#account-consent-dialog-check').check();await consent.locator('[data-account-consent=accept]').click();
-        await expect(consent).toBeHidden();await expect(page).toHaveURL(base+'/dashboard/#tab-settings');
+        await expect(consent).toBeHidden();await expect(page).toHaveURL(base+dashboard('settings'));
         await expect(page.locator('#privacy-settings [name=privacy_operator]')).toHaveValue('Овчаров Константин Александрович');
     }finally{if(fs.existsSync(state))fixture('cleanup');}
 });
@@ -177,10 +178,10 @@ test('expired account erasure invalidates the existing browser session and passw
 test('admin sees statistics and editable operator details; contact validation precedes writes',async({page},info)=>{
     try{
         fixture('setup');const user=JSON.parse(fs.readFileSync(state,'utf8'));await login(page,user,'admin');
-        await page.goto(base+'/dashboard/#tab-statistics',{waitUntil:'load'});
+        await page.goto(base+dashboard('statistics'),{waitUntil:'load'});
         await expect(page.locator('.ux-statistics')).toBeVisible();await expect(page.locator('.ux-counters')).toContainText('посещений');
         await page.screenshot({path:path.join(shots,info.project.name+'-statistics.png')});
-        await page.locator('[data-target="#tab-settings"]').click();
+        await page.goto(base+dashboard('settings'));
         const form=page.locator('#privacy-settings');await expect(form.locator('[name=privacy_operator]')).toHaveValue('Овчаров Константин Александрович');
         expect((await post(page,{action:'update_settings',privacy_operator:'Must not save',privacy_contact_email:'broken'})).success).toBe(false);
         await page.reload({waitUntil:'load'});await expect(form.locator('[name=privacy_operator]')).toHaveValue('Овчаров Константин Александрович');

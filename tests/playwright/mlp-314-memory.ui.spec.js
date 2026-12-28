@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-314 — карточка «Память Лиры» и секция настроек «Память» во вкладке «Бот».
 // XSS-кейс: текст записи с html-инъекцией отображается как текст (innerText-рендер).
 // Env: MLP_BASE_URL, MLP_LOGIN, MLP_PASS; MLP_ADMIN=1 — обязателен.
@@ -11,14 +12,13 @@ const IS_ADMIN = process.env.MLP_ADMIN === '1';
 
 test.use({ ignoreHTTPSErrors: true, viewport: { width: 1500, height: 1000 } });
 
-async function loginAndOpenBotTab(page) {
+async function loginAndOpenBotTab(page, panel = 'bot-commands') {
   await page.goto(BASE + '/login.php', { waitUntil: 'domcontentloaded' });
   await page.fill('#ajax-login-form input[name="username"]', LOGIN);
   await page.fill('#ajax-login-form input[name="password"]', PASS);
   await page.click('#ajax-login-form button[type="submit"]');
   await page.waitForURL((url) => !url.pathname.includes('login.php'), { timeout: 15000, waitUntil: 'domcontentloaded' });
-  await page.goto(BASE + '/dashboard/', { waitUntil: 'domcontentloaded' });
-  await page.click('.nav-tile[data-target="#tab-bot"]');
+  await page.goto(BASE + dashboard(panel), { waitUntil: 'domcontentloaded' });
 }
 
 test('память: карточка — список, фильтр, правка→manual, удаление, XSS-текст (MLP-314)', async ({ page }) => {
@@ -83,7 +83,7 @@ test('память: карточка — список, фильтр, правк�
 
 test('память: секция настроек сохраняется (MLP-314)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
-  await loginAndOpenBotTab(page);
+  await loginAndOpenBotTab(page, 'bot');
 
   const section = page.locator('h4', { hasText: 'Память' });
   await expect(section).toBeVisible();
@@ -93,5 +93,5 @@ test('память: секция настроек сохраняется (MLP-31
   const form = page.locator('form', { has: enabled });
   await form.locator('button[type="submit"]').click();
   await page.waitForLoadState('domcontentloaded');
-  expect(page.url()).toContain('dashboard');
+  await expect(page).toHaveURL(BASE + dashboard('bot'));
 });

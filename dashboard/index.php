@@ -1,4 +1,5 @@
 <?php
+use Core\DashboardPages as Pages;
 use Domain\Auth;
 
 require_once __DIR__ . '/../init.php';
@@ -16,110 +17,53 @@ $bodyClass = 'dashboard-layout';
 $showChatBro = false; 
 $showPageHeader = true; // Включаем общий хедер
 
+[$section, $tab] = Pages::resolve($_GET);
+$tabs = Pages::SECTIONS[$section]['tabs'];
+$current = $tabs[$tab];
 require_once __DIR__ . '/../src/templates/header.php';
 ?>
 
 <div class="container">
-
-    <!-- Навигация (компактный таб-бар, MLP-256: 7 вкладок, «Настройки» первой) -->
-    <div class="nav-grid">
-        <div class="nav-tile active" data-target="#tab-settings">
-            <div class="icon">⚙️</div>
-            <div class="label">Настройки</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-bot">
-            <div class="icon">🤖</div>
-            <div class="label">Бот</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-announcements">
-            <div class="icon">📣</div>
-            <div class="label">Анонсы</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-whats-new">
-            <div class="icon">📰</div>
-            <div class="label">Что нового</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-episodes">
-            <div class="icon">🎬</div>
-            <div class="label">Эпизоды</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-users">
-            <div class="icon">👥</div>
-            <div class="label">Пользователи</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-events">
-            <div class="icon">📅</div>
-            <div class="label">Календарь</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-stickers">
-            <div class="icon">😊</div>
-            <div class="label">Стикеры</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-menu">
-            <div class="icon">🧭</div>
-            <div class="label">Меню</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-database">
-            <div class="icon">💾</div>
-            <div class="label">База Данных</div>
-        </div>
-        <div class="nav-tile" data-target="#tab-statistics"><div class="icon">📊</div><div class="label">Статистика</div></div>
+    <nav class="nav-grid" aria-label="Разделы">
+        <?php foreach (Pages::SECTIONS as $key=>$menu): ?>
+            <a class="nav-tile<?= $key === $section ? ' active' : '' ?>"
+               href="<?= htmlspecialchars(Pages::url($key, array_key_first($menu['tabs']))) ?>"
+               <?= $key === $section ? 'aria-current="true"' : '' ?>>
+                <span class="icon" aria-hidden="true"><?= $menu['icon'] ?></span>
+                <span class="label"><?= htmlspecialchars($menu['label']) ?></span>
+            </a>
+        <?php endforeach ?>
+    </nav>
+    <nav class="nav-grid dashboard-tabs" aria-label="Вкладки">
+        <?php foreach ($tabs as $key=>$page): ?>
+            <a class="nav-tile<?= $key === $tab ? ' active' : '' ?>"
+               href="<?= htmlspecialchars(Pages::url($section, $key)) ?>"
+               <?= $key === $tab ? 'aria-current="page"' : '' ?>>
+                <span class="label"><?= htmlspecialchars($page['label']) ?></span>
+            </a>
+        <?php endforeach ?>
+    </nav>
+    <div id="tab-<?= $current['panel'] ?>" class="tab-content active" data-url="<?= htmlspecialchars(Pages::url($section, $tab)) ?>">
+        <?php foreach ($current['components'] as $args) $app->includeComponent(...$args); ?>
     </div>
-
-    <!-- Вкладка 1: Настройки (системные, чат, соцавторизация, SMTP, плеер) -->
-    <div id="tab-settings" class="tab-content active">
-        <?php $app->includeComponent('AdminSettings', 'general'); ?>
-    </div>
-
-    <!-- Вкладка 2: Бот (ИИ-настройки + команды) -->
-    <div id="tab-bot" class="tab-content">
-        <?php $app->includeComponent('AdminSettings', 'ai'); ?>
-        <?php $app->includeComponent('AdminBotCommands'); ?>
-    </div>
-
-    <div id="tab-announcements" class="tab-content">
-        <?php $app->includeComponent('AdminAnnouncements'); ?>
-    </div>
-
-    <div id="tab-whats-new" class="tab-content">
-        <?php $app->includeComponent('AdminWhatsNew'); ?>
-    </div>
-
-    <!-- Вкладка 3: Эпизоды (плейлист + библиотека + история + инструменты) -->
-    <div id="tab-episodes" class="tab-content">
-        <?php $app->includeComponent('AdminPlaylist'); ?>
-        <?php $app->includeComponent('AdminSettings', 'episode-tools'); ?>
-        <?php $app->includeComponent('AdminLibrary'); ?>
-        <?php $app->includeComponent('AdminHistory'); ?>
-    </div>
-
-    <!-- Вкладка 4: Пользователи (список + модерация) -->
-    <div id="tab-users" class="tab-content">
-        <?php $app->includeComponent('AdminUsers'); ?>
-        <?php $app->includeComponent('AdminModeration'); ?>
-    </div>
-
-    <!-- Вкладка 5: Календарь -->
-    <div id="tab-events" class="tab-content">
-        <?php $app->includeComponent('AdminEvents'); ?>
-    </div>
-
-    <!-- Вкладка 6: Стикеры -->
-    <div id="tab-stickers" class="tab-content">
-        <?php $app->includeComponent('AdminStickers'); ?>
-    </div>
-
-    <!-- Вкладка 7: Меню сайта (MLP-259) -->
-    <div id="tab-menu" class="tab-content">
-        <?php $app->includeComponent('AdminMenu'); ?>
-    </div>
-
-    <!-- Вкладка 8: База Данных (id сохранён — серверные deep-links DbAdmin) -->
-    <div id="tab-database" class="tab-content">
-        <?php $app->includeComponent('DbAdmin'); ?>
-    </div>
-
 </div>
-
-<div id="tab-statistics" class="tab-content container"><?php $app->includeComponent('AdminStatistics'); ?></div>
+<script>
+(() => {
+    const legacy = <?= json_encode(Pages::legacyUrls(), JSON_HEX_TAG) ?>;
+    function redirect() {
+        let target = legacy[location.hash];
+        if (!target) return;
+        const params = new URLSearchParams(location.search);
+        // Старые ссылки на снимки использовали общий хеш раздела эпизодов.
+        if (location.hash === '#tab-episodes' && (params.has('snapshot_id') || params.has('completion_key'))) {
+            target = legacy['#tab-playlist'];
+        }
+        params.delete('section');
+        params.delete('tab');
+        location.replace(target + (params.size ? '&' + params : ''));
+    }
+    window.addEventListener('hashchange', redirect);
+    redirect();
+})();
+</script>
 <?php require_once __DIR__ . '/../src/templates/footer.php'; ?>

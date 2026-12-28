@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('node:child_process');const fs=require('node:fs');const path=require('node:path');const {randomUUID}=require('node:crypto');
 const {BASE,login}=require('./mlp-360-helpers');
@@ -59,7 +60,7 @@ test('MLP-436 boundary timer reveals weekly repeat without reload or automatic v
     expect(state().rows.find(r=>r.id===id).own_votes).toBe(2);
 });
 test('MLP-436 dashboard uses the same repeat control and vote counts',async({page})=>{
-    const auth=JSON.parse(fs.readFileSync(privateFile('mlp425'),'utf8'));const ids=fixture().ids;await page.context().clearCookies();await login(page.request,auth.users.admin);await open(page,'/dashboard/#tab-episodes');
+    const auth=JSON.parse(fs.readFileSync(privateFile('mlp425'),'utf8'));const ids=fixture().ids;await page.context().clearCookies();await login(page.request,auth.users.admin);await open(page,dashboard('episodes'));
     await expect(row(page,ids.old).locator('td').nth(3)).toHaveText('2');
     await expect(btn(page,ids.old,'wish')).toHaveText('Хочу посмотреть');await btn(page,ids.old,'wish').click();await settled(page);await expect(row(page,ids.old).locator('td').nth(3)).toHaveText('3');
 });

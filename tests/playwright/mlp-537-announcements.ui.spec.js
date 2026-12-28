@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect} = require('@playwright/test');
 const {execFileSync} = require('child_process');
 const fs = require('fs');
@@ -28,7 +29,7 @@ test.afterEach(({page}) => {
 });
 async function open(page, state) {
     if (state) fixture(state);
-    await page.goto(BASE+'/dashboard/#tab-announcements',{waitUntil:'domcontentloaded'});
+    await page.goto(BASE+dashboard('announcements'),{waitUntil:'domcontentloaded'});
     if (await page.locator('#privacy-panel').isVisible()) await page.locator('[data-privacy-necessary]').click();
     await page.getByRole('button',{name:'Новый анонс',exact:true}).click();
     const form = page.locator('#announcement-new-editor');

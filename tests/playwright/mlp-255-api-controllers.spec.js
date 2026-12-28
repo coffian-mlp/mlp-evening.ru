@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-255 — админский пласт api.php через тонкий роутер (контроллеры src/Api/).
 // Проверяем: публичность чтения стикеров (гость), гейты ролей на admin/moderator
 // actions, CRUD команд бота через новый транспорт, db_get_row/db_export для
@@ -89,7 +90,7 @@ test('admin: save/delete_bot_command через api.php (MLP-255)', async () => 
   expect(created.success, `save_bot_command failed: ${JSON.stringify(created)}`).toBeTruthy();
 
   // Команда видна в дашборде (список рендерится сервером)
-  const html = await (await ctx.get('/dashboard/index.php')).text();
+  const html = await (await ctx.get(dashboard('bot-commands'))).text();
   expect(html.includes(marker), 'созданная команда должна быть в дашборде').toBeTruthy();
 
   // Достаём id из data-cmd JSON нужной строки и удаляем (cleanup)
@@ -103,7 +104,7 @@ test('admin: save/delete_bot_command через api.php (MLP-255)', async () => 
   })).json();
   expect(del.success, `delete_bot_command failed: ${JSON.stringify(del)}`).toBeTruthy();
 
-  const html2 = await (await ctx.get('/dashboard/index.php')).text();
+  const html2 = await (await ctx.get(dashboard('bot-commands'))).text();
   expect(html2.includes(marker), 'команда должна быть удалена').toBeFalsy();
 
   await ctx.dispose();

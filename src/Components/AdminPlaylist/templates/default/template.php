@@ -82,11 +82,11 @@
     <h3>Корректировка просмотра</h3>
     <p>Выбери сохранённый снимок; отметь истории, которые действительно были показаны.</p>
     <?php foreach ($arResult['recent_snapshots'] as $saved): ?>
-        <a href="?snapshot_id=<?= (int)$saved['id'] ?>#tab-episodes">№<?= (int)$saved['id'] ?> (<?= htmlspecialchars($saved['created_at']) ?>)</a>
+        <a href="<?= htmlspecialchars(\Core\DashboardPages::url('stream', 'playlist', ['snapshot_id'=>(int)$saved['id']])) ?>">№<?= (int)$saved['id'] ?> (<?= htmlspecialchars($saved['created_at']) ?>)</a>
     <?php endforeach; ?>
     <?php $snapshot = $arResult['correction_snapshot']; if ($snapshot && $snapshot['completed_at'] && $arResult['selected_completion']): $completion = $arResult['selected_completion']; $shown = json_decode($completion['shown_json'] ?? '[]', true) ?: []; ?>
     <?php foreach ($arResult['completions'] as $past): ?>
-        <a href="?snapshot_id=<?= (int)$snapshot['id'] ?>&amp;completion_key=<?= urlencode($past['completion_key']) ?>#tab-episodes"><?= htmlspecialchars($past['completed_at']) ?></a>
+        <a href="<?= htmlspecialchars(\Core\DashboardPages::url('stream', 'playlist', ['snapshot_id'=>(int)$snapshot['id'], 'completion_key'=>$past['completion_key']])) ?>"><?= htmlspecialchars($past['completed_at']) ?></a>
     <?php endforeach; ?>
     <form method="post" action="/api.php" data-playlist-correction>
         <input type="hidden" name="completion_key" value="<?= htmlspecialchars($completion['completion_key'] ?? '') ?>">

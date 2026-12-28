@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test, expect, devices} = require('@playwright/test');
 const {prepare, setScale, visit} = require('../helpers/font_scale_browser');
 
@@ -98,7 +99,7 @@ for (const size of viewports) {
                     if (scale !== 100) await setScale(page, scale, csrf);
                     await visit(page, url);
                     if (admin) {
-                        await page.locator('[data-target="#tab-settings"]').click();
+                        await visit(page, dashboard('settings'));
                         await page.locator('#tab-settings input:visible').first().scrollIntoViewIfNeeded();
                     }
                     if (browserName === 'webkit' && scale === 100 && ['iPhone 15', 'iPhone SE (3rd gen)'].includes(name)) {

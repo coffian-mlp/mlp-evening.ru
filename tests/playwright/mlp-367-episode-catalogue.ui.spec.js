@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -102,7 +103,7 @@ test('MLP-367 HTTP CSRF, server actor, current grants and missing target fail ho
 });
 test('MLP-367 admin shared table retains technical columns and scoped sorting',async ({page,browserName})=>{
   await actor(page,browserName+'_admin','admin');const publicData=JSON.parse(await page.locator('.episode-catalogue-data').textContent());expect(publicData.admin).toBe(false);
-  await page.goto(BASE+'/dashboard/#tab-episodes');await expect(page.locator('.episode-catalogue')).toBeVisible();
+  await page.goto(BASE+dashboard('episodes'));await expect(page.locator('.episode-catalogue')).toBeVisible();
   const data=JSON.parse(await page.locator('.episode-catalogue-data').textContent());expect(data.admin).toBe(true);expect(data.catalogue.rows.every(r=>r.admin)).toBe(true);
   await page.locator('[data-catalogue-search]').fill('Catalogue');await page.locator('[data-catalogue-sort-key="views"]').click();
   await expect(row(page,fixture().ids.alpha)).toContainText('Catalogue Alpha');await expect(page.locator('.episode-catalogue th')).toContainText(['Серия','Название','Просмотры','Желания','IMDb','Разброс σ','Моё желание','ID','TWOPART_ID','LENGTH']);

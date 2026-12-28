@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -75,8 +76,7 @@ test('MLP-456 правка, удаление и восстановление с�
 });
 
 test('MLP-456 правка записи памяти в дашборде инвалидирует производные данные', async ({ page }) => {
-  await page.goto(base + '/dashboard/', { waitUntil: 'domcontentloaded' });
-  await page.locator('.nav-tile[data-target="#tab-bot"]').click();
+  await page.goto(base + dashboard('bot-commands'), { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => loadMemory());
   const row = page.locator(`tr[data-mem-id="${fixture.memory_id}"]`);
   await expect(row).toContainText(fixture.memory_text);

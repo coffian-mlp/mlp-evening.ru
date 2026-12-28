@@ -28,7 +28,7 @@ class DbAdminComponent extends Component {
         // --- VIEW LOGIC ---
         $this->result['action'] = $action;
         $this->result['tables'] = [];
-        $this->result['current_table'] = $table;
+        $this->result['current_table'] = '';
         $this->result['columns'] = [];
         $this->result['rows'] = [];
         $this->result['error'] = null;
@@ -54,16 +54,16 @@ class DbAdminComponent extends Component {
             $this->result['error'] = "Ошибка получения списка таблиц.";
         }
 
-        // 2. View Specific Table
-        if ($action === 'view' && $table) {
-            if (!in_array($table, $this->result['tables'])) {
-                $this->result['error'] = "Таблица '$table' не найдена.";
-            } else {
+        $this->result['pk'] = null;
+        if (self::isKnown($table, $this->result['tables'])) {
+            $this->result['current_table'] = $table;
+            if ($action === 'view') {
                 $this->fetchTableData($db, $table);
             }
+            $this->result['pk'] = $this->getPrimaryKey($db, $table);
+        } elseif (isset($_GET['table']) && !$this->result['error']) {
+            $this->result['error'] = 'Таблица не найдена';
         }
-
-        $this->result['pk'] = $this->getPrimaryKey($db, $table);
 
         $this->includeTemplate();
     }

@@ -1,11 +1,14 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const fs=require('fs'),path=require('path');const BASE=process.env.MLP_BASE_URL;
+// После перехода на другую страницу дождаться уже начатых запросов до закрытия контекста.
+test.afterEach(async ({page}) => page.unrouteAll({behavior:'wait'}));
 test.use({serviceWorkers:'block',viewport:{width:1280,height:900},launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
 test('MLP-389 independent image prompts and source switches survive saving',async({page,browserName})=>{
  const received=[];await page.route('**/api.php',async route=>{const response=await route.fetch();received.push(await response.json());await route.fulfill({response});});
  const c=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../docs/private/daybreaker-test-account.json'),'utf8'));
  await page.goto(BASE+'/login.php',{waitUntil:'domcontentloaded'});await page.fill('#ajax-login-form input[name="username"]',c.login||c.username);await page.fill('#ajax-login-form input[name="password"]',c.password);await page.click('#ajax-login-form button[type="submit"]');await page.waitForURL(u=>!u.pathname.includes('login.php'),{waitUntil:'domcontentloaded'});
- await page.goto(BASE+'/dashboard/#tab-announcements',{waitUntil:'domcontentloaded'});const form=page.locator('#announcement-settings-form');await form.locator('#announcement-generation-settings summary').click();
+ await page.goto(BASE+dashboard('announcements'),{waitUntil:'domcontentloaded'});const form=page.locator('#announcement-settings-form');await form.locator('#announcement-generation-settings summary').click();
  await expect(form.locator('[name="announcements_prompt_image"]')).toHaveCount(0);
  const main=form.locator('#announcements_prompt_image_main'),reminder=form.locator('#announcements_prompt_image_reminder');const oldMain=await main.inputValue(),oldReminder=await reminder.inputValue();
  await expect(main).toBeVisible();await expect(reminder).toBeVisible();

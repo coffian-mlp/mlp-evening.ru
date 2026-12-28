@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -18,8 +19,7 @@ test('MLP-456 настройки показывают и сохраняют де
     await page.route('https://**', route => route.abort());
     const login = await (await page.request.post(base + '/api.php', { form: { action: 'login', username: state.admin_login, password: state.password } })).json();
     expect(login.success).toBe(true);
-    await page.goto(base + '/dashboard/', { waitUntil: 'domcontentloaded' });
-    await page.locator('.nav-tile[data-target="#tab-bot"]').click();
+    await page.goto(base + dashboard('bot'), { waitUntil: 'domcontentloaded' });
     for (const [key, limit] of [['block', 8000], ['user', 2000], ['meme', 2000]]) {
       const field = page.locator(`input[name="ai_memory_${key}_limit"]`);
       await expect(field).toHaveValue(String(limit));
@@ -30,7 +30,6 @@ test('MLP-456 настройки показывают и сохраняют де
       ai_memory_block_limit: '99999', ai_memory_user_limit: '99999', ai_memory_meme_limit: '99999' } })).json();
     expect(saved.success).toBe(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.locator('.nav-tile[data-target="#tab-bot"]').click();
     await expect(page.locator('input[name="ai_memory_block_limit"]')).toHaveValue('8000');
     await expect(page.locator('input[name="ai_memory_user_limit"]')).toHaveValue('2000');
     await expect(page.locator('input[name="ai_memory_meme_limit"]')).toHaveValue('2000');

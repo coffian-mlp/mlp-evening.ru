@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 const {test,expect}=require('@playwright/test');
 const {execFileSync}=require('node:child_process');const fs=require('node:fs');const path=require('node:path');
 const {BASE,login,post}=require('./mlp-360-helpers');const root=path.resolve(__dirname,'../..');
@@ -34,7 +35,7 @@ test('MLP-444 only streamer and administrator may answer system-origin chat cont
     await page.reload({waitUntil:'domcontentloaded'});await expect(widget).toContainText('Выбор завершён');
 });
 test('MLP-444 dashboard saves per-event streamer and keeps internal fields out of public schedule',async({page},info)=>{
-    const s=fixture();const csrf=await login(page.request,s.users.admin);await open(page,'/dashboard/#tab-events');
+    const s=fixture();const csrf=await login(page.request,s.users.admin);await open(page,dashboard('events'));
     await expect(page.locator('#stream-monitor-settings')).toBeVisible();
     const row=page.locator('#events-table tr[data-id="'+s.event+'"]');await row.getByRole('button',{name:'✎',exact:true}).click();
     await expect(page.locator('#event_monitor_stream')).toBeChecked();await expect(page.locator('#event_streamer_user_id')).toHaveValue(String(s.users.host.id));

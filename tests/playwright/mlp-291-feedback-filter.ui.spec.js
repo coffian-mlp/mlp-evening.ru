@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-291 — фильтр беклога (/todo) в дашборде: нативный селект скрыт кастомным
 // виджетом (прецедент: inline display:inline-block перебивал display:none обёртки,
 // и рядом с виджетом торчал второй, нативный селект). Фильтрация через виджет работает.
@@ -22,8 +23,7 @@ test('беклог: один видимый фильтр, нативный се�
   await page.click('#ajax-login-form button[type="submit"]');
   await page.waitForURL((url) => !url.pathname.includes('login.php'), { timeout: 15000, waitUntil: 'domcontentloaded' });
 
-  await page.goto(BASE + '/dashboard/', { waitUntil: 'domcontentloaded' });
-  await page.click('.nav-tile[data-target="#tab-bot"]');
+  await page.goto(BASE + dashboard('bot-commands'), { waitUntil: 'domcontentloaded' });
 
   const card = page.locator('.card', { has: page.locator('h3', { hasText: 'Беклог от пользователей' }) });
   await expect(card).toBeVisible();

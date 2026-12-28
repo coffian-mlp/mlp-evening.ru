@@ -1,3 +1,4 @@
+const {dashboard} = require('./dashboard-pages');
 // MLP-258 — карточка пользователя (шире + все поля), пагинация стикеров в
 // дашборде, превью стикеров с lazy в пикере чата и админ-списке.
 //
@@ -48,7 +49,7 @@ test('пикер чата: превью с lazy вместо полноразм�
 test('админ: список стикеров постраничный, превью с lazy (MLP-258)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await login(page);
-  await page.goto(BASE + '/dashboard/#tab-stickers', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('stickers'), { waitUntil: 'domcontentloaded' });
 
   const rows = page.locator('#stickers-table tbody tr');
   // Ждём именно данные (строку «Загрузка...» не считаем)
@@ -74,7 +75,7 @@ test('админ: список стикеров постраничный, пре
 test('админ: карточка пользователя — широкая, все поля, статусы (MLP-258)', async ({ page }) => {
   test.skip(!IS_ADMIN, 'нужен MLP_ADMIN=1');
   await login(page);
-  await page.goto(BASE + '/dashboard/#tab-users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('users'), { waitUntil: 'domcontentloaded' });
 
   // Открываем карточку тестового юзера (Claude) кликом по строке/кнопке редактирования
   const row = page.locator('#users-table tbody tr', { hasText: 'Claude' }).first();
@@ -102,7 +103,7 @@ test('админ: карточка пользователя — широкая, 
   await expect(page.locator('#user-modal')).toBeHidden({ timeout: 10000 });
 
   // Переоткрываем — email сохранился
-  await page.goto(BASE + '/dashboard/#tab-users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + dashboard('users'), { waitUntil: 'domcontentloaded' });
   const row2 = page.locator('#users-table tbody tr', { hasText: 'Claude' }).first();
   await expect(row2).toBeVisible({ timeout: 15000 });
   await row2.locator('button', { hasText: '✏️' }).first().click();
