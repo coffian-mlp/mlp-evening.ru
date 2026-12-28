@@ -1,6 +1,6 @@
 // Версия кеша включает релиз и ревизию статических ассетов. Обновлять при их замене:
 // смена имени заставляет activate-обработчик выбросить старый кеш ассетов на проде.
-const CACHE_VERSION = 'v4.17.0-mlp526';
+const CACHE_VERSION = 'v4.17.0-mlp545';
 const CACHE_NAME = 'mlp-evening-' + CACHE_VERSION;
 const ASSETS_TO_CACHE = [
     '/assets/css/main.css',
@@ -82,6 +82,20 @@ self.addEventListener('fetch', (event) => {
                 return caches.match(event.request); // Try cache as last resort
             })
         );
+        return;
+    }
+
+    // Seasonal resources enter the cache only when requested by a winter page.
+    if (event.request.method === 'GET' && url.origin === self.location.origin &&
+        ['/assets/js/snow.js', '/assets/css/snow.css'].includes(url.pathname)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME);
+            const hit = await cache.match(event.request);
+            if (hit) return hit;
+            const response = await fetch(event.request);
+            if (response.ok) await cache.put(event.request, response.clone()).catch(() => {});
+            return response;
+        })());
         return;
     }
 

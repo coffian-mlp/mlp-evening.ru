@@ -55,19 +55,27 @@ const test = base.extend({
 });
 
 test.use({launchOptions:{args:['--no-proxy-server'],firefoxUserPrefs:{'network.proxy.type':0}}});
-test('MLP-526 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
+test('MLP-545 service worker activates, retires the previous cache and serves cached assets offline', async ({ page, site }) => {
     await page.goto(site.origin + '/manifest.json');
-    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp524'); });
+    await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp526'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp526');
-    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp524');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp545');
+    await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp526');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const probe = () => page.evaluate(() => fetch('/sw.js?offline-probe', { cache: 'no-store' }).then(r => r.status, () => null));
     expect(await probe()).toBe(200);
+    const snow = ['/assets/css/snow.css?v=545', '/assets/js/snow.js?v=545'];
+    for (const url of snow) {
+        expect(await page.evaluate(async path => !!(await caches.match(path)), url)).toBe(false);
+        expect(await page.evaluate(async path => (await fetch(path)).status, url)).toBe(200);
+    }
     await site.disconnect();
     expect(await probe()).toBeNull();
+    for (const url of snow) {
+        expect(await page.evaluate(async path => (await fetch(path)).status, url)).toBe(200);
+    }
     const asset = await page.evaluate(async () => {
         const response = await fetch('/assets/css/main.css');
         return { status: response.status, css: await response.text() };

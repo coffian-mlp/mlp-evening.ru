@@ -25,13 +25,28 @@ class SiteAppearance {
         throw new \InvalidArgumentException('Укажи путь от корня сайта (/upload/…) или ссылку HTTP(S).');
     }
 
-    public static function assets(): array {
+    public static function isWinter(\DateTimeImmutable $now, mixed $preview = null, bool $admin = false): bool {
+        $day = $now->setTimezone(new \DateTimeZone('Europe/Moscow'))->format('md');
+        return $day === '1231' || $day <= '0114' || ($admin && $preview === '1');
+    }
+
+    public static function resolveAsset(string $key, mixed $value, bool $winter, ?callable $exists = null): string {
+        try { $value = self::normalizeImageUrl($value); }
+        catch (\InvalidArgumentException $e) { $value = ''; }
+        if ($value !== '') return $value;
+
+        if ($winter && str_ends_with($key, '_background')) {
+            $path = str_replace('-background.webp', '-winter.webp', explode('?', self::DEFAULTS[$key])[0]);
+            if (($exists ?? 'is_file')(dirname(__DIR__, 2) . $path)) return $path . '?v=20261228';
+        }
+        return self::DEFAULTS[$key];
+    }
+
+    public static function assets(bool $winter = false): array {
         $config = ConfigManager::getInstance();
         $assets = [];
-        foreach (self::DEFAULTS as $key => $default) {
-            try { $value = self::normalizeImageUrl($config->getOption($key, '')); }
-            catch (\InvalidArgumentException $e) { $value = ''; }
-            $assets[$key] = $value !== '' ? $value : $default;
+        foreach (array_keys(self::DEFAULTS) as $key) {
+            $assets[$key] = self::resolveAsset($key, $config->getOption($key, ''), $winter);
         }
         return $assets;
     }

@@ -1,0 +1,23 @@
+.site-snow {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 100;
+}
+.video-stage > .site-snow {
+    position: absolute;
+    z-index: 4;
+}
+.snow-choices {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--soft-border);
+}
+.theme-choices:has(.snow-choices),
+#chat-dropdown-menu:has(.snow-choices) {
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}

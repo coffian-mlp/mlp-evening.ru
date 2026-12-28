@@ -3,7 +3,10 @@ use Domain\Auth;
 use Domain\UserManager;
 // src/templates/header.php
 global $app;
-$themeAssets = \Domain\SiteAppearance::assets();
+$winter = ($bodyClass ?? '') !== 'dashboard-layout'
+    && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'chat_popup.php'
+    && \Domain\SiteAppearance::isWinter(new DateTimeImmutable(), $_GET['winter'] ?? null, Auth::isAdmin());
+$themeAssets = \Domain\SiteAppearance::assets($winter);
 ?>
 <!DOCTYPE html>
 <html lang="ru" data-theme="luna">
@@ -15,6 +18,10 @@ $themeAssets = \Domain\SiteAppearance::assets();
     <link rel="manifest" href="/manifest.json?v=mlp414">
     <meta name="theme-color" content="#2b1f43">
     <script src="/assets/js/theme.js?v=<?= $app->assetVersion('/assets/js/theme.js') ?>"></script>
+    <?php if ($winter): ?>
+        <link rel="stylesheet" href="/assets/css/snow.css?v=<?= $app->assetVersion('/assets/css/snow.css') ?>">
+        <script defer src="/assets/js/snow.js?v=<?= $app->assetVersion('/assets/js/snow.js') ?>"></script>
+    <?php endif; ?>
     <style>
         :root {
             --background-luna: url(<?= json_encode($themeAssets['theme_luna_background'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>);
