@@ -199,9 +199,9 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         await publish(page, {type: 'delete', id: 49});
         await expect(rows(page)).toHaveCount(2);
         await publish(page, message(51, '<img class="chat-img" src="/assets/img/default-avatar.png">'));
-        await expect(rows(page).last()).toContainText(/изображение|картинка/i);
+        await expect.poll(() => rows(page).last().locator('img').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
         await publish(page, message(52, '<img class="chat-sticker" src="/assets/img/default-avatar.png" alt=":звезда:">'));
-        await expect(rows(page).last()).toContainText(/стикер/i);
+        await expect(rows(page).last().locator('img')).toHaveAttribute('alt', ':звезда:');
         await page.mouse.move(140, 150);
         await expect(quick(page)).toBeVisible();
         const corner = await page.locator('.tv-corner').boundingBox();
@@ -209,7 +209,7 @@ for (const [width, height] of sizes) test.describe(width + '×' + height, () => 
         await expect.poll(() => page.locator('video').evaluate(v => v.currentTime)).toBeGreaterThan(.1);
         await screenshot(page, info, '01-ticker-input.png');
         await expect(quick(page)).toBeHidden({timeout: 6000});
-        await expect(rows(page)).toHaveCount(0, {timeout: 5500});
+        await expect(rows(page)).toHaveCount(0, {timeout: 7500});
         await page.evaluate(() => document.activeElement.blur());
         await page.keyboard.press('Enter');
         await expect(quick(page)).toBeFocused();
@@ -1117,4 +1117,158 @@ test('MLP-523 настольный полный экран сохраняет с
     await controls(page).press('Space');
     await expect(page.locator('.tv-toggle')).toBeHidden();
     expect(await page.evaluate(() => window.orientationCalls)).toEqual([]);
+});
+
+const tvPicture = '<img class="chat-img" src="/assets/img/bg.jpg" alt="Пейзаж">';
+const tvSticker = '<img class="chat-sticker" src="/assets/img/icon-192.png" alt=":star:">';
+
+async function checkThreeThumbnails(card) {
+    const images = card.locator('img');
+    await expect(images).toHaveCount(3);
+    await images.evaluateAll(list => Promise.all(list.map(image => image.decode())));
+    for (const image of await images.all()) await expect(image).toBeInViewport({ratio: 1});
+    const more = card.getByText('+2');
+    await expect(more).toBeInViewport({ratio: 1});
+    expect(await more.evaluate(e => e.offsetHeight < 2 * parseFloat(getComputedStyle(e).fontSize))).toBe(true);
+}
+
+async function captureCard(page, name) {
+    if (process.env.MLP543_SCREENSHOTS) {
+        await page.screenshot({path: path.join(process.env.MLP543_SCREENSHOTS, name + '.png')});
+    }
+}
+
+test.describe('MLP-543', () => {
+    const monitor = {width: 1920, height: 945};
+    test.use({monitor});
+    test.beforeEach(async ({page}) => {
+        await prepare(page, monitor.width, monitor.height);
+        await enter(page);
+    });
+
+    test('стикер, подпись, лимит и удаление', async ({page, browserName}) => {
+        const card = rows(page).last();
+        await page.evaluate(() => {
+            document.querySelector('#chat-messages').addEventListener('mlp:chat-message', ({detail}) => {
+                window.tvPreview = {text: detail.text, attachments: detail.attachments};
+            }, {once: true});
+        });
+        await publish(page, message(70, tvSticker));
+        expect(await page.evaluate(() => window.tvPreview)).toEqual({text: '', attachments: [
+            {kind: 'sticker', src: origin + '/assets/img/icon-192.png', alt: ':star:'},
+        ]});
+        await expect(card.locator('.tv-body')).toHaveCount(0);
+        await expect(card.locator('img')).toHaveCSS('height', '72px');
+        if (browserName === 'chromium') await captureCard(page, 'sticker');
+        await publish(page, message(71, 'Вечерний пейзаж ' + tvPicture));
+        await expect(card.locator('.tv-body')).toHaveText('Вечерний пейзаж');
+        await expect(card.locator('img')).toHaveAttribute('alt', 'Пейзаж');
+        await expect.poll(() => card.locator('img').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
+        if (browserName === 'chromium') await captureCard(page, 'picture');
+        await publish(page, message(72, tvPicture.repeat(5)));
+        await checkThreeThumbnails(card);
+        if (browserName === 'chromium') await captureCard(page, 'multiple');
+        await publish(page, {type: 'delete', id: 72});
+        await expect(rows(page)).toHaveCount(2);
+        await expect(rows(page).last()).toContainText('Вечерний пейзаж');
+        await keyC(page);
+        await expect(drawer(page)).toBeVisible();
+        await publish(page, message(73, tvSticker));
+        await expect(rows(page)).toHaveCount(0);
+    });
+
+    test('спойлеры, видео, опросы, ошибки и сторонние адреса', async ({page}) => {
+        const card = rows(page).last();
+        await publish(page, message(70, '<span class="md-spoiler">' + tvPicture + '</span>' +
+            '<div class="video-embed">' + tvPicture + '</div>[[poll:515]]'));
+        await expect(card.locator('.tv-body')).toHaveText(/Спойлер\s*▶ Видео\s*📊 Опрос/);
+        await expect(card.locator('img, video, iframe, .poll-widget')).toHaveCount(0);
+        await publish(page, message(71, tvPicture.replace('/assets/img/bg.jpg', '//outside.invalid/test.jpg')));
+        await expect(card).toContainText('Изображение');
+        await expect(card.locator('img')).toHaveCount(0);
+        await page.route('**/broken.png', route => route.fulfill({status: 404}));
+        await publish(page, message(72, tvSticker.replace('icon-192.png', 'broken.png') +
+            tvPicture.replace('bg.jpg', 'broken.png')));
+        await expect(card).toContainText(/Стикер\s*Изображение/);
+        await expect(card.locator('img')).toHaveCount(0);
+    });
+
+    test('пропорции, крупный текст и безопасная подпись', async ({page}) => {
+        await page.route('**/upload/chat/*.png', route => {
+            const wide = route.request().url().endsWith('wide.png');
+            return route.fulfill({contentType: 'image/svg+xml', body:
+                '<svg xmlns="http://www.w3.org/2000/svg" width="' + (wide ? 900 : 300) +
+                '" height="' + (wide ? 300 : 900) + '"><rect width="100%" height="100%"/></svg>'});
+        });
+        const content = ['wide', 'tall'].map(name =>
+            '<img class="chat-img" src="/upload/chat/' + name + '.png" alt="&lt;b&gt;">').join('');
+        for (const scale of [1, 1.25]) {
+            if (scale > 1) {
+                await keyC(page);
+                await page.locator('.tv-settings [name=largeText]').evaluate(input => input.click());
+                await keyC(page);
+            }
+            await publish(page, message(scale === 1 ? 70 : 71, content + tvSticker));
+            const images = rows(page).last().locator('img');
+            await expect(images.first()).toHaveAttribute('alt', '<b>');
+            await expect(rows(page).last().locator('b')).toHaveCount(0);
+            await expect.poll(() => images.evaluateAll(list => list.map(i => i.naturalWidth))).toEqual([900, 300, 192]);
+            const [wide, tall, sticker] = await images.evaluateAll(list => list.map(i => i.getBoundingClientRect()));
+            expect(wide.width).toBeCloseTo(180 * scale, 0);
+            expect(wide.height).toBeCloseTo(60 * scale, 0);
+            expect(tall.height).toBeCloseTo(110 * scale, 0);
+            expect(tall.width).toBeCloseTo(110 * scale / 3, 0);
+            expect(sticker.height).toBeCloseTo(72 * scale, 0);
+        }
+    });
+
+    test('GIF и сроки показа 7 и 10 секунд', async ({page}) => {
+        await page.route('**/upload/chat/543.gif', route => route.fulfill({contentType: 'image/gif',
+            body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')}));
+        await page.clock.install();
+        await page.clock.pauseAt(new Date(Date.now() + 1000));
+        await page.route('**/broken.png', route => route.fulfill({status: 404}));
+        await publish(page, message(69, tvPicture.replace('bg.jpg', 'broken.png')));
+        await expect(rows(page).first()).toContainText('Изображение');
+        await publish(page, message(70, 'Текст'));
+        await publish(page, message(71, tvPicture.replace('/assets/img/bg.jpg', '/upload/chat/543.gif')));
+        await expect(rows(page).last().locator('img')).toHaveJSProperty('naturalWidth', 1);
+        await page.clock.fastForward(6999);
+        await expect(rows(page).first()).not.toHaveClass(/tv-leaving/);
+        await expect(rows(page).nth(1)).not.toHaveClass(/tv-leaving/);
+        await page.clock.fastForward(1);
+        await expect(rows(page).first()).toHaveClass(/tv-leaving/);
+        await expect(rows(page).nth(1)).toHaveClass(/tv-leaving/);
+        await page.clock.fastForward(2999);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page).last()).not.toHaveClass(/tv-leaving/);
+        await page.clock.fastForward(1);
+        await expect(rows(page).last()).toHaveClass(/tv-leaving/);
+        await page.clock.fastForward(500);
+        await expect(rows(page)).toHaveCount(0);
+    });
+});
+
+test.describe('MLP-543 телефон', () => {
+    test.use({monitor: {width: 812, height: 375}, hasTouch: true});
+    test('два ряда карточек над вводом и панелью', async ({page, browserName}) => {
+        await page.addInitScript(() => localStorage.setItem('mlp.tv-chat.settings', '{"largeText":true}'));
+        await prepare(page, 812, 375);
+        await enter(page);
+        await expect(page.locator('.video-stage')).toHaveClass(/tv-compact/);
+        await page.mouse.move(140, 150);
+        for (let id = 70; id < 73; id++) await publish(page, message(id, 'Снимки ' + tvPicture.repeat(5)));
+        await expect(rows(page)).toHaveCount(2);
+        await expect(quick(page)).toBeVisible();
+        for (const card of await rows(page).all()) {
+            await expect(card).toBeInViewport({ratio: 1});
+            await checkThreeThumbnails(card);
+            const box = await card.locator('.tv-attachments').boundingBox();
+            expect(box.height).toBeGreaterThan(0);
+            expect(box.height).toBeLessThanOrEqual(44);
+            expect(box.y + box.height).toBeLessThan((await quick(page).boundingBox()).y);
+            expect(box.y + box.height).toBeLessThan((await page.locator('.self-hosted-controls').boundingBox()).y);
+        }
+        if (browserName === 'chromium') await captureCard(page, 'phone');
+    });
 });

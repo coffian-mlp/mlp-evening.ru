@@ -93,15 +93,50 @@
         const author = document.createElement('span');
         author.className = 'tv-author';
         author.textContent = detail.author;
-        const body = document.createElement('div');
-        body.className = 'tv-body';
-        body.textContent = detail.text;
-        element.append(author, body);
+        element.append(author);
+        if (detail.text) {
+            const body = document.createElement('div');
+            body.className = 'tv-body';
+            body.textContent = detail.text;
+            element.append(body);
+        }
+        const attachments = detail.attachments || [];
+        const textDeadline = Date.now() + 7000;
+        if (attachments.length) {
+            const strip = document.createElement('div');
+            strip.className = 'tv-attachments';
+            for (const item of attachments.slice(0, 3)) {
+                const image = document.createElement('img');
+                const sticker = item.kind === 'sticker';
+                const fallback = sticker ? 'Стикер' : 'Изображение';
+                if (sticker) image.className = 'tv-sticker';
+                image.alt = item.alt || fallback;
+                image.addEventListener('error', () => {
+                    const label = document.createElement('span');
+                    label.textContent = fallback;
+                    image.replaceWith(label);
+                    if (cards.get(id) === card && !strip.querySelector('img') && !element.classList.contains('tv-leaving')) {
+                        clearTimeout(card.timer);
+                        card.timer = setTimeout(fade, Math.max(0, textDeadline - Date.now()));
+                    }
+                }, {once: true});
+                image.src = item.src;
+                strip.append(image);
+            }
+            if (attachments.length > 3) {
+                const more = document.createElement('span');
+                more.className = 'tv-more';
+                more.textContent = '+' + (attachments.length - 3);
+                strip.append(more);
+            }
+            element.append(strip);
+        }
         ui.ticker.append(element);
-        const card = {element, timer: setTimeout(() => {
+        function fade() {
             element.classList.add('tv-leaving');
             card.timer = setTimeout(() => removeCard(id), 500);
-        }, 7000)};
+        }
+        const card = {element, timer: setTimeout(fade, attachments.length ? 10000 : 7000)};
         cards.set(id, card);
     });
     feed.addEventListener('mlp:chat-delete', ({detail}) => {

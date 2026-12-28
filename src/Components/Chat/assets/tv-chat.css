@@ -179,6 +179,26 @@
     overflow: hidden;
     line-height: 1.4;
 }
+.tv-attachments {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    border-radius: inherit;
+}
+.tv-attachments img {
+    min-width: 0;
+    max-width: 180px;
+    max-height: 110px;
+    object-fit: contain;
+    border-radius: inherit;
+}
+.tv-attachments span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tv-attachments .tv-more { flex: none; }
+.tv-attachments .tv-sticker { max-height: 72px; border-radius: 0; }
+.tv-large-text .tv-attachments img { max-width: 225px; max-height: 137.5px; }
+.tv-large-text .tv-attachments .tv-sticker { max-height: 90px; }
+.tv-active.tv-compact .tv-attachments img { max-height: 44px; }
 .tv-message.tv-leaving { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .tv-message { transition: none; } }
 .tv-quick {

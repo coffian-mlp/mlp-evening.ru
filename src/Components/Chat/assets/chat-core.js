@@ -1278,20 +1278,30 @@ $(document).ready(function() {
         }, 'json');
     });
 
-    // Extract a text-only preview from the rendered message without cloning
-    // images, embeds, reactions or interactive widgets into a second feed.
-    function previewText(node) {
+    // Read the rendered message only when a visible ticker needs it.
+    function previewText(node, attachments) {
         if (node.nodeType === Node.TEXT_NODE) return node.textContent;
         if (node.nodeType !== Node.ELEMENT_NODE) return '';
         if (node.matches('.message-reactions, .edited-mark')) return '';
         if (node.matches('.md-spoiler')) return 'Спойлер';
-        if (node.matches('.chat-sticker')) return 'Стикер';
+        if (node.matches('img.chat-sticker, img.chat-img')) {
+            const sticker = node.matches('.chat-sticker');
+            let src;
+            try { src = new URL(node.src); } catch { return sticker ? 'Стикер' : 'Изображение'; }
+            // Only local static files. Never repeat a request to an external host or redirect endpoint.
+            if (src.origin !== location.origin || src.username || src.password ||
+                !/^\/(?:upload\/(?:chat|stickers|avatars|lyra)|assets\/img)\/[\w.-]+\.(?:jpe?g|png|gif|webp|avif)$/i.test(src.pathname)) {
+                return sticker ? 'Стикер' : 'Изображение';
+            }
+            attachments.push({kind: sticker ? 'sticker' : 'image', src: src.href, alt: node.alt});
+            return '';
+        }
         if (node.matches('img')) return 'Изображение';
-        if (node.matches('.video-embed, video, iframe')) return 'Видео';
-        if (node.matches('.poll-widget')) return 'Опрос';
+        if (node.matches('.video-embed, video, iframe')) return '▶ Видео';
+        if (node.matches('.poll-widget')) return '📊 Опрос';
         if (node.matches('.command-interaction')) return 'Команда';
         if (node.matches('br')) return ' ';
-        return Array.from(node.childNodes, previewText).join('');
+        return Array.from(node.childNodes, child => previewText(child, attachments)).join('');
     }
 
     let notificationAfterId = Number(window.chatConfig?.notification_after_id || 0);
@@ -1381,11 +1391,21 @@ $(document).ready(function() {
             const row = appendMessage(data);
             // The initial SSE batch is the same history returned by get_messages.
             if (live && !data.deleted && !data.edited_at && data.type !== 'update' && Number(data.id) > notificationAfterId) {
+                let preview;
+                function getPreview() {
+                    if (!preview) {
+                        const attachments = [];
+                        const text = previewText(row.querySelector('.chat-text'), attachments).trim();
+                        preview = {text, attachments};
+                    }
+                    return preview;
+                }
                 const detail = {
                     id: data.id,
                     author: data.username,
                     own: !!window.currentUserId && Number(data.user_id) === Number(window.currentUserId),
-                    get text() { return previewText(row.querySelector('.chat-text')).trim(); }
+                    get text() { return getPreview().text; },
+                    get attachments() { return getPreview().attachments; }
                 };
                 chatMessages.dispatchEvent(new CustomEvent('mlp:chat-message', {detail}));
             }
