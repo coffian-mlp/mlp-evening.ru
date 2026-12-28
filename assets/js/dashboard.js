@@ -2,7 +2,7 @@ $(document).ready(function() {
     
     if (sessionStorage.getItem('announcementSettingsSaved')) {
         sessionStorage.removeItem('announcementSettingsSaved');
-        window.showFlashMessage('Настройки анонсов сохранены. Расписание обновлено.','success');
+        window.showFlashMessage($('#announcement-prompts').length ? 'Промпты сохранены.' : 'Настройки анонсов сохранены. Расписание обновлено.', 'success');
     }
     if ($('#users-table').length) loadUsers();
     if ($('#punished-users-table').length) loadPunishedUsers();
@@ -46,8 +46,6 @@ $(document).ready(function() {
     function getCellValue(row, index){ return $(row).children('td').eq(index).text() }
 
     $('.announcement-refresh').on('click',function(){location.reload();});
-    $('.announcement-go-settings').on('click',function(){document.getElementById('announcement-settings-form').scrollIntoView({behavior:'smooth'});});
-    $('.announcement-go-journal').on('click',function(){var journal=document.getElementById('announcement-journal');journal.open=true;journal.scrollIntoView({behavior:'smooth'});});
     var announcementJournalLoading = false;
     function loadAnnouncementJournal() {
         if (announcementJournalLoading) return;
@@ -76,7 +74,7 @@ $(document).ready(function() {
             .fail(function(){entries.empty();status.text('Не удалось загрузить журнал. Попробуй обновить его ещё раз.');})
             .always(function(){announcementJournalLoading=false;controls.prop('disabled',false);});
     }
-    $('#announcement-journal').on('toggle',function(){if(this.open)loadAnnouncementJournal();});
+    if ($('#announcement-journal').length) loadAnnouncementJournal();
     $('#announcement-journal-refresh').on('click',loadAnnouncementJournal);
     $('#announcement-errors-only').on('change',loadAnnouncementJournal);
 
@@ -304,6 +302,7 @@ $(document).ready(function() {
                             const input = $form[0].elements[key];
                             const clear = $form[0].elements['clear_' + key];
                             if (formData.has(clear.name) || formData.get(key).trim()) {
+                                clear.closest('label').hidden = formData.has(clear.name);
                                 this.querySelector('span').textContent = formData.has(clear.name) ? 'не задан' : 'задан';
                             }
                             input.value = '';
@@ -604,7 +603,7 @@ function loadPunishedUsers() {
 
                     var row = `
                         <tr>
-                            <td>${escapeHtml(u.nickname)} (${escapeHtml(u.login)})</td>
+                            <td><a href="#" onclick="openUserCard(${Number(u.id)}); return false;">${escapeHtml(u.nickname)}</a> (${escapeHtml(u.login)})</td>
                             <td><span class="status-badge old">${type}</span></td>
                             <td>${escapeHtml(u.ban_reason || '-')}</td>
                             <td>${expires}</td>

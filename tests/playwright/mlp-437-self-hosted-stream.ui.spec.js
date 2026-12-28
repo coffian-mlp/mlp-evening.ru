@@ -46,8 +46,8 @@ test('MLP-437 manual reconnect starts an offline stream without reloading the pa
     await expect.poll(()=>page.locator('video').evaluate(v=>v.readyState),{timeout:15000}).toBeGreaterThanOrEqual(2);
 });
 test('MLP-437 dashboard saves sources without clearing settings and reveals credentials only on demand',async({page})=>{
-    const csrf=await login(page.request,auth().admin);await open(page,dashboard('settings'));const form=page.locator('#stream-settings form');
-    const markup=await(await page.request.get(BASE+dashboard('settings'))).text();expect(markup).not.toContain('pass='+ 'a'.repeat(64));
+    const csrf=await login(page.request,auth().admin);await open(page,dashboard('player'));const form=page.locator('#stream-settings form');
+    const markup=await(await page.request.get(BASE+dashboard('player'))).text();expect(markup).not.toContain('pass='+ 'a'.repeat(64));
     await page.locator('#stream-settings summary').click();await page.locator('[data-self-stream-credentials]').click();await expect(page.locator('[data-self-stream-key]')).toHaveValue('evening?user=broadcaster&pass='+'a'.repeat(64));
     await expect(page.locator('[data-self-stream-key]')).toHaveAttribute('type','password');await page.locator('[data-self-stream-reveal]').click();await expect(page.locator('[data-self-stream-key]')).toHaveAttribute('type','text');
     await form.locator('[name=stream_source]').selectOption('external');await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(page.locator('.flash-message')).toContainText('Настройки плеера сохранены');

@@ -11,6 +11,6 @@ require __DIR__.'/src/templates/header.php';
     <p>Этот плеер показывает поток медиасервера. Выбранный для зрителей источник меняется отдельно в настройках.</p>
     <?php $streamStatusPlacement = 'player'; require __DIR__.'/src/templates/stream-status.php'; ?>
     <?php $app->includeComponent('VideoPlayer','default',['self_hosted_preview'=>true]); ?>
-    <p><a href="<?= htmlspecialchars(\Core\DashboardPages::url('site', 'appearance')) ?>">Вернуться к настройкам плеера</a></p>
+    <p><a href="<?= htmlspecialchars(\Core\DashboardPages::url('stream', 'player')) ?>">Вернуться к настройкам плеера</a></p>
 </main>
 <?php require __DIR__.'/src/templates/footer.php'; ?>

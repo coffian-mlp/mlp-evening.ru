@@ -95,23 +95,27 @@ for (const width of [390,1366]) test('MLP-551 вкладки и сохранен
 
 // Одноразовая БД без сохранённых ключей. Серверная проверка всех восьми полей — integration_lyra_pages.php.
 test('MLP-551 состояние секрета после сохранения и удаления', async ({page}) => {
-    for (const [panel, key] of [['models','ai_proxy_url'], ['settings','telegram_bot_token'], ['settings','smtp_pass']]) {
+    for (const [panel, key] of [['models','ai_proxy_url'], ['auth','telegram_bot_token'], ['auth','smtp_pass']]) {
         await page.goto(base + dashboard(panel));
         const input = page.locator('[name="' + key + '"]');
         const status = page.locator('[data-secret="' + key + '"] span');
         const clear = page.locator('[name="clear_' + key + '"]');
         const form = page.locator('form').filter({has:input});
         await expect(status).toHaveText('не задан');
+        await expect(clear).toBeHidden();
         await input.fill('synthetic-' + Date.now());
         await save(page, form, 'update_settings');
         await expect(status).toHaveText('задан');
+        await expect(clear).toBeVisible();
         await expect(input).toHaveValue('');
         await save(page, form, 'update_settings');
         await page.reload();
         await expect(status).toHaveText('задан');
+        await expect(clear).toBeVisible();
         await expect(input).toHaveValue('');
         await clear.check();
         await save(page, form, 'update_settings');
+        await expect(clear).toBeHidden();
         await expect(clear).not.toBeChecked();
         await expect(status).toHaveText('не задан');
         await page.reload();

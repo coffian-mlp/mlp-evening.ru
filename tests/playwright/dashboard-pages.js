@@ -1,5 +1,9 @@
 // Публичные адреса вкладок. Ключ совпадает с id панели без префикса tab-.
 const routes = {
+    player: 'stream/player', 'announcement-settings': 'announcements/settings',
+    prompts: 'announcements/prompts', 'announcement-log': 'announcements/log',
+    'chat-settings': 'chat/settings', audit: 'users/audit', auth: 'site/auth',
+    privacy: 'site/privacy', debug: 'system/debug',
     events: 'stream/calendar', playlist: 'stream/playlist', announcements: 'announcements/posts',
     episodes: 'episodes/catalogue', history: 'episodes/history', tools: 'episodes/tools',
     bot: 'bot/persona', 'bot-commands': 'bot/commands', stickers: 'chat/stickers',

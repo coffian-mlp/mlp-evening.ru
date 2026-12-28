@@ -7,10 +7,14 @@ final class DashboardPages {
         'stream' => ['label'=>'Эфир', 'icon'=>'📺', 'tabs'=>[
             'calendar' => ['label'=>'Календарь', 'panel'=>'events', 'components'=>[['AdminEvents']]],
             'playlist' => ['label'=>'Плейлист', 'panel'=>'playlist', 'components'=>[['AdminPlaylist']]],
-            'control' => ['label'=>'Контроль', 'panel'=>'control', 'components'=>[['AdminSettings','control']]],
+            'player' => ['label'=>'Плеер и OBS', 'panel'=>'player', 'components'=>[['AdminSettings','player']]],
+            'control' => ['label'=>'Контроль', 'panel'=>'control', 'components'=>[['AdminEvents','control'],['AdminSettings','control']]],
         ]],
         'announcements' => ['label'=>'Анонсы', 'icon'=>'📣', 'tabs'=>[
-            'posts' => ['label'=>'Посты и настройки', 'panel'=>'announcements', 'components'=>[['AdminAnnouncements']]],
+            'posts' => ['label'=>'Посты', 'panel'=>'announcements', 'components'=>[['AdminAnnouncements']]],
+            'settings' => ['label'=>'Канал и расписание', 'panel'=>'announcement-settings', 'components'=>[['AdminSettings','announcements']]],
+            'prompts' => ['label'=>'Промпты', 'panel'=>'prompts', 'components'=>[['AdminSettings','prompts']]],
+            'log' => ['label'=>'Журнал', 'panel'=>'announcement-log', 'components'=>[['AdminAnnouncements','log']]],
         ]],
         'episodes' => ['label'=>'Эпизоды', 'icon'=>'🎬', 'tabs'=>[
             'catalogue' => ['label'=>'Каталог', 'panel'=>'episodes', 'components'=>[['AdminLibrary']]],
@@ -27,21 +31,26 @@ final class DashboardPages {
             'diagnostics' => ['label'=>'Диагностика', 'panel'=>'diagnostics', 'components'=>[['AdminUsage'],['AdminBotCommands','diagnostics']]],
         ]],
         'chat' => ['label'=>'Чат', 'icon'=>'💬', 'tabs'=>[
+            'settings' => ['label'=>'Настройки', 'panel'=>'chat-settings', 'components'=>[['AdminSettings','chat']]],
             'stickers' => ['label'=>'Стикеры', 'panel'=>'stickers', 'components'=>[['AdminStickers']]],
             'backlog' => ['label'=>'Беклог', 'panel'=>'backlog', 'components'=>[['AdminBotCommands','backlog']]],
         ]],
         'users' => ['label'=>'Люди', 'icon'=>'👥', 'tabs'=>[
             'list' => ['label'=>'Пользователи', 'panel'=>'users', 'components'=>[['AdminUsers']]],
-            'punished' => ['label'=>'Нарушители и журнал', 'panel'=>'moderation', 'components'=>[['AdminModeration']]],
+            'punished' => ['label'=>'Нарушители', 'panel'=>'moderation', 'components'=>[['AdminModeration']]],
+            'audit' => ['label'=>'Журнал действий', 'panel'=>'audit', 'components'=>[['AdminModeration','audit']]],
         ]],
         'site' => ['label'=>'Сайт', 'icon'=>'⚙️', 'tabs'=>[
-            'appearance' => ['label'=>'Оформление и настройки', 'panel'=>'settings', 'components'=>[['AdminSettings','general']]],
+            'appearance' => ['label'=>'Оформление', 'panel'=>'settings', 'components'=>[['AdminSettings','appearance']]],
             'menu' => ['label'=>'Меню', 'panel'=>'menu', 'components'=>[['AdminMenu']]],
             'news' => ['label'=>'Что нового', 'panel'=>'whats-new', 'components'=>[['AdminWhatsNew']]],
+            'auth' => ['label'=>'Вход и почта', 'panel'=>'auth', 'components'=>[['AdminSettings','auth']]],
+            'privacy' => ['label'=>'Приватность', 'panel'=>'privacy', 'components'=>[['AdminSettings','privacy']]],
         ]],
         'system' => ['label'=>'Система', 'icon'=>'💾', 'tabs'=>[
             'stats' => ['label'=>'Статистика', 'panel'=>'statistics', 'components'=>[['AdminStatistics']]],
             'database' => ['label'=>'База данных', 'panel'=>'database', 'components'=>[['DbAdmin']]],
+            'debug' => ['label'=>'Отладка', 'panel'=>'debug', 'components'=>[['AdminSettings','debug']]],
         ]],
     ];
 

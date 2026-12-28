@@ -5,7 +5,7 @@
 $config = $arResult['config']; // Helper
 ?>
 <div class="card">
-    <h3 class="dashboard-title">🧠 Настройки ИИ Бота (Живая Пони)</h3>
+    <h3 class="dashboard-title">Память</h3>
     <form method="post" action="/api.php">
         <input type="hidden" name="action" value="update_settings">
 
@@ -73,6 +73,6 @@ $config = $arResult['config']; // Helper
             <p style="font-size: 0.85em; color: #666; margin-top: 4px;">Когда художнице нужна внешность участника онлайн, а её нет в памяти, Лира придумывает облик (до 2 за рисунок), записывает в досье как «внешность: …» (источник «oc») и объявляет в чате с правом вето. Человек переписывает свой облик командой <code>/яос описание</code>; модератор — <code>/запомни @ник внешность: …</code>. Требует включённой памяти.</p>
         </div>
 
-        <button type="submit" class="btn-primary">Сохранить ИИ настройки</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
     </form>
 </div>

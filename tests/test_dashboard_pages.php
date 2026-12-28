@@ -4,6 +4,16 @@ use Core\DashboardPages as Pages;
 require __DIR__ . '/integration_helpers.php';
 
 check(array_keys(Pages::SECTIONS) === ['stream','announcements','episodes','bot','chat','users','site','system'], 'Разделы и порядок');
+foreach ([
+    'stream'=>'calendar playlist player control',
+    'announcements'=>'posts settings prompts log',
+    'chat'=>'settings stickers backlog',
+    'users'=>'list punished audit',
+    'site'=>'appearance menu news auth privacy',
+    'system'=>'stats database debug',
+] as $section=>$tabs) {
+    check(array_keys(Pages::SECTIONS[$section]['tabs']) === explode(' ', $tabs), "Порядок вкладок $section");
+}
 $components = [];
 foreach (Pages::SECTIONS as $section => $menu) {
     foreach ($menu['tabs'] as $tab => $page) {
@@ -15,7 +25,10 @@ foreach (Pages::SECTIONS as $section => $menu) {
     }
 }
 $expected = [
-    'AdminSettings/general','AdminSettings/persona','AdminSettings/models','AdminSettings/behavior',
+    'AdminSettings/player','AdminSettings/chat','AdminSettings/auth','AdminSettings/privacy',
+    'AdminSettings/debug','AdminSettings/appearance','AdminSettings/announcements','AdminSettings/prompts',
+    'AdminEvents/control','AdminModeration/audit','AdminAnnouncements/log',
+    'AdminSettings/persona','AdminSettings/models','AdminSettings/behavior',
     'AdminSettings/control','AdminSettings/artist','AdminSettings/memory','AdminUsage',
     'AdminBotCommands/diagnostics','AdminBotCommands/backlog','AdminBotCommands/memory','AdminSettings/episode-tools','AdminBotCommands',
     'AdminAnnouncements','AdminWhatsNew','AdminPlaylist','AdminLibrary','AdminHistory','AdminUsers',

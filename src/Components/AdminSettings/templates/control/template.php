@@ -5,11 +5,11 @@
 $config = $arResult['config']; // Helper
 ?>
 <div class="card">
+    <h3 class="dashboard-title">Команды показа</h3>
     <form method="post" action="/api.php">
         <input type="hidden" name="action" value="update_settings">
 
         <!-- ============ 🎬 Команды стрима (MLP-307) ============ -->
-        <h4 style="margin: 18px 0 6px; color: #b085c9;">🎬 Команды стрима</h4>
         <p style="font-size: 0.85em; color: #666; margin-bottom: 10px;">Просьбы вида «Лира, включи перерыв» бот подтверждает отдельной репликой (свой характер + контекст чата). Сами команды исполняет внешний демон владельца; обращения без команды — обычная беседа.</p>
 
         <div class="form-group">
@@ -29,9 +29,9 @@ $config = $arResult['config']; // Helper
         <div class="form-group">
             <label class="form-label">Кулдаун отказов остальным (сек, 0 = не отвечать чужим)</label>
             <input type="number" name="stream_command_cooldown" value="<?= htmlspecialchars($config->getOption('stream_command_cooldown', 120)) ?>" class="form-input">
-            <p style="font-size: 0.85em; color: #666; margin-top: 4px;">Дополнительно действуют общие лимиты бота («Мин. пауза между ответами» выше).</p>
+            <p style="font-size: 0.85em; color: #666; margin-top: 4px;">Дополнительно действуют общие лимиты бота («Мин. пауза между ответами» на вкладке «Лира → Поведение»).</p>
         </div>
 
-        <button type="submit" class="btn-primary">Сохранить команды стрима</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
     </form>
 </div>

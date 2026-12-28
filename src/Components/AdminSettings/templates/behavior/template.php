@@ -5,7 +5,7 @@
 $config = $arResult['config']; // Helper
 ?>
 <div class="card">
-    <h3 class="dashboard-title">🧠 Настройки ИИ Бота (Живая Пони)</h3>
+    <h3 class="dashboard-title">Поведение</h3>
     <form method="post" action="/api.php">
         <input type="hidden" name="action" value="update_settings">
 
@@ -135,6 +135,6 @@ $config = $arResult['config']; // Helper
             <p style="font-size: 0.85em; color: #666; margin-top: 4px;">В контекст ответа добавляется список онлайн (как в сайдбаре, окно 3 минуты) и число гостей, а досье молчащих участников подмешиваются в блок памяти после говоривших. Выключено = бот знает только тех, кто писал в окне контекста.</p>
         </div>
 
-        <button type="submit" class="btn-primary">Сохранить ИИ настройки</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
     </form>
 </div>

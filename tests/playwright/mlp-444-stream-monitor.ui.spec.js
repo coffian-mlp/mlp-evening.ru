@@ -35,8 +35,9 @@ test('MLP-444 only streamer and administrator may answer system-origin chat cont
     await page.reload({waitUntil:'domcontentloaded'});await expect(widget).toContainText('Выбор завершён');
 });
 test('MLP-444 dashboard saves per-event streamer and keeps internal fields out of public schedule',async({page},info)=>{
-    const s=fixture();const csrf=await login(page.request,s.users.admin);await open(page,dashboard('events'));
+    const s=fixture();const csrf=await login(page.request,s.users.admin);await open(page,dashboard('control'));
     await expect(page.locator('#stream-monitor-settings')).toBeVisible();
+    await open(page,dashboard('events'));
     const row=page.locator('#events-table tr[data-id="'+s.event+'"]');await row.getByRole('button',{name:'✎',exact:true}).click();
     await expect(page.locator('#event_monitor_stream')).toBeChecked();await expect(page.locator('#event_streamer_user_id')).toHaveValue(String(s.users.host.id));
     await page.locator('#event_streamer_user_id').selectOption(String(s.users.admin.id));await page.locator('#event-form button[type=submit]').click();

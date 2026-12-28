@@ -1,5 +1,5 @@
 <?php
-$settings=\Domain\AnnouncementSettings::values();
+$settings=$arResult['settings'];
 $escape=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $tz=new \DateTimeZone($settings['announcements_timezone']);
 $when=static fn($v)=>(new \DateTimeImmutable(is_int($v)?'@'.$v:$v,new \DateTimeZone('UTC')))->setTimezone($tz)->format('d.m.Y H:i');
@@ -33,7 +33,7 @@ $labels=['auto_waiting'=>'Ожидает автоматической подго
     <?php else: ?>
         <p><?= $escape($arResult['scheduleError']??'Для автоматической подготовки постов выбери еженедельное событие с плейлистом в настройках.') ?></p>
     <?php endif; ?>
-    <p class="announcement-actions"><button type="button" class="btn btn-secondary announcement-refresh">Обновить статусы</button> <button type="button" class="btn btn-secondary announcement-go-journal">Журнал ошибок</button> <button type="button" class="btn btn-secondary announcement-go-settings">Настройки</button></p>
+    <p class="announcement-actions"><button type="button" class="btn btn-secondary announcement-refresh">Обновить статусы</button> <a class="btn btn-secondary announcement-go-journal" href="<?= htmlspecialchars(\Core\DashboardPages::url('announcements', 'log')) ?>" target="_blank" rel="noopener">Журнал ошибок</a> <a class="btn btn-secondary announcement-go-settings" href="<?= htmlspecialchars(\Core\DashboardPages::url('announcements', 'settings')) ?>">Настройки</a></p>
 </section>
 <section class="card" id="announcement-posts">
     <h3 class="dashboard-title">Посты и согласование</h3>
@@ -101,16 +101,3 @@ $labels=['auto_waiting'=>'Ожидает автоматической подго
         </article>
     <?php endforeach; ?>
 </section>
-<section class="card">
-    <details class="announcement-details" id="announcement-journal">
-        <summary>Журнал доставки и ошибок <span aria-hidden="true">▾</span></summary>
-        <p>Последние 100 записей из текущего и предыдущего файла журнала. История сохраняется после успешной отправки; назначенный тогда повтор не означает, что пост всё ещё ждёт отправки. Текущий статус смотри в карточке поста.</p>
-        <div class="announcement-journal-controls">
-            <label><input type="checkbox" id="announcement-errors-only" checked> Только ошибки</label>
-            <button type="button" class="btn btn-secondary" id="announcement-journal-refresh">Обновить журнал</button>
-        </div>
-        <p id="announcement-journal-status" role="status" aria-live="polite">Открой журнал, чтобы загрузить записи.</p>
-        <ol id="announcement-journal-entries" aria-label="Записи журнала анонсов"></ol>
-    </details>
-</section>
-<?php include dirname(__DIR__,3).'/AdminSettings/templates/announcements/template.php'; ?>

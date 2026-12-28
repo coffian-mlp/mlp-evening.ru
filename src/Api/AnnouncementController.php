@@ -8,8 +8,9 @@ final class AnnouncementController
     {
         if (!in_array($_POST['errors_only']??'1',['0','1'],true)) Response::fail('Некорректный фильтр журнала.');
         try {
-            $settings=\Domain\AnnouncementSettings::values();
-            $timezone=new \DateTimeZone($settings['announcements_timezone']);
+            $timezone = new \DateTimeZone(\Infra\ConfigManager::getInstance()->getOption(
+                'announcements_timezone', \Domain\AnnouncementSchedule::defaults()['announcements_timezone']
+            ));
             $rows=(new \Infra\AnnouncementLog())->recent(100,($_POST['errors_only']??'1')==='1');
             $entries=array_map(static fn($row)=>\Domain\AnnouncementJournal::describe($row,$timezone),$rows);
         } catch (\Throwable $e) {

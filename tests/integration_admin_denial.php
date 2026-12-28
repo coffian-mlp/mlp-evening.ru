@@ -5,7 +5,7 @@ require __DIR__ . '/integration_helpers.php';
 // can verify its status, complete output and PHP diagnostics.
 if (PHP_SAPI !== 'cli') exit(1);
 if ((it_config()['db']['host'] ?? '') !== 'db' || !is_file('/.dockerenv')) it_skip('isolated Docker database required');
-$actions = ['save_stream_settings', 'self_hosted_stream_status', 'self_hosted_stream_credentials'];
+$actions = ['update_announcements', 'save_stream_settings', 'self_hosted_stream_status', 'self_hosted_stream_credentials'];
 if (($argv[1] ?? '') === 'request') {
     $root = dirname(__DIR__);
     $_SERVER['DOCUMENT_ROOT'] = $root;
@@ -16,7 +16,7 @@ if (($argv[1] ?? '') === 'request') {
         $_SESSION = ['user_id' => (int)$argv[3], 'username' => 'Test reader', 'role' => 'user', 'csrf_token' => 'fixture'];
     }
     register_shutdown_function(static function () {
-        fwrite(STDERR, 'HTTP ' . http_response_code());
+        fwrite(STDERR, 'HTTP ' . (http_response_code() ?: 200));
         session_destroy();
     });
     if ($argv[2] === 'preview') require $root . '/stream-preview.php';
@@ -55,7 +55,7 @@ try {
         check(trim($request($page, 'guest', 302)) === '', "$page redirects guest before rendering");
     }
     foreach ($actions as $action) {
-        $json = json_decode($request($action, (string)$userId, 403), true);
+        $json = json_decode($request($action, (string)$userId, $action === 'update_announcements' ? 200 : 403), true);
         check($json === ['success'=>false, 'message'=>'Access Denied', 'type'=>'error'], "$action returns the API permission error");
     }
 } finally {

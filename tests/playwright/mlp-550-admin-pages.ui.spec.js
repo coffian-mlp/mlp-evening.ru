@@ -113,7 +113,7 @@ test('MLP-550 DbAdmin сохраняет вкладку, фильтр и сор�
 
 test('MLP-550 фоновые запросы только для видимых таблиц', async ({page}) => {
     const expected = {
-        events: [], users: ['get_users'], moderation: ['get_audit_logs', 'get_users'],
+        events: [], users: ['get_users'], moderation: ['get_users'], audit: ['get_audit_logs'],
         stickers: ['get_packs', 'get_stickers'], menu: ['get_menu_items'],
     };
     const actions = new Set(Object.values(expected).flat());
@@ -192,14 +192,14 @@ test('MLP-550 карточка из списка и журнала, окна б�
         await card.locator('button[type=submit]').click();
         await expect(card).toBeHidden();
     }
-    await open('moderation');
+    await open('audit');
     const original = await page.locator('#user_email').inputValue();
     const marker = 'mlp550-' + Date.now() + '@test.local';
     await save(marker);
     await open('users');
     await expect(page.locator('#user_email')).toHaveValue(marker);
     await save(original);
-    await open('moderation');
+    await open('audit');
     await expect(page.locator('#user_email')).toHaveValue(original);
     expect(errors).toEqual([]);
 });

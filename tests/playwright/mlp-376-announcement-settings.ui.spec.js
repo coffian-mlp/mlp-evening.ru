@@ -16,7 +16,7 @@ test('MLP-376 non-admin cannot update announcement settings',async({page})=>{
  const r=await page.request.post(BASE+'/api.php',{form:{action:'update_announcements',csrf_token:csrf,announcements_enabled:'0'}});const body=await r.json();expect(body.success).toBe(false);expect(body.message).toBe("Access Denied");
 });
 test('MLP-376 admin saves settings, preserves masked secrets and sees validation errors',async({page,browserName})=>{
- test.skip(!ADMIN,'run with temporary administrator test-account role');await login(page);await page.goto(BASE+dashboard('announcements'),{waitUntil:'domcontentloaded'});
+ test.skip(!ADMIN,'run with temporary administrator test-account role');await login(page);await page.goto(BASE+dashboard('announcement-settings'),{waitUntil:'domcontentloaded'});
  const form=page.locator('#announcement-settings-form');await expect(form).toBeVisible();await expect(form.locator('[name="announcements_enabled"][type="checkbox"]')).not.toBeChecked();
  const number=form.locator('[name="announcements_next_number"]');const old=await number.inputValue();
  const token=form.locator('[name="announcements_token"]'),proxy=form.locator('[name="announcements_proxy_url"]');await expect(token).toHaveValue('');await expect(proxy).toHaveValue('');await expect(token).toHaveAttribute('type','password');await expect(proxy).toHaveAttribute('type','password');

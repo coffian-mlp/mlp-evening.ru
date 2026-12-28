@@ -5,7 +5,7 @@
 $config = $arResult['config']; // Helper
 ?>
 <div class="card">
-    <h3 class="dashboard-title">🧠 Настройки ИИ Бота (Живая Пони)</h3>
+    <h3 class="dashboard-title">Модели и ключи</h3>
     <form method="post" action="/api.php">
         <input type="hidden" name="action" value="update_settings">
 
@@ -163,6 +163,6 @@ $config = $arResult['config']; // Helper
             <input type="text" name="ai_public_base_url" value="<?= htmlspecialchars($config->getOption('ai_public_base_url', 'https://mlp-evening.ru')) ?>" class="form-input" placeholder="https://mlp-evening.ru">
         </div>
 
-        <button type="submit" class="btn-primary">Сохранить ИИ настройки</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
     </form>
 </div>

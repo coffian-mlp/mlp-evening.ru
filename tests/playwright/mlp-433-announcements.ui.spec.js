@@ -21,11 +21,12 @@ test.afterEach(()=>{
     if(fs.existsSync(path.join(root,'docs/private/mlp426-local.json')))fixture('mlp-426-announcements','cleanup');
     if(fs.existsSync(state))fixture('mlp-425-reasoning','cleanup');
 });
-test('MLP-433 journal shows retained failures, filters successes and refreshes without losing edits',async({page},info)=>{
-    await main(page).locator('.announcement-manual-edit > summary').click();
-    const input=main(page).locator('[name="caption"]');
+test('MLP-433 journal shows retained failures, filters successes and refreshes without losing edits',async({page:posts},info)=>{
+    await main(posts).locator('.announcement-manual-edit > summary').click();
+    const input=main(posts).locator('[name="caption"]');
     await input.fill((await input.inputValue())+'\nНесохранённая правка.');
-    const journal=page.locator('#announcement-journal');await page.locator('.announcement-go-journal').click();
+    const [page]=await Promise.all([posts.waitForEvent('popup'),posts.locator('.announcement-go-journal').click()]);
+    const journal=page.locator('#announcement-journal');
     const entries=page.locator('#announcement-journal-entries');
     await expect(entries.locator('li')).toHaveCount(2);
     await expect(entries).toContainText('Истекло время ожидания Telegram');

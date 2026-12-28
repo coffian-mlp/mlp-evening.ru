@@ -25,6 +25,8 @@ if (isset($argv[1])) {
     }
     $conn = Database::getInstance()->getConnection();
     $questions = static fn() => (int)$conn->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch_row()[1];
+    // Одинаковая ветка случайной очистки remember-токенов в сравниваемых запросах.
+    mt_srand(552);
     $before = $questions();
     ob_start();
     register_shutdown_function(static function () use ($questions, $before) {
@@ -50,13 +52,8 @@ if (isset($argv[1])) {
 foreach (Pages::SECTIONS as $section => $menu) {
     foreach ($menu['tabs'] as $tab => $page) {
         $expected = array_map(fn($args) => implode('/', $args), $page['components']);
-        if ($section === 'announcements' && $tab === 'posts') $expected[] = 'AdminSettings/announcements';
         if ($section === 'episodes' && $tab === 'catalogue') $expected[] = 'EpisodeCatalogue';
-        // Настройки анонсов подключаются как вложенный шаблон без создания AdminSettings.
-        $expectedClasses = [];
-        foreach ($expected as $item) {
-            if ($item !== 'AdminSettings/announcements') $expectedClasses[] = explode('/', $item)[0];
-        }
+        $expectedClasses = array_map(fn($item) => explode('/', $item)[0], $expected);
         foreach (['admin'=>200,'user'=>403,'guest'=>302] as $role=>$code) {
             $command = [PHP_BINARY, __FILE__, $role, $section, $tab];
             $result = shell_exec(implode(' ', array_map('escapeshellarg', $command)));

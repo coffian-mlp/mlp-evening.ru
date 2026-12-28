@@ -30,9 +30,8 @@ ok($badRules === [], 'все правила известных типов' . ($b
 
 echo "\n== Формы дашборда покрыты картой ==\n";
 $templates = [
-    __DIR__ . '/../src/Components/AdminSettings/templates/general/template.php',
     ...array_map(fn($tab) => __DIR__ . "/../src/Components/AdminSettings/templates/$tab/template.php",
-        ['persona','behavior','models','artist','memory','control']),
+        ['appearance','auth','debug','privacy','chat','player','persona','behavior','models','artist','memory','control']),
 ];
 $ignored = ['action', 'csrf_token']; // служебные поля формы
 $missing = [];

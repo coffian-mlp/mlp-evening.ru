@@ -13,6 +13,11 @@ final class AnnouncementSettings
 {
     public static function values(): array
     {
+        return self::channelValues() + self::generationValues();
+    }
+
+    public static function channelValues(bool $withNumber = true): array
+    {
         $c = ConfigManager::getInstance();
         $v = [
             'announcements_enabled'=>(string)$c->getOption('announcements_enabled','0'),
@@ -21,9 +26,17 @@ final class AnnouncementSettings
             'announcements_channel'=>(string)$c->getOption('announcements_channel',Env::get('TELEGRAM_ANNOUNCEMENTS_CHANNEL','@mlp_evening')),
             'announcements_proxy_url'=>(string)$c->getOption('announcements_proxy_url',''),
             'announcements_event_id'=>(string)$c->getOption('announcements_event_id','0'),
-            'announcements_next_number'=>(string)(new AnnouncementStore())->nextNumber(),
         ];
-        foreach (AnnouncementPrompts::defaults()+AnnouncementSchedule::defaults()+AnnouncementContext::defaults() as $key=>$default) $v[$key]=(string)$c->getOption($key,$default);
+        if ($withNumber) $v['announcements_next_number']=(string)(new AnnouncementStore())->nextNumber();
+        foreach (AnnouncementSchedule::defaults() as $key=>$default) $v[$key]=(string)$c->getOption($key,$default);
+        return $v;
+    }
+
+    public static function generationValues(): array
+    {
+        $c = ConfigManager::getInstance();
+        $v = [];
+        foreach (AnnouncementPrompts::defaults()+AnnouncementContext::defaults() as $key=>$default) $v[$key]=(string)$c->getOption($key,$default);
         foreach (['main','reminder'] as $kind) {
             $key='announcements_prompt_image_'.$kind;
             $v[$key]=(string)$c->getOption($key,$c->getOption('announcements_prompt_image',AnnouncementPrompts::defaults()[$key]));
@@ -129,11 +142,15 @@ final class AnnouncementSettings
             if (!$event && (int)$v['announcements_event_id']>0 && $v['announcements_enabled']==='1') throw new \InvalidArgumentException('Выбери активное еженедельное событие с ближайшим показом.');
             if ($event && !AnnouncementSchedule::calculate($event,$v)) throw new \InvalidArgumentException('Выбери еженедельное событие с плейлистом.');
             if ($v['announcements_enabled']==='1' && ($old['announcements_enabled']!=='1' || $bindingChanged || $v['announcements_proxy_url']!==$old['announcements_proxy_url'])) self::ready($v);
-            Transaction::run($db,static function () use ($c,$v) {
+            Transaction::run($db,static function () use ($c,$v,$post) {
                 foreach ($v as $key=>$value) {
+                    // Не материализуем значения по умолчанию другой формы, включая настройки из окружения.
+                    if (!isset($post[$key]) && !($key === 'announcements_proxy_url' && isset($post['announcements_clear_proxy']))) continue;
                     if ($c->getOption($key)!==$value) $c->setOption($key,$value);
                 }
-                (new AnnouncementStore())->reschedule($v);
+                if (array_intersect_key($post, AnnouncementSchedule::defaults())) {
+                    (new AnnouncementStore())->reschedule($v);
+                }
             });
         } finally { $c->flushCache(); $db->query("SELECT RELEASE_LOCK('telegram_announcements')"); }
     }

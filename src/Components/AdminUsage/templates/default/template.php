@@ -1,5 +1,5 @@
 <section class="card usage-card" id="llm-usage" aria-labelledby="usage-title">
-    <div class="usage-heading"><h3 id="usage-title">Потребление Лиры</h3><label>Период <select id="usage-days" class="form-input"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select></label><button type="button" class="btn-secondary" id="usage-refresh">Обновить</button></div>
+    <div class="usage-heading"><h3 id="usage-title">Потребление Лиры</h3><label>Период <select id="usage-days" class="form-input no-custom"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select></label><button type="button" class="btn-primary" id="usage-refresh">Обновить</button></div>
     <p>Каждое обращение к модели, включая повторы и неудачные попытки. Сбор начинается после обновления; подробности хранятся 90 дней.</p>
     <p id="usage-status" role="status">Загрузка…</p>
     <div id="usage-totals"></div>

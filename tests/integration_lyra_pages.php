@@ -15,7 +15,11 @@ if (isset($argv[1])) {
     Auth::check();
     $_SESSION['user_id'] = (int)$db->query("SELECT id FROM users WHERE role='admin' LIMIT 1")->fetch_column();
     if ($argv[1] === 'save') {
+        Auth::refreshRoles();
         $_POST = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+        if ($argv[2] === 'save_stream_settings') Api\SelfHostedStreamController::save();
+        if ($argv[2] === 'save_stream_monitor_settings') Api\EventController::saveMonitoring();
+        if ($argv[2] === 'update_announcements') SettingsController::updateAnnouncements();
         SettingsController::update();
     }
     if (in_array($argv[1], ['row','csv','edit'], true)) {
@@ -29,8 +33,8 @@ if (isset($argv[1])) {
     exit;
 }
 
-function request551(string $query, array $data = []): string {
-    $proc = proc_open([PHP_BINARY, __FILE__, $query], [['pipe','r'],['pipe','w']], $pipes);
+function request551(string $query, array $data = [], string $action = "update_settings"): string {
+    $proc = proc_open([PHP_BINARY, __FILE__, $query, $action], [['pipe','r'],['pipe','w']], $pipes);
     fwrite($pipes[0], json_encode($data, JSON_THROW_ON_ERROR));
     fclose($pipes[0]);
     $body = stream_get_contents($pipes[1]);
@@ -51,6 +55,9 @@ $save = function ($fields) use ($clean) {
     check($clean($body) && (json_decode($body,true)['success'] ?? false), 'Ответ сохранения');
 };
 try {
+    $announcement = Domain\AnnouncementSettings::values();
+    $generation = Domain\AnnouncementPrompts::defaults() + Domain\AnnouncementContext::defaults();
+    $stream = ['stream_source'=>'external','self_hosted_hls_url'=>'/live/evening/index.m3u8','stream_monitor_default_streamer'=>'0'];
     $save($fake);
     check(array_intersect_key($snapshot(), $fake) == $fake, 'Новые значения');
     $before = $snapshot();
@@ -70,6 +77,7 @@ try {
     }
     $owners = [];
     $forms = [];
+    $otherForms = [];
     foreach (Pages::SECTIONS as $section=>$menu) {
         foreach ($menu['tabs'] as $tab=>$page) {
             $query = http_build_query(compact('section','tab'));
@@ -78,11 +86,13 @@ try {
             $doc = new DOMDocument();
             @$doc->loadHTML($body);
             $xpath = new DOMXPath($doc);
-            foreach ($xpath->query('//form[input[@name="action" and (@value="update_settings" or @value="save_stream_settings")]]') as $form) {
+            foreach ($xpath->query('//form[input[@name="action" and (@value="update_settings" or @value="save_stream_settings" or @value="update_announcements")] or @onsubmit="saveStreamMonitorSettings(event)"]') as $form) {
+                $action = $xpath->query('input[@name="action"]', $form)->item(0)?->getAttribute('value') ?? 'save_stream_monitor_settings';
                 $fields = [];
                 foreach ($xpath->query('.//*[@name]', $form) as $field) {
                     $name = $field->getAttribute('name');
-                    if (!isset($keys[$name])) continue;
+                    if ($name === 'default_streamer') $name = 'stream_monitor_default_streamer';
+                    if (!isset($keys[$name]) && !isset($announcement[$name]) && !isset($stream[$name])) continue;
                     $type = $field->getAttribute('type');
                     if ($type === 'hidden') {
                         $fields[$name] = $field->getAttribute('value');
@@ -103,10 +113,42 @@ try {
                         $fields[$name] = $field->tagName === 'textarea' ? $field->textContent : $field->getAttribute('value');
                     }
                 }
-                if ($section === 'bot' || $tab === 'control') $forms[$tab] = $fields;
+                if ($section === 'bot' || ($tab === 'control' && $action === 'update_settings')) {
+                    $forms[$tab] = $fields;
+                } else {
+                    $otherForms[] = [$section, $tab, $action, $fields];
+                }
             }
         }
     }
+    check(!array_diff_key($announcement + $stream, $owners), 'Все поля анонсов, плеера и контроля');
+    check(count($otherForms) === 10, 'Десять дополнительных форм');
+    foreach ($otherForms as [$section, $tab, $action, $fields]) {
+        foreach ($fields as $name=>$_) {
+            $expected = match (true) {
+                isset($generation[$name]) => 'announcements/prompts',
+                isset($announcement[$name]) => 'announcements/settings',
+                $name === 'stream_monitor_default_streamer' => 'stream/control',
+                isset($stream[$name]), $name === 'stream_url' => 'stream/player',
+                str_starts_with($name, 'privacy_') => 'site/privacy',
+                str_starts_with($name, 'theme_') => 'site/appearance',
+                str_starts_with($name, 'smtp_'), str_starts_with($name, 'telegram_') => 'site/auth',
+                $name === 'debug_mode' => 'system/debug',
+                default => 'chat/settings',
+            };
+            check("$section/$tab" === $expected, "$name на $expected");
+        }
+        if ($tab === 'prompts') $fields['announcements_main_chars'] = '721';
+        if ($section === 'announcements' && $tab === 'settings') $fields['announcements_reminder_minutes'] = '121';
+        $before = $snapshot();
+        $post = $action === 'save_stream_monitor_settings' ? ['default_streamer'=>$fields['stream_monitor_default_streamer']] : $fields;
+        $body = request551('save', $post, $action);
+        $after = $snapshot();
+        check($clean($body) && (json_decode($body,true)['success'] ?? false)
+            && array_diff_key($before, $fields) === array_diff_key($after, $fields)
+            && !array_diff_key($fields, $after) && array_intersect_key($after, $fake) == $fake, "$section/$tab $action изолирована");
+    }
+    check($after['announcements_main_chars'] === '721' && $after['announcements_reminder_minutes'] === '121', 'Обе правки сохранены');
     check(array_keys(array_diff_key($keys, $owners)) === ['ai_debug_log','ai_memory_recall_enabled','ai_memory_recall_expand'], 'Ключи без поля');
     check(!array_filter($owners, fn($tabs) => count($tabs) !== 1), 'Каждое поле ровно один раз');
     check(array_keys($forms) === ['control','persona','behavior','models','artist','memory'], 'Шесть форм');
@@ -140,7 +182,7 @@ try {
         check($snapshot() === $before, "Удаление $key");
     }
 } finally {
-    foreach ($keys as $key=>$_) {
+    foreach ($keys + $announcement + $stream as $key=>$_) {
         if (array_key_exists($key, $original)) {
             $db->execute_query('UPDATE site_options SET value=? WHERE key_name=?', [$original[$key],$key]);
         } else {

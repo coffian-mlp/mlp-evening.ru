@@ -5,7 +5,7 @@
 $config = $arResult['config']; // Helper
 ?>
 <div class="card">
-    <h3 class="dashboard-title">🧠 Настройки ИИ Бота (Живая Пони)</h3>
+    <h3 class="dashboard-title">Художница</h3>
     <form method="post" action="/api.php">
         <input type="hidden" name="action" value="update_settings">
 
@@ -20,7 +20,7 @@ $config = $arResult['config']; // Helper
                     <option value="routerai" <?= $ip === 'routerai' ? 'selected' : '' ?>>RouterAI</option>
                     <option value="openai" <?= $ip === 'openai' ? 'selected' : '' ?>>OpenAI-совместимый</option>
                 </select>
-                <p style="font-size: 0.8em; color: #666; margin-top: 3px;">MLP-296: OpenAI-совместимый ходит в /images/generations по базовому URL и ключу из настроек OpenAI выше.</p>
+                <p style="font-size: 0.8em; color: #666; margin-top: 3px;">MLP-296: OpenAI-совместимый ходит в /images/generations по базовому URL и ключу из <a href="<?= htmlspecialchars(\Core\DashboardPages::url('bot', 'models')) ?>">настроек OpenAI</a>.</p>
             </div>
             <div class="form-group" style="flex: 2;">
                 <label class="form-label">Модель генерации картинок (/нарисуй)</label>
@@ -69,6 +69,6 @@ $config = $arResult['config']; // Helper
             <p style="font-size: 0.85em; color: #666; margin-top: 4px;">Лира сама рисует сценку беседы раз в период — только если чат живой; дневной лимит художницы действует, отказы в авто-режиме тихие (MLP-316).</p>
         </div>
 
-        <button type="submit" class="btn-primary">Сохранить ИИ настройки</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
     </form>
 </div>
