@@ -114,7 +114,7 @@ final class ChatKnowledge {
                 $help = $command['command_prefix'].' показывает обновления за последние 30 дней. Зритель может выбрать справку по номеру или названию.';
             }
             if ($command['handler_type'] === 'snowball' && \Domain\Snowball::available(false)) {
-                $snowball = '/' . ltrim($command['command_prefix'], '/') . ' @имя — бросить снежок в участника, без имени — в себя. Один раз в минуту.';
+                $snowball = '/' . ltrim($command['command_prefix'], '/') . ' @имя — бросить снежок в участника, без имени — в себя. Один раз в 30 секунд.';
             }
         }
         return self::block(
