@@ -122,7 +122,7 @@ try {
     $llm = new LLM\LLMManager();
     $details = [];
     for ($i=0; $i<10; $i++) {
-        AddressedTransport::reset([['text'=>'@Synthetic Owner, лови снежок!']]);
+        AddressedTransport::reset([['text'=>'@Synthetic Owner, мой снежок попал в цель!']]);
         AddressedTransport::run(fn()=>SnowballCommand::prepare($llm,$data));
         $messages = AddressedTransport::$calls[0]['messages'] ?? [];
         $task = $messages ? end($messages)['content'] : '';
@@ -130,6 +130,13 @@ try {
             && mb_stripos($task,'подков') === false) $details[] = $match[1];
     }
     check(count($details) === 10 && count(array_unique($details)) > 1, 'обращение без склонения и вариативная зимняя деталь');
+    check(str_contains($task, 'бросила снежок и попала прямо в адресата. Снежок долетел точно в цель, без промахов и рикошетов.'),
+        'задание требует прямого попадания');
+    $phrases = (new ReflectionClass(SnowballCommand::class))->getConstant('FALLBACKS');
+    check(count(array_unique($phrases)) === 8 && count($phrases) === 8
+        && !preg_grep('/лови|в пути|по высокой дуге|береги нос/iu', $phrases)
+        && count(preg_grep('/\b(?:попала?|угодила?|попадание|долетел)\b/iu', $phrases)) === 8,
+        'все восемь запасных фраз сообщают о попадании');
     foreach (['','synthetic/main'] as $model) {
         $cfg->setOption('ai_fast_model',$model);
         AddressedTransport::reset([]);
