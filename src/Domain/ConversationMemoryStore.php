@@ -161,6 +161,7 @@ final class ConversationMemoryStore
     /** Only a genuinely used returning block gets an atomic delivery receipt. */
     public function publishArrival(int $uid,string $token,int $bot,string $name,string $text,array $quotes=[]): int|false {
         if(Transaction::active($this->db))return false;
+        $text=SnowballMarker::strip($text);
         $lock='chat_add_'.$bot;$held=false;$transport=false;$chat=new ChatManager();
         try{
             $held=(bool)(int)$this->db->query("SELECT GET_LOCK('$lock',0)")->fetch_row()[0];if(!$held)return false;

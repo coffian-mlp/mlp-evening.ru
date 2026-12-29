@@ -64,6 +64,7 @@ class ChatComponent extends Component {
         $app->addCss('/src/Components/Chat/assets/chat-core.css');
         $app->addJs('/src/Components/Chat/assets/keyword-alerts.js');
         $app->addJs('/src/Components/Chat/assets/command-interactions.js');
+        $app->addJs('/src/Components/Chat/assets/chat-snowball.js');
         $app->addJs('/src/Components/Chat/assets/chat-core.js');
 
         if ($this->templateName === 'embedded') {
@@ -90,6 +91,9 @@ class ChatComponent extends Component {
                 $canViewOwnMemory = \Domain\BotMemoryManager::canViewOwn();
                 foreach ($bcm->getActive() as $cmd) {
                     $ht = (string)($cmd['handler_type'] ?? '');
+                    if ($ht === 'snowball' && !\Domain\Snowball::available(Auth::isAdmin())) {
+                        continue;
+                    }
                     if (in_array($ht, ['poll', 'attendance'], true) && !$canCreatePoll) {
                         continue;
                     }

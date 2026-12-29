@@ -1085,6 +1085,15 @@ class LLMManager {
         return null;
     }
 
+    /** A missing or identical fast model must never route a short reply to the primary. */
+    public function fastLiveTextBounded(string $instruction, int $seconds): ?string {
+        $fast = $this->primaryAndFastProviders()['fast'] ?? null;
+        if (!$fast) return null;
+        $speech = clone $this;
+        $speech->providers = [$fast];
+        return $speech->liveTextBounded($instruction, null, time() + $seconds, $seconds);
+    }
+
     public function liveTextBounded(string $instruction, ?string $mustContain, int $deadlineSec, int $timeoutSec = 10, ?string $trustedTask = null, ?array $actionContext = null): ?string {
         $this->lastLiveIssue = null;
         if (!(int)ConfigManager::getInstance()->getOption('ai_live_confirm', 1)) return null;

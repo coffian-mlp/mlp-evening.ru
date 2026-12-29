@@ -247,7 +247,7 @@ class JobQueue {
     public function recoverStaleCommandReplies(int $seconds = 600): void {
         $stmt = $this->db->prepare("UPDATE llm_jobs SET status='pending',run_after=DATE_ADD(NOW(),INTERVAL 60 SECOND),attempts=attempts+1
             WHERE status='processing' AND type='dynamic_command' AND claimed_at<DATE_SUB(NOW(),INTERVAL ? SECOND)
-            AND (JSON_UNQUOTE(JSON_EXTRACT(payload,'$.command.handler_type')) IN ('text','schedule','command_reply_delivery','whats_new'))");
+            AND (JSON_UNQUOTE(JSON_EXTRACT(payload,'$.command.handler_type')) IN ('text','schedule','command_reply_delivery','whats_new','snowball'))");
         $stmt->bind_param('i', $seconds); $stmt->execute();
     }
 

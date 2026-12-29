@@ -10,7 +10,7 @@ final class CommandReplyDelivery {
 
     public static function handles(array $job): bool {
         return ($job['type'] ?? '') === 'dynamic_command'
-            && in_array($job['data']['command']['handler_type'] ?? '', ['text', 'schedule', 'command_reply_delivery', 'whats_new'], true);
+            && in_array($job['data']['command']['handler_type'] ?? '', ['text', 'schedule', 'command_reply_delivery', 'whats_new', 'snowball'], true);
     }
 
     public static function confirmation(LLMManager $llm, string $instruction, string $fallback, array $quotes, ?string $mustContain, string $message): bool {
@@ -49,6 +49,15 @@ final class CommandReplyDelivery {
                 $job['data']['prepared_reply'] = ['text' => $job['data']['confirmation']['fallback'], 'quotes' => $job['data']['confirmation']['quotes']];
                 $job['data'] = $queue->savePayload($id, $job['data']);
             }
+            if (($job['data']['command']['handler_type'] ?? '') === 'snowball') {
+                if (!SnowballCommand::allowed($job['data'])) { $queue->complete([$id]); return; }
+                if (!isset($job['data']['prepared_reply'])) {
+                    $job['data']['prepared_reply'] = SnowballCommand::prepare($llm, $job['data']);
+                    $job['data'] = $queue->savePayload($id, $job['data']);
+                }
+                self::publish($llm, $job);
+                return;
+            }
             if (isset($job['data']['prepared_reply'])) {
                 if (self::publish($llm, $job)) return;
             } elseif ($enabled || isset($job['data']['confirmation'])) {
@@ -82,9 +91,10 @@ final class CommandReplyDelivery {
         $reply = $job['data']['prepared_reply']; $payload = null; $receipt = 0;
         if (str_contains($reply['text'], '@')) $reply['text'] = \Domain\UserMention::addressMentions($reply['text'], (new \Domain\UserManager())->mentionDirectory());
         $chat = $llm->getChatManager();
+        $target = ($job['data']['command']['handler_type'] ?? '') === 'snowball' ? $job['data']['snowball_target'] : null;
         try {
             $messageId = $chat->addInteractionMessageGuarded($llm->getBotUserId(), $llm->getBotNickname(), $reply['text'], $reply['quotes'],
-                function () use ($db, $id, &$payload, &$receipt) {
+                function () use ($db, $id, &$payload, &$receipt, $target, $reply) {
                     $stmt = $db->prepare('SELECT payload FROM llm_jobs WHERE id=? FOR UPDATE');
                     $stmt->bind_param('i', $id); $stmt->execute();
                     $row = $stmt->get_result()->fetch_assoc();
@@ -92,12 +102,21 @@ final class CommandReplyDelivery {
                     $payload = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
                     $receipt = (int)($payload['reply_message_id'] ?? 0);
                     if ($receipt > 0) throw new \RuntimeException('Reply already delivered');
+                    if ($target !== null || isset($payload['snowball_target'])) {
+                        if (($payload['command']['handler_type'] ?? '') !== 'snowball'
+                            || $target !== $payload['snowball_target'] || !SnowballCommand::allowed($payload, $reply['text'])) {
+                            throw new SnowballCancelled();
+                        }
+                    }
                     if (!ScheduleAnnouncement::allowed($payload, true)) throw new \RuntimeException('Schedule occurrence excluded');
                 },
                 function (int $messageId) use ($id, &$payload) {
                     $payload['reply_message_id'] = $messageId;
                     (new JobQueue())->savePayload($id, $payload); (new JobQueue())->complete([$id]);
-                }, true);
+                }, true, $target ?: null);
+        } catch (SnowballCancelled) {
+            (new JobQueue())->complete([$id]);
+            return 0;
         } catch (\Throwable $error) {
             if ($receipt < 1) {
                 if (ScheduleAnnouncement::cancelIfExcluded(new JobQueue(), $job)) return 0;

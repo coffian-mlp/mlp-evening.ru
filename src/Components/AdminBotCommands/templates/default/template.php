@@ -35,6 +35,9 @@ use Domain\Auth;
                         <option value="image">Картинка /нарисуй (генерация)</option>
                         <option value="image_chat">Сценка чата /нарисуйчат (режиссёр+генерация)</option>
                         <option value="attendance">Перекличка /перерыв (кнопка «Я тут!»)</option>
+                        <?php if (!empty($arResult['supports_snowball'])): ?>
+                            <option value="snowball">Снежок (зимняя команда)</option>
+                        <?php endif; ?>
                         <option value="whats_new">Что нового (справки о функциях сайта)</option>
                         <option value="memory_add">Память /запомни (без LLM)</option>
                         <option value="memory_show">Память /память (без LLM)</option>
@@ -105,6 +108,7 @@ use Domain\Auth;
                                         'schedule'   => ['Schedule', '#17a2b8'],
                                         'poll'       => ['Poll',     '#6f42c1'],
                                         'attendance' => ['Attendance', '#6f42c1'],
+                                        'snowball'   => ['Снежок', '#426382'],
                                         'whats_new'  => ['Что нового', '#426382'],
                                         'todo'       => ['Todo',     '#fd7e14'],
                                         'image'      => ['Art',      '#d63384'],

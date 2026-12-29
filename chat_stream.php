@@ -66,7 +66,7 @@ if ($lastId === 0) {
     // so we can send them directly.
     
     foreach ($history as $msg) {
-        sendEvent($msg);
+        sendEvent($msg + ['backlog' => true]);
         if ($msg['id'] > $lastId) {
             $lastId = $msg['id'];
         }
@@ -87,6 +87,7 @@ if ($currentUserId && \Domain\Privacy::isActive((int)$currentUserId)) {
     } catch (Exception $e) { /* Ignore DB error if col missing */ }
 }
 
+$firstBatch = true;
 while (true) {
     if (time() - $start > $maxExecTime) {
         // Graceful exit to let client reconnect
@@ -129,7 +130,7 @@ while (true) {
     
     if (!empty($newMessages)) {
         foreach ($newMessages as $msg) {
-            sendEvent($msg);
+            sendEvent($firstBatch ? $msg + ['backlog' => true] : $msg);
             // Обновляем lastId только если это реально новое сообщение, а не старое отредактированное
             if ($msg['id'] > $lastId) {
                 $lastId = $msg['id'];
@@ -141,6 +142,7 @@ while (true) {
         flush();
     }
 
+    $firstBatch = false;
     // Sleep to prevent CPU hogging
     sleep(2);
     

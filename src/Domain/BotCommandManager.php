@@ -33,6 +33,12 @@ class BotCommandManager {
         return $rows;
     }
 
+    /** During a rolling update, an unknown ENUM value would silently become empty in non-strict mode. */
+    public function supportsSnowball(): bool {
+        $column = $this->db->query("SHOW COLUMNS FROM bot_commands LIKE 'handler_type'")->fetch_assoc();
+        return str_contains($column['Type'] ?? '', "'snowball'");
+    }
+
     /** Все команды (для админки), по алфавиту префикса. */
     public function getAll(): array {
         $rows = [];

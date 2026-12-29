@@ -26,6 +26,9 @@ class BotCommandController {
         }
 
         $commands = new BotCommandManager();
+        if ($handler_type === 'snowball' && !$commands->supportsSnowball()) {
+            Response::json(false, 'Обработчик пока недоступен. Требуется обновление базы данных.', 'error');
+        }
         if ($id > 0) {
             $commands->update($id, $command_prefix, $description, $handler_type, $system_prompt, $is_active);
             Response::json(true, "Команда обновлена!", 'success', ['reload' => true]);

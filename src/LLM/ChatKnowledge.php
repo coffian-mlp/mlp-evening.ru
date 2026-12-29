@@ -108,10 +108,13 @@ final class ChatKnowledge {
         $users = (new UserManager())->getAllUsers();
         $commands = (new BotCommandManager())->getActive();
         $help = null;
+        $snowball = null;
         foreach ($commands as $command) {
             if ($command['handler_type'] === 'whats_new') {
                 $help = $command['command_prefix'].' показывает обновления за последние 30 дней. Зритель может выбрать справку по номеру или названию.';
-                break;
+            }
+            if ($command['handler_type'] === 'snowball' && \Domain\Snowball::available(false)) {
+                $snowball = '/' . ltrim($command['command_prefix'], '/') . ' @имя — бросить снежок в участника, без имени — в себя. Один раз в минуту.';
             }
         }
         return self::block(
@@ -119,6 +122,7 @@ final class ChatKnowledge {
             self::rolesLine(is_array($users) ? $users : [], $ownerId, $botId),
             self::drawingLine($commands),
             $help,
+            $snowball,
             'Если сама заметишь на картинке явную ошибку, можешь по-доброму пошутить про эту деталь, особенно в нейроарте. '
                 . 'Например, пони с пятой ногой пригодится запасная подкова. К работам, нарисованным от руки, не придирайся. Не высмеивай автора.'
         );

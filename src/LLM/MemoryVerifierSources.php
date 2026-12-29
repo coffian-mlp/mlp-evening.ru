@@ -72,7 +72,7 @@ final class MemoryVerifierSources
     private function source(string $type,int $id):?array
     {
         return ($type==='chat'
-            ?$this->db->run('SELECT id,user_id,username,message,created_at,edited_at,is_deleted,quoted_msg_ids,conversation_revision FROM chat_messages WHERE id=?',[$id])
+            ?$this->db->run('SELECT id,user_id,username,'.\Domain\SnowballMarker::visibleSql().' AS message,created_at,edited_at,is_deleted,quoted_msg_ids,conversation_revision FROM chat_messages WHERE id=?',[$id])
             :$this->db->run('SELECT id,user_id,created_by,text,kind,source,created_at,updated_at FROM bot_memory WHERE id=?',[$id]))[0]??null;
     }
 

@@ -15,7 +15,9 @@ class AdminBotCommandsComponent extends Component {
         // MLP-255: мутации (save/delete_bot_command) переехали в api.php →
         // Api\BotCommandController; компонент только рендерит.
         if ($this->templateName === 'default') {
-            $this->result['commands'] = (new BotCommandManager())->getAll();
+            $manager = new BotCommandManager();
+            $this->result['commands'] = $manager->getAll();
+            $this->result['supports_snowball'] = $manager->supportsSnowball();
         }
 
         $this->includeTemplate();

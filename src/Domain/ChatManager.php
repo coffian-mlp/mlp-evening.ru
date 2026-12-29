@@ -86,7 +86,7 @@ class ChatManager {
     public function addMessage($userId, $username, $message, $quotedMsgIds = [], bool $deferTransport = false) {
         $this->assertCanSend((int)$userId);
 
-        $message = trim($message);
+        $message = SnowballMarker::isBot((int)$userId) ? SnowballMarker::strip($message) : trim($message);
         if (empty($message)) {
             return false;
         }
@@ -155,7 +155,7 @@ class ChatManager {
     }
 
     public function editMessage($messageId, $userId, $newMessage) {
-        $newMessage = trim($newMessage);
+        $newMessage = SnowballMarker::isBot((int)$userId) ? SnowballMarker::strip($newMessage) : trim($newMessage);
         if (empty($newMessage)) return false;
 
         $stmt = $this->db->prepare("SELECT user_id, created_at, is_deleted FROM chat_messages WHERE id = ?");
@@ -359,7 +359,7 @@ class ChatManager {
           LEFT JOIN users u ON cm.user_id = u.id 
           LEFT JOIN user_options uo_color ON u.id = uo_color.user_id AND uo_color.option_key = 'chat_color'
           LEFT JOIN user_options uo_avatar ON u.id = uo_avatar.user_id AND uo_avatar.option_key = 'avatar_url'
-          WHERE cm.message LIKE ? AND cm.is_deleted = 0 " . Privacy::sqlFilter('cm.user_id') . "
+          WHERE " . SnowballMarker::visibleSql(true) . " LIKE ? AND cm.is_deleted = 0 " . Privacy::sqlFilter('cm.user_id') . "
           ORDER BY cm.id DESC LIMIT ? OFFSET ?";
           
         $stmt = $this->db->prepare($sql);
@@ -739,6 +739,7 @@ class ChatManager {
                 $qRes = $this->db->query($qQuery);
                 if ($qRes) {
                     foreach (Privacy::redactRows($qRes->fetch_all(MYSQLI_ASSOC)) as $qRow) {
+                        if (!$qRow['is_deleted']) SnowballMarker::extract($qRow, false);
                         if ($captureQuoteVersions && !$qRow['is_deleted']) {
                             $qRow['interaction_source_version'] = self::interactionSourceVersion($qRow);
                         }
@@ -773,7 +774,10 @@ class ChatManager {
         }
 
         foreach ($messages as &$msg) {
-            if (empty($msg['is_deleted'])) $msg['interaction_source_version'] = self::interactionSourceVersion($msg);
+            if (empty($msg['is_deleted'])) {
+                SnowballMarker::extract($msg, true);
+                $msg['interaction_source_version'] = self::interactionSourceVersion($msg);
+            }
             // Форматируем дату в ISO 8601 UTC (добавляем Z)
             if ($msg['created_at']) {
                 $msg['created_at'] = gmdate('Y-m-d\TH:i:s\Z', strtotime($msg['created_at'] . ' UTC'));
@@ -899,6 +903,7 @@ class ChatManager {
                 if (empty($row['chat_color'])) $row['chat_color'] = '#6d2f8e';
                 if ($captureMemoryVersion) {
                     $source = $row; $source['username'] = $row['memory_source_username'];
+                    SnowballMarker::extract($source, false);
                     $row['_memory_signature'] = \LLM\MemoryEpisodeBuilder::signature($source, 'chat');
                     $row['_memory_utc'] = $row['created_at'];
                     $row['_memory_revision'] = (int)($row['conversation_revision']??0);
@@ -1018,7 +1023,7 @@ class ChatManager {
         $stmt = $this->db->prepare(
             "SELECT cm.id, cm.user_id,
                     COALESCE(NULLIF(u.nickname, ''), u.login, cm.username) AS username,
-                    cm.message AS text, cm.created_at, cm.edited_at, cm.conversation_revision
+                    " . SnowballMarker::visibleSql(true) . " AS text, cm.created_at, cm.edited_at, cm.conversation_revision
              FROM chat_messages cm
              LEFT JOIN users u ON cm.user_id = u.id
              WHERE cm.id > ? AND cm.is_deleted = 0 " . Privacy::sqlFilter('cm.user_id') . "
@@ -1045,7 +1050,7 @@ class ChatManager {
         $hours = max(1, $hours);
         $limit = max(1, min(2000, $limit));
         $stmt = $this->db->prepare(
-            "SELECT id, message, created_at FROM chat_messages
+            "SELECT id, " . SnowballMarker::visibleSql() . " AS message, created_at FROM chat_messages
              WHERE user_id = ? AND is_deleted = 0 AND created_at > UTC_TIMESTAMP() - INTERVAL ? HOUR
              ORDER BY id DESC LIMIT ?"
         );
@@ -1063,7 +1068,7 @@ class ChatManager {
     public function recentAddressCandidates(int $botId, int $hours): \Generator {
         $before = PHP_INT_MAX;
         $stmt = $this->db->prepare(
-            "SELECT id, message, created_at FROM chat_messages
+            "SELECT id, " . SnowballMarker::visibleSql() . " AS message, created_at FROM chat_messages
              WHERE user_id = ? AND is_deleted = 0 AND id < ?
                AND created_at > UTC_TIMESTAMP() - INTERVAL ? HOUR AND message LIKE '%@%'
              ORDER BY id DESC LIMIT 64"
@@ -1133,6 +1138,7 @@ class ChatManager {
             if (!$row || !empty($row['is_deleted']) || (int)$row['user_id'] !== (int)$binding['user_id']) {
                 throw new \Core\UserError('Исходная команда недоступна. Повтори команду.');
             }
+            SnowballMarker::extract($row, false);
             $row['raw_message'] = $row['message'];
             $row['interaction_source_version'] = self::interactionSourceVersion($row);
             $version = self::interactionSourceVersion($row, $binding['version_encoding'] ?? 'storage_v2');
@@ -1147,18 +1153,22 @@ class ChatManager {
 
     /** Owns a short transaction; guard/bind callbacks perform DB work only, transport follows commit. */
     public function addInteractionMessageGuarded(int $botId, string $username, string $text,
-        array $quotes, callable $guard, callable $bind, bool $deferTransport = false): int {
+        array $quotes, callable $guard, callable $bind, bool $deferTransport = false, ?int $snowballTarget = null): int {
         if (\Infra\Transaction::depth($this->db) !== 0) {
             throw new \RuntimeException('Guarded publication must own its transaction');
+        }
+        $text = htmlspecialchars(SnowballMarker::strip($text), ENT_QUOTES, 'UTF-8');
+        if ($text === '') throw new \RuntimeException('Empty interaction reply');
+        if ($snowballTarget !== null) {
+            if (!SnowballMarker::isBot($botId)) throw new \RuntimeException('Invalid snowball author');
+            $text .= SnowballMarker::marker($snowballTarget);
         }
         $id = \Infra\Transaction::run($this->db, function () use ($botId, $username, $text, $quotes, $guard, $bind) {
             $guard();
             $this->assertCanSend($botId);
-            if (trim($text) === '') throw new \RuntimeException('Empty interaction reply');
-            $escaped = htmlspecialchars(trim($text), ENT_QUOTES, 'UTF-8');
             $quotedJson = json_encode(array_values(array_unique(array_map('intval', $quotes))), JSON_THROW_ON_ERROR);
             $stmt = $this->db->prepare('INSERT INTO chat_messages (user_id,username,message,created_at,quoted_msg_ids) VALUES (?,?,?,UTC_TIMESTAMP(),?)');
-            $stmt->bind_param('isss', $botId, $username, $escaped, $quotedJson);
+            $stmt->bind_param('isss', $botId, $username, $text, $quotedJson);
             $stmt->execute();
             $id = (int)$stmt->insert_id;
             $bind($id);
@@ -1175,7 +1185,7 @@ class ChatManager {
         if ($message) { $message['type'] = 'message'; $this->broadcast($message); }
     }
 
-    /** Exact persisted HTML text and one UTC timestamp form; legacy encodings are origin-specific. */
+    /** Stored HTML without snowball metadata and one UTC timestamp form; legacy encodings are origin-specific. */
     public static function interactionSourceVersion(array $message, string $encoding = 'storage_v2'): string
     {
         $text = (string)($message['raw_message'] ?? $message['message'] ?? '');
@@ -1208,7 +1218,7 @@ class ChatManager {
     /** Bounded public, nondeleted evidence for a past viewing window; never current chat. */
     public function getAnnouncementEvidence(string $fromUtc, string $toUtc, int $limit = 180): array {
         $limit = max(1, min(180, $limit));
-        $stmt = $this->db->prepare('SELECT cm.id,cm.user_id,COALESCE(NULLIF(u.nickname,""),u.login,cm.username) AS username,LEFT(cm.message,1200) AS message,cm.created_at FROM chat_messages cm LEFT JOIN users u ON u.id=cm.user_id WHERE cm.is_deleted=0 ' . Privacy::sqlFilter('cm.user_id') . ' AND cm.created_at>=? AND cm.created_at<? ORDER BY cm.id DESC LIMIT ?');
+        $stmt = $this->db->prepare('SELECT cm.id,cm.user_id,COALESCE(NULLIF(u.nickname,""),u.login,cm.username) AS username,LEFT(' . SnowballMarker::visibleSql(true) . ',1200) AS message,cm.created_at FROM chat_messages cm LEFT JOIN users u ON u.id=cm.user_id WHERE cm.is_deleted=0 ' . Privacy::sqlFilter('cm.user_id') . ' AND cm.created_at>=? AND cm.created_at<? ORDER BY cm.id DESC LIMIT ?');
         $stmt->bind_param('ssi', $fromUtc, $toUtc, $limit);
         $stmt->execute();
         return array_reverse($stmt->get_result()->fetch_all(MYSQLI_ASSOC));
@@ -1261,7 +1271,7 @@ class ChatManager {
             if (!$ids) return [];
             $where = ' WHERE id IN (' . implode(',', $ids) . ')';
         }
-        return $this->db->query('SELECT * FROM chat_messages' . $where . ' ORDER BY id' . ($lock ? ' FOR UPDATE' : ''))->fetch_all(MYSQLI_ASSOC);
+        return $this->db->query('SELECT chat_messages.*, ' . SnowballMarker::visibleSql() . ' AS message FROM chat_messages' . $where . ' ORDER BY id' . ($lock ? ' FOR UPDATE' : ''))->fetch_all(MYSQLI_ASSOC);
     }
 
     /** Prefix candidates are confirmed by PHP stem equality before IDs leave the owner. */
@@ -1269,7 +1279,7 @@ class ChatManager {
         $roots=array_slice(array_values($roots),0,12);if(!$roots)return [];
         $parts=[];$values=[];$types='';
         foreach($roots as$root){$parts[]='IF(message LIKE ?,?,0)';$values[]='%'.str_replace(['\\','%','_'],['\\\\','\\%','\\_'],$root).'%';$values[]=(float)($weights[$root]??1.0);$types.='sd';}
-        $stmt=$this->db->prepare('SELECT id,message,('.implode('+',$parts).') AS candidate_score FROM chat_messages WHERE is_deleted=0 HAVING candidate_score>0 ORDER BY candidate_score DESC,id DESC LIMIT 80');
+        $stmt=$this->db->prepare('SELECT id,message,('.implode('+',$parts).') AS candidate_score FROM (SELECT id,'.SnowballMarker::visibleSql().' AS message FROM chat_messages WHERE is_deleted=0) visible_chat HAVING candidate_score>0 ORDER BY candidate_score DESC,id DESC LIMIT 80');
         $stmt->bind_param($types,...$values);$stmt->execute();$masks=[];
         foreach($stmt->get_result()->fetch_all(MYSQLI_ASSOC)as$row){$mask=(int)$confirm($row['message'],$roots);if($mask)$masks[(int)$row['id']]=$mask;}
         $scores=[];foreach($masks as$id=>$mask){$scores[$id]=0.0;foreach($roots as$i=>$root)if($mask&(1<<$i))$scores[$id]+=(float)($weights[$root]??1.0);}
@@ -1288,14 +1298,14 @@ class ChatManager {
             $conditions[]="(message LIKE ? AND REGEXP_LIKE(REPLACE(REPLACE(message,'ё','е'),'Ё','Е'),?))";
         }
         $where=implode(' AND ',$conditions);
-        $stmt=$this->db->prepare('SELECT id FROM chat_messages WHERE is_deleted=0 AND '.$where.' ORDER BY id DESC LIMIT 40');
+        $stmt=$this->db->prepare('SELECT id FROM (SELECT id,'.SnowballMarker::visibleSql().' AS message FROM chat_messages WHERE is_deleted=0) visible_chat WHERE '.$where.' ORDER BY id DESC LIMIT 40');
         $stmt->bind_param(str_repeat('s',count($values)),...$values);$stmt->execute();return array_map('intval',array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC),'id'));
     }
 
     /** Bounded source window; raw rows stay inside memory composition. */
     public function conversationMemoryRows(int $since, bool $lock = false): array {
         $date = gmdate('Y-m-d H:i:s', $since);
-        $stmt = $this->db->prepare('SELECT * FROM chat_messages WHERE created_at>=? ORDER BY created_at,id LIMIT 5001' . ($lock ? ' FOR UPDATE NOWAIT' : ''));
+        $stmt = $this->db->prepare('SELECT chat_messages.*, ' . SnowballMarker::visibleSql() . ' AS message FROM chat_messages WHERE created_at>=? ORDER BY created_at,id LIMIT 5001' . ($lock ? ' FOR UPDATE NOWAIT' : ''));
         $stmt->bind_param('s', $date); $stmt->execute();
         return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     }
@@ -1319,7 +1329,7 @@ class ChatManager {
 
     /** Recent visible bot drawings, regardless of automatic/manual origin; captions are data. */
     public function recentBotDrawings(int $botId): array {
-        $stmt = $this->db->prepare("SELECT id,message FROM chat_messages WHERE user_id=? AND is_deleted=0 AND message LIKE '%](/upload/lyra/%' ORDER BY id DESC LIMIT 5");
+        $stmt = $this->db->prepare("SELECT id," . SnowballMarker::visibleSql() . " AS message FROM chat_messages WHERE user_id=? AND is_deleted=0 AND message LIKE '%](/upload/lyra/%' ORDER BY id DESC LIMIT 5");
         $stmt->bind_param('i', $botId);
         $stmt->execute();
         return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);

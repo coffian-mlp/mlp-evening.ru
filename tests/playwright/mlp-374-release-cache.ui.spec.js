@@ -60,7 +60,7 @@ test('MLP-545 service worker activates, retires the previous cache and serves ca
     await page.evaluate(async () => { await caches.open('mlp-evening-v4.17.0-mlp545'); });
     await page.goto(site.origin + '/episodes.php');
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp552');
+    await expect.poll(() => page.evaluate(() => caches.keys())).toContain('mlp-evening-v4.17.0-mlp555');
     await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('mlp-evening-v4.17.0-mlp545');
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -94,6 +94,8 @@ test('MLP-545 service worker activates, retires the previous cache and serves ca
     const chat = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-core.js')).text());
     expect(chat).toContain('mlp:chat-message');
     expect(chat).toContain('mlp:close-reactions');
+    const snowball = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/chat-snowball.js')).text());
+    expect(snowball).toContain('snowball-flight');
     const keywords = await page.evaluate(async () => (await fetch('/src/Components/Chat/assets/keyword-alerts.js')).text());
     expect(keywords).toContain('function wordForms(word)');
     const reactions = await page.evaluate(async () => (await fetch('/src/Components/StreamReactions/templates/default/script.js')).text());

@@ -11,6 +11,8 @@
 $(document).ready(function() {
     const chatMessages = document.getElementById('chat-messages');
 
+    const snowballs = chatMessages && window.ChatSnowball?.(chatMessages);
+
     // Wrapped account names can make the header taller than its base 60px.
     const chatTopBar = document.querySelector('.chat-top-bar');
     if (chatTopBar) {
@@ -600,6 +602,7 @@ $(document).ready(function() {
     function createMessageElement(data) {
         const div = document.createElement('div');
         div.className = 'chat-message';
+        snowballs?.mark(div, data);
         div.dataset.id = data.id; // Store message ID
         div.dataset.userId = data.user_id; // Store User ID for moderation
         div.dataset.userRole = data.role || 'user'; // Store User Role for moderation check
@@ -1391,6 +1394,7 @@ $(document).ready(function() {
             const row = appendMessage(data);
             // The initial SSE batch is the same history returned by get_messages.
             if (live && !data.deleted && !data.edited_at && data.type !== 'update' && Number(data.id) > notificationAfterId) {
+                snowballs?.launch(row, data);
                 let preview;
                 function getPreview() {
                     if (!preview) {
@@ -1564,6 +1568,7 @@ $(document).ready(function() {
 
                 const sub = centrifugeInstance.newSubscription("public:chat");
 
+                snowballs?.watchRecovery(sub);
                 sub.on('publication', function(ctx) {
                     processIncomingData(ctx.data);
                 });

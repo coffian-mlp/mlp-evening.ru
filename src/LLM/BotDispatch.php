@@ -17,6 +17,10 @@ class BotDispatch {
     /** Диспетчеризация триггера: очередь или inline (с lifelike-задержкой). */
     public static function dispatch(string $type, array $payload): void {
         if (!\Domain\Privacy::payloadAllowed($payload)) return;
+        if ($type === 'dynamic_command' && ($payload['command']['handler_type'] ?? '') === 'snowball') {
+            SnowballCommand::dispatch($payload);
+            return;
+        }
         if ($type === 'dynamic_command' && ($payload['command']['handler_type'] ?? '') === 'whats_new') {
             WhatsNewCommand::enqueue($payload);
             return;

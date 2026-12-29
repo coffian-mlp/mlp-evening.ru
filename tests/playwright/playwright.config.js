@@ -11,7 +11,7 @@ module.exports = {
   projects: [
     { name: 'api', testIgnore: /\.ui\.spec\.js$/ },
     { name: 'chromium-ui', testMatch: /\.ui\.spec\.js$/, use: { browserName: 'chromium' } },
-    { name: 'webkit-ui', testMatch: /mlp-(550-admin-pages|551-lyra-pages|552-admin-sections|554-logout-header)\.ui\.spec\.js$/, use: { browserName: 'webkit' } },
+    { name: 'webkit-ui', testMatch: /mlp-(550-admin-pages|551-lyra-pages|552-admin-sections|554-logout-header|555-snowball)\.ui\.spec\.js$/, use: { browserName: 'webkit' } },
     { name: 'firefox-ui', testMatch: /\.ui\.spec\.js$/, use: {
       browserName: 'firefox',
       // Локальная песочница выставляет системный прокси — Gecko его подхватывает
