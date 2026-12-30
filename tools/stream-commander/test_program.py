@@ -187,7 +187,21 @@ class ProgramTest(unittest.TestCase):
         status.media_state = "OBS_MEDIA_STATE_PLAYING"
         self.assertFalse(out.ended(clip()))
         status.media_state = "OBS_MEDIA_STATE_ENDED"
+        out.loaded -= 5
         self.assertTrue(out.ended(clip()))
+
+    def test_false_end_after_file_change(self):
+        """Сразу после смены файла OBS отдаёт ENDED прошлого ролика: перерыв не должен оборваться."""
+        status = cmd.obs_client().get_media_input_status.return_value
+        status.media_state = "OBS_MEDIA_STATE_ENDED"
+        out = cmd.Output({})
+        with patch.object(cmd.time, "monotonic", return_value=100) as now:
+            out.start(clip())
+            now.return_value = 100.05
+            self.assertFalse(out.ended(clip()))
+            now.return_value = 103
+            self.assertTrue(out.ended(clip()))
+        self.assertTrue(cmd.Output({}).ended(clip()))
 
     def test_chat_and_autopilot(self):
         show = Show([episode("A"), episode("B"), episode("C")], Deck([[clip(150)]]))
@@ -549,6 +563,7 @@ class ProgramTest(unittest.TestCase):
         d.tick(800)
         self.assertEqual(d.current.path, "b")
         self.obs_status("b", "ENDED")
+        d.output.loaded -= 100
         d.tick(900)
         d.output.mpc.open.assert_called_once_with("B")
         self.site.assert_called_once()

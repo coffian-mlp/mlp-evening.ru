@@ -26,6 +26,7 @@ import glob
 import html
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -609,6 +610,7 @@ class Output:
         self.mpc = MPC(cfg.get("mpc_url", "http://127.0.0.1:13579"))
         self.client = None
         self.cursor = 0
+        self.loaded = -math.inf  # время последней загрузки файла в OBS
 
     @property
     def obs(self):
@@ -669,6 +671,7 @@ class Output:
             }, True)
             self.scene(SCENE_BREAK)
             self.action("RESTART")
+            self.loaded = time.monotonic()
             if resume and self.cursor:
                 self.seek(self.cursor, before)
             self.overlay(item.kind == "break")
@@ -733,7 +736,8 @@ class Output:
         state = self.obs.get_media_input_status(BREAK_SOURCE).media_state
         if state == "OBS_MEDIA_STATE_ERROR":
             raise RuntimeError(f"OBS не открыл {item.path}")
-        return state == "OBS_MEDIA_STATE_ENDED"
+        # Первые десятки миллисекунд после смены файла OBS отдаёт ENDED прошлого ролика.
+        return state == "OBS_MEDIA_STATE_ENDED" and time.monotonic() - self.loaded >= 2
 
 
 class Director:
