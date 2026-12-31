@@ -43,7 +43,7 @@ try {
     };
     $replies = fn($source) => $db->execute_query('SELECT id,message FROM chat_messages WHERE id>? AND user_id=? ORDER BY id',[$source,$bot])->fetch_all(MYSQLI_ASSOC);
     $reaction = fn($source) => $db->execute_query('SELECT 1 FROM chat_reactions WHERE message_id=? AND user_id=?',[$source,$bot])->num_rows;
-    $expire = fn() => $db->execute_query("UPDATE llm_jobs SET created_at=NOW()-INTERVAL 30 SECOND WHERE id>?",[$fixture['llm_jobs']]);
+    $expire = fn() => $db->execute_query("UPDATE llm_jobs SET created_at=NOW()-INTERVAL 5 SECOND WHERE id>?",[$fixture['llm_jobs']]);
     AddressedTransport::reset([['text'=>'Бросила снежок в @Снежинку! [[snowball:999]]']]);
     $first = $send($actor,'@Снежинка');
     $job = (int)$db->query('SELECT MAX(id) FROM llm_jobs')->fetch_row()[0];
@@ -65,11 +65,11 @@ try {
     check(str_contains($fallback,'@Снежинка') && !str_contains($fallback,'Owner'), 'другой отправитель, тот же адресат, fallback при неверном упоминании');
     // Freeze the session clock so crossing a wall-clock second cannot change the boundary.
     $db->query('SET timestamp='.(int)$db->query('SELECT UNIX_TIMESTAMP()')->fetch_row()[0]);
-    $db->execute_query('UPDATE llm_jobs SET created_at=NOW()-INTERVAL 29 SECOND WHERE id=?', [$job]);
+    $db->execute_query('UPDATE llm_jobs SET created_at=NOW()-INTERVAL 4 SECOND WHERE id=?', [$job]);
     AddressedTransport::reset([]);
     $tooSoon = $send($actor,'@Synthetic Bot');
     addressedTick();
-    check($reaction($tooSoon) && !$replies($tooSoon) && !AddressedTransport::$calls, 'через 29 секунд только реакция');
+    check($reaction($tooSoon) && !$replies($tooSoon) && !AddressedTransport::$calls, 'через 4 секунды только реакция');
     $expire();
     AddressedTransport::reset([['seconds'=>20]]);
     $third = $send($actor,'@Synthetic Bot');
@@ -77,7 +77,7 @@ try {
     addressedTick();
     check(str_contains($replies($third)[0]['message'] ?? '', '@Synthetic Owner')
         && AddressedTransport::$now <= 1008 && array_column(AddressedTransport::$calls,'model') === ['synthetic/fast']
-        && AddressedTransport::$calls[0]['timeout'] <= 8, 'ровно через 30 секунд доступен новый бросок, таймаут 8 секунд');
+        && AddressedTransport::$calls[0]['timeout'] <= 8, 'ровно через 5 секунд доступен новый бросок, таймаут 8 секунд');
     $expire();
     AddressedTransport::reset([['text'=>'Не вижу такого пони.']]);
     $missing = $send($actor,'@НетТакогоИмени');

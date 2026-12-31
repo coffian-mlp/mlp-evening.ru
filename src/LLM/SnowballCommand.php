@@ -62,7 +62,7 @@ final class SnowballCommand
             if (!$user) return null;
             if (!Snowball::available(UserRoles::has($user,'admin'))) return false;
             $recent = $db->execute_query("SELECT 1 FROM llm_jobs WHERE type='dynamic_command'
-                AND created_at>NOW()-INTERVAL 30 SECOND AND payload->>'$.user_id'=?
+                AND created_at>NOW()-INTERVAL 5 SECOND AND payload->>'$.user_id'=?
                 AND payload->>'$.snowball_target'>0 LIMIT 1",[$actor]);
             if ($recent->num_rows) return false;
             $args = BotCommandManager::stripPrefix($data['command'],$data['message'],'снежок');
