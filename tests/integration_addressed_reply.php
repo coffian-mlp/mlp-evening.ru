@@ -9,7 +9,7 @@ $case=function($name,array $steps,callable $verify,bool $inline=false)use($db,$c
     $state=addressedSetup();
     try{
         if($name==='both_failed')$db->query('SET timestamp='.(int)$db->query('SELECT UNIX_TIMESTAMP()')->fetch_row()[0]);
-        if($name==='reaction_silence')$cfg->setOption('ai_reactions','1');
+        if(in_array($name,['reaction_silence','silence_tail'],true))$cfg->setOption('ai_reactions','1');
         $anchor=addressedMessage($state['bot'],'Синтетическая исходная реплика.');
         $source=addressedMessage($state['owner'],'Синтетический вопрос',[$anchor]);$payload=addressedPayload($state,$source);$payload['quoted_msg_ids']=[$anchor];
         Tests\AddressedTransport::reset($steps);
@@ -68,6 +68,11 @@ $case('corrected_silence',[['seconds'=>40,'error'=>true],['seconds'=>2,'text'=>'
 $case('reaction_silence',[['seconds'=>1,'text'=>'[РЕАКЦИЯ: like] SILENCE']],function($state,$source,$rows,$job,$calls,$ok)use($db){
     $ok(!$rows&&($job['status']??'')==='done'&&count($calls)===1,'reaction plus SILENCE does not trigger a language retry or publication');
     $ok((int)$db->query('SELECT COUNT(*) FROM chat_reactions WHERE message_id='.$source.' AND user_id='.$state['bot'])->fetch_row()[0]===1,'intentional reaction is preserved while SILENCE is not published');
+});
+$case('silence_tail',[['seconds'=>1,'text'=>"Готовый ответ на вопрос. [РЕАКЦИЯ: like]\n\nSILENCE"]],function($state,$source,$rows,$job,$calls,$ok)use($db){
+    $ok(count($rows)===1&&($job['status']??'')==='done'&&count($calls)===1,'reply with a trailing SILENCE is published once without a retry');
+    $ok(str_contains(json_encode($rows,JSON_UNESCAPED_UNICODE),'Готовый ответ на вопрос.')&&!str_contains(json_encode($rows),'SILENCE'),'trailing SILENCE is not published');
+    $ok((int)$db->query('SELECT COUNT(*) FROM chat_reactions WHERE message_id='.$source.' AND user_id='.$state['bot'])->fetch_row()[0]===1,'reaction before a trailing SILENCE is preserved');
 });
 $case('inline',[['seconds'=>40,'error'=>true],['seconds'=>2,'text'=>'Адресный синхронный ответ.']],$published,true);
 $case('inline_failed',[['seconds'=>40,'error'=>true],['seconds'=>15,'error'=>true]],function($state,$source,$rows,$job,$calls,$ok){$ok(!$rows&&($job['status']??'')==='failed','inline failure has a durable failed job');},true);

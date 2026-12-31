@@ -53,6 +53,8 @@ class ResponseSanitizer {
         $text = self::stripSpeakerPrefix(trim($text), $botNickname, $botLogin);
         $text = trim($text);
 
+        $text = self::stripSilenceTail($text);
+
         // (5) Если были явные следы системщины, а остался лишь короткий огрызок
         //     (например "Поняла?") — это был прорыв целиком, не постим.
         if ($leakSignal && mb_strlen($text, 'UTF-8') < 15) {
@@ -60,6 +62,17 @@ class ResponseSanitizer {
         }
 
         return $text;
+    }
+
+    /**
+     * Pure (MLP-561): модель иногда дописывает служебное SILENCE после готовой реплики.
+     * Хвост отрезается, только если до него есть текст кроме метки реакции: само молчание
+     * («SILENCE», «[РЕАКЦИЯ: like] SILENCE») распознаёт вызывающий код.
+     */
+    private static function stripSilenceTail(string $text): string {
+        if (!preg_match('/^(.*?)(?:\R|(?<=[.!?…)\]»"]))[\s\p{P}]*SILENCE[\s\p{P}]*$/su', $text, $m)) return $text;
+        $reply = preg_replace('/\[\s*РЕАКЦИЯ[^\]]*\]/iu', '', $m[1]) ?? '';
+        return self::isMeaningful($reply) ? rtrim($m[1]) : $text;
     }
 
     /** Reserved chat-source annotations must not become visible prose. */

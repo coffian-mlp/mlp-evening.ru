@@ -54,6 +54,16 @@ eq(ResponseSanitizer::clean('TotallyNotAPony: Как дела?', $nick, $login),
 eq(ResponseSanitizer::clean('"В кавычках"', $nick, $login), 'В кавычках', 'unwrap surrounding quotes');
 eq(ResponseSanitizer::clean('Скажи &quot;привет&quot;', $nick, $login), 'Скажи "привет"', 'decode html entities');
 
+echo "\n== MLP-561: лишнее SILENCE после готовой реплики ==\n";
+eq(ResponseSanitizer::clean("Кружки к следующему кадру. [РЕАКЦИЯ: laugh 42222]\n\nSILENCE", $nick, $login), 'Кружки к следующему кадру. [РЕАКЦИЯ: laugh 42222]', 'production tail after a reaction removed');
+eq(ResponseSanitizer::clean("Привет всем!\nSILENCE.", $nick, $login), 'Привет всем!', 'tail on its own line removed');
+eq(ResponseSanitizer::clean('Привет всем. [SILENCE]', $nick, $login), 'Привет всем.', 'bracketed tail after a sentence removed');
+eq(ResponseSanitizer::clean('[SILENCE]', $nick, $login), '[SILENCE]', 'silence alone preserved');
+eq(ResponseSanitizer::clean('[РЕАКЦИЯ: like] SILENCE', $nick, $login), '[РЕАКЦИЯ: like] SILENCE', 'reaction with silence preserved');
+eq(ResponseSanitizer::clean("[РЕАКЦИЯ: like 42]\n\nSILENCE", $nick, $login), "[РЕАКЦИЯ: like 42]\n\nSILENCE", 'reaction with silence on a new line preserved');
+eq(ResponseSanitizer::clean('Дальше «Sounds of Silence»', $nick, $login), 'Дальше «Sounds of Silence»', 'episode title preserved');
+eq(ResponseSanitizer::clean("Дальше у нас:\nSounds of SILENCE", $nick, $login), "Дальше у нас:\nSounds of SILENCE", 'uppercase word inside a line preserved');
+
 echo "\n== Chat source annotations ==\n";
 eq(ResponseSanitizer::clean('[№34213] @CoFFian, спасибо!'), '@CoFFian, спасибо!', 'production source-ID prefix removed');
 eq(ResponseSanitizer::clean('@CoFFian, [№34213] привет!'), '@CoFFian, привет!', 'inline source annotation removed');
