@@ -161,7 +161,7 @@ class LyraArtist {
     private function mentionedDrawingSubject(string $subject, ?string &$identity = null): string {
         if (!str_contains($subject, '@')) return $subject;
         try {
-            $context = $this->llm->commandMentionContext($subject);
+            $context = $this->llm->commandMentionContext($subject, CommandMentionContext::MAX_DRAWING_USERS);
             $users = $context['users'] ?? [];
             if (!$users) return $subject;
             DrawingJob::bindUsers(array_column($users,'id'));

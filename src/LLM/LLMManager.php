@@ -199,8 +199,8 @@ class LLMManager {
     }
 
     /** Bounded background for explicit subjects; identities never grant action permissions. */
-    public function commandMentionContext(string $text): array {
-        try { return CommandMentionContext::build($this, $text); }
+    public function commandMentionContext(string $text, int $limit = CommandMentionContext::MAX_USERS): array {
+        try { return CommandMentionContext::build($this, $text, $limit); }
         catch (\Throwable $e) {
             error_log('Command mention context unavailable: ' . get_class($e));
             return ['users' => [], 'memory' => null];

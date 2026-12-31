@@ -50,10 +50,12 @@ try {
     $mentionLlm = new class extends LLMManager {
         public int $targetId;
         public array $mentionRequests = [];
+        public array $mentionLimits = [];
         public array $sceneRequests = [];
         public bool $directorAvailable = true;
-        public function commandMentionContext(string $text): array {
+        public function commandMentionContext(string $text, int $limit = 5): array {
             $this->mentionRequests[] = $text;
+            $this->mentionLimits[] = $limit;
             return ['users' => [['id' => $this->targetId, 'login' => 'wheat_user', 'nickname' => 'Пшеница']], 'memory' => 'PRIVATE_DRAW_TEST_DOSSIER'];
         }
         public function generateUtility(array $context, string $systemPrompt, ?int $deadlineSec = null, ?int $timeoutSec = null): ?string {
@@ -67,6 +69,7 @@ try {
     $request = 'пирожок с @Пшеница, синяя чашка; без надписей';
     $mentionedArtist->handleDraw($cmd, ['message' => '/нарисуй ' . $request, 'username' => 'ИтПони'], $fake);
     check($mentionLlm->mentionRequests === [$request], 'общий resolver получает полный запрос без префикса');
+    check($mentionLlm->mentionLimits === [\LLM\CommandMentionContext::MAX_DRAWING_USERS], 'художница запрашивает облики с пределом для рисунков');
     check(count($mentionLlm->sceneRequests) === 1, 'режиссёр сцены вызывается для явного участника');
     check(str_contains($captured, $request) && str_contains($captured, 'named participant'), 'генератор получает исходный сюжет и трактовку участника');
     check(!str_contains($captured, 'PRIVATE_DRAW_TEST_DOSSIER'), 'генератор не получает исходное досье');

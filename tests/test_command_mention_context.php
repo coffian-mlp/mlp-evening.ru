@@ -11,6 +11,12 @@ checkMention($users[0]['nickname'] === 'Пшеница' && !str_contains($users[
 checkMention(Mentions::names('email user@example.org; @@wheat; @Wheat @wheat') === ['wheat'], 'email and escaped mentions ignored, case-folded');
 checkMention(Mentions::resolve('@unknown @ambiguous', $lookup) === [], 'unresolved/ambiguous nicknames yield no guessed person');
 checkMention(count(Mentions::resolve('@a @b @c @d @e @f', fn($n)=>['id'=>ord($n),'login'=>$n])) === 5, 'explicit subjects bounded');
+$crowd = array_map(fn($i)=>['id'=>$i,'login'=>"pony$i",'nickname'=>"Пони$i"], range(1, 14));
+$nine = implode(' ', array_map(fn($i)=>"@Пони$i", range(1, 9)));
+checkMention(array_column(Mentions::resolve($nine, fn()=>null, $crowd, Mentions::MAX_DRAWING_USERS), 'id') === range(1, 9), 'drawing keeps all nine mentioned participants in order');
+checkMention(count(Mentions::resolve($nine, fn()=>null, $crowd)) === Mentions::MAX_USERS, 'replies and memory keep the smaller limit');
+$many = implode(' ', array_map(fn($i)=>"@Пони$i", range(1, 14)));
+checkMention(count(Mentions::resolve($many, fn()=>null, $crowd, Mentions::MAX_DRAWING_USERS)) === 12 && count(Mentions::resolve('@a @b @c @d @e @f @g @h @i @j @k @l @m', fn($n)=>['id'=>ord($n),'login'=>$n], null, 12)) === 12, 'drawing subjects bounded with and without directory');
 checkMention(Mentions::resolve('серию про Шугар Белл', $lookup) === [], 'MLP characters without explicit user mentions remain plot subjects');
 $directory = [
  ['id'=>22,'login'=>'HordTyan','nickname'=>"\u{200C}Hord-Tyan"],
